@@ -1,6 +1,6 @@
 # Keybinding catalog
 
-Catalog records, schema, review data, and source snapshots are in `data/`; the maintenance tools are in `scripts/`. Generated reports can be placed in the ignored `generated/` directory. The catalog lives in the layer definitions repository. The current v1.3.0 projection has changed since parts of the catalog were reviewed: the audit reports 68 changed source files. Review those changes before refreshing source hashes. Its source checks read the firmware workspace through the ignored `.layerctl-worktree` link at the repository root. Create a layerctl projection and link it there before running the checks.
+Catalog records, schema, review data, and source snapshots are in this directory; the maintenance tools are in [`scripts/keybindings/`](../scripts/keybindings/). Generated reports can be placed in the ignored `generated/` directory. The catalog lives in the layer definitions repository. The current v1.3.0 projection has changed since parts of the catalog were reviewed: the audit reports 68 changed source files. Review those changes before refreshing source hashes. Its source checks read the firmware workspace through the ignored `.layerctl-worktree` link at the repository root. Create a layerctl projection and link it there before running the checks.
 
 `bindings.jsonl` contains 1,275 source-reviewed binding records from the full source inventory and subsequent shortcut changes in this local firmware checkout. The coverage ledger contains 521 reviewed or excluded handler and helper records. The current input-handler scan finds 391 candidates, all accounted for by the ledger. The audit tracks 188 source files across bindings, control definitions and the ledger. This is source documentation, not a hardware-tested guarantee that every possible dispatch path has been found. Firmware source remains authoritative for runtime behavior.
 
@@ -14,7 +14,7 @@ Write one complete JSON object per line, without comments, blank records, or an 
 - `fork:nonlogical` identifies a binding introduced or changed by this fork. A binding can carry both tags when the fork changes upstream behavior.
 - `origin:unverified` marks a binding whose cited code changed or could not be compared and has not yet received a binding-level origin review.
 
-Reviewed exceptions and their evidence live in `data/origin-overrides.json`. Rebuild the tags with `python3 keybindings/scripts/origin_tag.py --write` against a clean `.layerctl-worktree`. The tool leaves ambiguous cases unverified; it does not review changed handlers or refresh coverage hashes. It rejects reviewed overrides when the pinned upstream commit or firmware source tree changes, so they can be reviewed again first.
+Reviewed exceptions and their evidence live in `origin-overrides.json`. Rebuild the tags with `python3 scripts/keybindings/origin_tag.py --write` against a clean `.layerctl-worktree`. The tool leaves ambiguous cases unverified; it does not review changed handlers or refresh coverage hashes. It rejects reviewed overrides when the pinned upstream commit or firmware source tree changes, so they can be reviewed again first.
 
 ## Record fields
 
@@ -85,9 +85,9 @@ The Scale menu forwards pads and Vertical rotation to the originating view's nat
 Run from the repository root:
 
 ```sh
-uv run keybindings/scripts/validate.py
-uv run keybindings/scripts/audit.py
-uv run keybindings/scripts/test_catalog.py
+uv run scripts/keybindings/validate.py
+uv run scripts/keybindings/audit.py
+uv run scripts/keybindings/test_catalog.py
 ```
 
 - `validate.py` checks JSON Schema, unique IDs, registered control families/events, and source file, symbol-token and anchor existence. Token checks do not establish symbol ownership or predicate correctness.

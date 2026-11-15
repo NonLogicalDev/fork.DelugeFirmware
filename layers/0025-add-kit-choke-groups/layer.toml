@@ -1,7 +1,6 @@
 [layer]
 depends-on = [
   "0006-copy-and-paste-kit-rows",
-  "0012-synchronize-grid-and-audio-clip-colors",
   "0016-audition-current-waveform-editor-kit-row",
   "0021-add-external-step-midi-clips",
 ]

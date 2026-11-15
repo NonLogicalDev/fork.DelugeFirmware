@@ -1,5 +1,5 @@
 [layer]
-depends-on = ["0026-add-shared-song-scale-menu"]
+depends-on = ["0001-base"]
 
 [vcs]
 commit-msg = """
@@ -14,7 +14,7 @@ Show nominal unmodulated stage time on OLED, including immediate attack, and kee
 fractional precision in the envelope graph while preserving its existing scale. Sustain,
 DX7 and sidechain envelopes, audio-engine timing, and the saved parameter format remain
 unchanged. Add tests for increments, bounds, off-grid values, graph mapping, and nominal
-time conversion, and update the keybinding documentation.
+time conversion.
 """
 
 [[operation]]

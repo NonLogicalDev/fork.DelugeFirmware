@@ -14,9 +14,8 @@ import subprocess
 import sys
 import tomllib
 
-CATALOG = Path(__file__).resolve().parent.parent
-REPOSITORY = CATALOG.parent
-DATA = CATALOG / 'data'
+REPOSITORY = Path(__file__).resolve().parents[2]
+DATA = REPOSITORY / 'keybindings'
 WORKTREE = (REPOSITORY / '.layerctl-worktree').resolve()
 ORIGIN_TAGS = {'upstream', 'fork:nonlogical', 'origin:unverified'}
 

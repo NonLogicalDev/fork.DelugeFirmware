@@ -1,5 +1,5 @@
 [layer]
-depends-on = ["0015-add-compact-oled-clip-progress-ruler"]
+depends-on = ["0001-base"]
 
 [vcs]
 commit-msg = """

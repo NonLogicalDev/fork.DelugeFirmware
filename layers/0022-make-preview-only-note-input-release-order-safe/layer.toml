@@ -1,5 +1,5 @@
 [layer]
-depends-on = ["0002-add-keyboard-view-chord-detection", "0019-add-velocity-drums-velocity-profiles"]
+depends-on = ["0002-add-keyboard-view-chord-detection"]
 
 [vcs]
 commit-msg = """

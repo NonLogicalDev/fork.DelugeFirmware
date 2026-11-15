@@ -2,7 +2,7 @@
 
 Read [owner instructions](AGENTS.md) and verify [ownership](OWNERS.md) before owner work. [README](README.md) links the project records. The [conversion execution state](theme-002-deluge-conversion/EXEC_STATE.md) tracks the definitions, retained history, and completed upstream-source and script conversion. The [worktree inventory](_owner/state/worktrees.md) records both the source checkout and definition worktree. [Task zero](theme-000-meta/EXEC_STATE.md) maintains this plan home.
 
-The definitions live in this repository’s `layers/`; original commit and branch metadata are in `provenance.json`, and feature notes are in `DEVIATIONS.md`. Layerctl is developed in the sibling `misc.experiments/utils/layerctl` checkout.
+The definitions live in this repository’s `layers/`; original commit and branch metadata are in `provenance.json`, and feature notes are in `DEVIATIONS.md`. Layerctl is developed in the sibling `util.layerctl` checkout: https://github.com/NonLogicalDev/util.layerctl.
 
 Last audited: 2026-11-11. Evidence: the prior owner plan, current checkout, user direction, and verified upstream refs. Re-audit when the project map or checkout changes.
 
@@ -17,3 +17,5 @@ The [v1.3.0 layer audit](theme-001-community-firmware/artifacts/v1.3.0-layer-aud
 The completed [v1.3.0 port](theme-001-community-firmware/completed/plan-52%20Port%20layers%20to%20v1.3.0.md) records the reconciled layers, checks, and hardware-test limitation. The ignored `.layerctl-worktree` link points to the reusable firmware projection.
 
 The [keybinding catalog](../../keybindings/README.md) lives in this definitions repository, with data and scripts in separate directories. Its checks use `.layerctl-worktree`; all discovered handlers are accounted for, and 68 changed source files still need review.
+
+The [layer dependency audit](theme-001-community-firmware/artifacts/layer-dependency-audit.md) records the checked prerequisites, independent Release builds, and remaining patch-context edges.

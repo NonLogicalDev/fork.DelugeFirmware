@@ -373,29 +373,21 @@ diff --git a/src/deluge/model/output.cpp b/src/deluge/model/output.cpp
 index dc451295851a652e3a8bc7da5907a3dd95efc300..08fe278a1ea0109ff901ff3e27a484686092e489 100644
 --- a/src/deluge/model/output.cpp
 +++ b/src/deluge/model/output.cpp
-@@ -23,9 +23,11 @@
- #include "model/clip/clip_instance.h"
- #include "model/clip/instrument_clip.h"
+@@ -25,2 +25,3 @@
  #include "model/consequence/consequence_clip_existence.h"
 +#include "model/instrument/kit.h"
  #include "model/model_stack.h"
- #include "model/output_colour.h"
+@@ -28,2 +29,3 @@
  #include "model/song/clip_iterators.h"
 +#include "model/song/project_compatibility.h"
  #include "model/song/song.h"
- #include "processing/engines/audio_engine.h"
- #include "storage/storage_manager.h"
-@@ -268,7 +270,9 @@ void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
- 
- 	if (clipForSavingOutputOnly) {
+@@ -270,3 +272,5 @@ void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
  		writer.writeFirmwareVersion();
 -		writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
 +		auto requiredSchema = type == OutputType::KIT ? static_cast<Kit*>(this)->requiredSaveSchema()
 +		                                              : deluge::project_compatibility::LocalSaveSchema::NONE;
 +		deluge::project_compatibility::writeCompatibilityMarker(writer, requiredSchema);
  	}
- 
- 	bool endedOpeningTag = writeDataToFile(writer, clipForSavingOutputOnly, song);
 diff --git a/src/deluge/model/song/project_compatibility.h b/src/deluge/model/song/project_compatibility.h
 index bb662d863d5c563f76b251c91ff9278bc05f8867..3637041c4246d3b13137ed60c919a76aa3d4d972 100644
 --- a/src/deluge/model/song/project_compatibility.h

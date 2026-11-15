@@ -1,8 +1,8 @@
 diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
-index 0b31a4bf910b004d53c6a2562999c8c54cb96855..6d087ef697e9cad1d258b92829dcb1d68ef55197 100644
+index 683a266488695a08987cdd4a0e203114acb517a6..78531605051afff14b79f431cde409120397305b 100644
 --- a/src/deluge/gui/l10n/english.json
 +++ b/src/deluge/gui/l10n/english.json
-@@ -303,6 +303,11 @@
+@@ -302,6 +302,11 @@
      "STRING_FOR_VELOCITY_INCREASED": "Velocity increased",
      "STRING_FOR_RANDOMIZED": "Randomized",
      "STRING_FOR_MAXIMUM_LENGTH_REACHED": "Maximum length reached",
@@ -15,10 +15,10 @@ index 0b31a4bf910b004d53c6a2562999c8c54cb96855..6d087ef697e9cad1d258b92829dcb1d6
      "STRING_FOR_AUTOMATION_PASTED": "Automation pasted",
      "STRING_FOR_CANT_PASTE_AUTOMATION": "Can't paste automation",
 diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
-index 172301457116f3a84b6cff6cd2fac1f109832e2b..c55e945b70df53315fc9841deac4640db314b4e3 100644
+index 0032e81ac6a46001f8e3bff24a6224b50a06696e..a8dc5f415d26af7e1f71da80d4810b9b5fff6e4b 100644
 --- a/src/deluge/gui/l10n/g_english.cpp
 +++ b/src/deluge/gui/l10n/g_english.cpp
-@@ -316,6 +316,11 @@ PLACE_SDRAM_DATA Language english{
+@@ -315,6 +315,11 @@ PLACE_SDRAM_DATA Language english{
          {STRING_FOR_VELOCITY_INCREASED, "Velocity increased"},
          {STRING_FOR_RANDOMIZED, "Randomized"},
          {STRING_FOR_MAXIMUM_LENGTH_REACHED, "Maximum length reached"},
@@ -31,10 +31,10 @@ index 172301457116f3a84b6cff6cd2fac1f109832e2b..c55e945b70df53315fc9841deac4640d
          {STRING_FOR_AUTOMATION_PASTED, "Automation pasted"},
          {STRING_FOR_CANT_PASTE_AUTOMATION, "Can't paste automation"},
 diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
-index 9c1da409ad0421af7f59504f4f96850b4959dee0..94b816699101541450c8e299eb5878f6d876ef6a 100644
+index 2024bd2f7ab400570ca6b707234f68de959be6cb..6efeed67924faab151eba6ca19fee7703d25c17e 100644
 --- a/src/deluge/gui/l10n/g_seven_segment.cpp
 +++ b/src/deluge/gui/l10n/g_seven_segment.cpp
-@@ -207,6 +207,11 @@ PLACE_SDRAM_DATA Language seven_segment{
+@@ -206,6 +206,11 @@ PLACE_SDRAM_DATA Language seven_segment{
          {STRING_FOR_VELOCITY_INCREASED, "MORE"},
          {STRING_FOR_RANDOMIZED, "RND"},
          {STRING_FOR_MAXIMUM_LENGTH_REACHED, "CANT"},
@@ -47,10 +47,10 @@ index 9c1da409ad0421af7f59504f4f96850b4959dee0..94b816699101541450c8e299eb5878f6
          {STRING_FOR_AUTOMATION_PASTED, "PASTE"},
          {STRING_FOR_CANT_PASTE_AUTOMATION, "CANT"},
 diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
-index b06ddbbe1828f2ad7c96294f2055387234d5f72a..559d013e1c1046bade6bf52e1f531b37b025bd22 100644
+index bc5dd6c8cfbfaf8eb0f3d86fe34dafaa2a0684f5..bff9f5d2f972419471e3b19480490f4c4b0b949b 100644
 --- a/src/deluge/gui/l10n/seven_segment.json
 +++ b/src/deluge/gui/l10n/seven_segment.json
-@@ -217,6 +217,11 @@
+@@ -216,6 +216,11 @@
          "STRING_FOR_VELOCITY_INCREASED": "MORE",
          "STRING_FOR_RANDOMIZED": "RND",
          "STRING_FOR_MAXIMUM_LENGTH_REACHED": "CANT",
@@ -63,10 +63,10 @@ index b06ddbbe1828f2ad7c96294f2055387234d5f72a..559d013e1c1046bade6bf52e1f531b37
          "STRING_FOR_AUTOMATION_PASTED": "PASTE",
          "STRING_FOR_CANT_PASTE_AUTOMATION": "CANT",
 diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
-index 8f5d5054f33ad3e5b10caa678ae01284cfcceef3..1f6ebe3792b750a7bfbcad74393c9f20132e52ed 100644
+index 2039f041fbf4428c095004bffcaff279fa6e0e6d..a63076f1b70fbd1114d16b50e2bcc87100c1d395 100644
 --- a/src/deluge/gui/l10n/strings.h
 +++ b/src/deluge/gui/l10n/strings.h
-@@ -336,6 +336,11 @@ enum class String : size_t {
+@@ -335,6 +335,11 @@ enum class String : size_t {
  	STRING_FOR_VELOCITY_INCREASED,
  	STRING_FOR_RANDOMIZED,
  	STRING_FOR_MAXIMUM_LENGTH_REACHED,
@@ -79,7 +79,7 @@ index 8f5d5054f33ad3e5b10caa678ae01284cfcceef3..1f6ebe3792b750a7bfbcad74393c9f20
  	STRING_FOR_AUTOMATION_PASTED,
  	STRING_FOR_CANT_PASTE_AUTOMATION,
 diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
-index 75e1a7340e63c25e38321b4c348cbccf6be74056..95e002fb15d9526a64870af2abff7b104856d07b 100644
+index 75e1a7340e63c25e38321b4c348cbccf6be74056..efe04363ec2dafb1773ab5d2b7ebcfcc322d3d0e 100644
 --- a/src/deluge/gui/views/instrument_clip_view.cpp
 +++ b/src/deluge/gui/views/instrument_clip_view.cpp
 @@ -125,6 +125,10 @@ InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
@@ -93,7 +93,7 @@ index 75e1a7340e63c25e38321b4c348cbccf6be74056..95e002fb15d9526a64870af2abff7b10
  bool InstrumentClipView::opened() {
  
  	openedInBackground();
-@@ -709,7 +713,58 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
+@@ -709,7 +713,56 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
  		}
  	}
  
@@ -102,8 +102,7 @@ index 75e1a7340e63c25e38321b4c348cbccf6be74056..95e002fb15d9526a64870af2abff7b10
 +	// with Shift it pastes onto the held target. Shift + Learn before Audition remains the normal MIDI-unlearn route:
 +	// once MIDI Learn is active, this handler must leave Learn to it. The first copy is sound-only; a second quick
 +	// Learn press on the same row deliberately replaces it with a full row copy.
-+	else if (b == LEARN && getCurrentOutputType() == OutputType::KIT
-+	         && !isUIModeActive(UI_MODE_MIDI_LEARN)
++	else if (b == LEARN && getCurrentOutputType() == OutputType::KIT && !isUIModeActive(UI_MODE_MIDI_LEARN)
 +	         && (oneNoteAuditioning() || currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW)) {
 +		if (inCardRoutine) {
 +			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -131,8 +130,7 @@ index 75e1a7340e63c25e38321b4c348cbccf6be74056..95e002fb15d9526a64870af2abff7b10
 +				goto passToOthers;
 +			}
 +
-+			bool includeNotes = lastKitRowLearnPressTime != 0
-+			                    && lastKitRowLearnYDisplay == lastAuditionedYDisplay
++			bool includeNotes = lastKitRowLearnPressTime != 0 && lastKitRowLearnYDisplay == lastAuditionedYDisplay
 +			                    && (AudioEngine::audioSampleTimer - lastKitRowLearnPressTime) < kShortPressTime;
 +			if (includeNotes) {
 +				lastKitRowLearnPressTime = 0;
@@ -153,7 +151,7 @@ index 75e1a7340e63c25e38321b4c348cbccf6be74056..95e002fb15d9526a64870af2abff7b10
  	else if (b == X_ENC && on && Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
  		if (inCardRoutine) {
  			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-@@ -1310,6 +1365,216 @@ void InstrumentClipView::deleteCopiedNoteRows() {
+@@ -1310,6 +1363,216 @@ void InstrumentClipView::deleteCopiedNoteRows() {
  	}
  }
  

@@ -205,46 +205,37 @@ diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/ke
 index c7ed92158eecca520e5b38160bac63c5285661df..af48e206ee73b1a92b447c803a638e8dcfe5c060 100644
 --- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
 +++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
-@@ -18,6 +18,7 @@
- #pragma once
- 
+@@ -20,2 +20,3 @@
  #include "definitions_cxx.hpp"
 +#include "gui/note_input_recording.h"
  #include "gui/ui/keyboard/notes_state.h"
- #include "gui/ui/root_ui.h"
- #include "gui/ui/ui.h"
-@@ -41,6 +42,7 @@ public:
- 	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
- 	ActionResult horizontalEncoderAction(int32_t offset) override;
+@@ -43,2 +44,3 @@ public:
  	void selectEncoderAction(int8_t offset) override;
 +	void playbackEnded() override;
  
- 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
- 	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth],
-@@ -82,7 +84,9 @@ private:
- 	void graphicsRoutine() override;
- 	bool getAffectEntire() override;
+@@ -84,3 +86,5 @@ private:
  
 -	void unscrolledPadAudition(int32_t velocity, int32_t note, bool shiftButtonDown);
 +	void unscrolledPadAudition(int32_t velocity, int32_t note, bool shiftButtonDown,
 +	                           deluge::gui::note_input::RecordingTransition recordingTransition,
 +	                           bool* noteOnRecorded = nullptr);
  
- 	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
- 
-@@ -96,6 +100,7 @@ private:
- 	PressedPad pressedPads[kMaxNumKeyboardPadPresses];
- 	NotesState lastNotesState;
+@@ -98,2 +102,3 @@ private:
  	NotesState currentNotesState;
 +	deluge::gui::note_input::RecordingLifecycle<kHighestKeyboardNote> noteRecordingLifecycle_;
  	NotesState::NotePressOrder physicalNotePressOrder = {};
- 	uint32_t nextPhysicalNotePressOrder = 0;
- 	bool chordNameDisplayed = false;
 diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
 index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab4b6073d5 100644
 --- a/src/deluge/gui/views/instrument_clip_view.cpp
 +++ b/src/deluge/gui/views/instrument_clip_view.cpp
-@@ -2305,7 +2305,20 @@ possiblyAuditionPad:
+@@ -2298,21 +2298,34 @@ possiblyAuditionPad:
+ 				if (velocity != 0) {
+ 					return auditionPadAction(velocity, y, true);
+ 				}
+ 				else {
+ 					return commandStopQuantize(y);
+ 				}
+ 			}
  
  			// Actual basic audition pad press:
  			else if (!velocity || isUIModeWithinRange(auditionPadActionUIModes)) {
@@ -266,7 +257,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  			}
  		}
  	}
-@@ -4186,8 +4199,10 @@ bool InstrumentClipView::enterNoteRowEditor() {
+ 
+ 	return ActionResult::DEALT_WITH;
+ }
+ 
+ ActionResult InstrumentClipView::potentiallyRandomizeDrumSamples() {
+ 	if (isUIModeActive(UI_MODE_HOLDING_LOAD_BUTTON)) {
+ 		exitUIMode(UI_MODE_HOLDING_LOAD_BUTTON);
+@@ -4179,41 +4192,47 @@ bool InstrumentClipView::enterNoteRowEditor() {
+ 					if (clip->affectEntire) {
+ 						clip->affectEntire = false;
+ 						view.setActiveModControllableTimelineCounter(clip);
+ 					}
+ 				}
+ 				openUI(&soundEditor);
+ 				// if we weren't auditioning silently when we entered note row editor
  				// let's cancel the previous audition and re-audition silently
  				// this prevents any re-auditioning from happening
  				if (!auditioningSilently) {
@@ -279,7 +284,18 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  				}
  				blinkSelectedNoteRow();
  				return true;
-@@ -4206,7 +4221,11 @@ bool InstrumentClipView::enterNoteRowEditor() {
+ 			}
+ 		}
+ 		else {
+ 			display->displayPopup("Select valid row");
+ 		}
+ 	}
+ 	else {
+ 		display->displayPopup("Please select only one row");
+ 	}
+ 
+ 	return false;
+ }
  
  void InstrumentClipView::exitNoteRowEditor() {
  	if (isUIModeActive(UI_MODE_AUDITIONING)) {
@@ -292,7 +308,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  	}
  	resetSelectedNoteRowBlinking();
  }
-@@ -4299,7 +4318,7 @@ void InstrumentClipView::handleNoteRowEditorAuditionPadAction(int32_t y) {
+ 
+ bool InstrumentClipView::handleNoteRowEditorPadAction(int32_t x, int32_t y, int32_t on) {
+ 	// main pad action
+ 	if (x < kDisplayWidth) {
+ 		return handleNoteRowEditorMainPadAction(x, y, on);
+ 	}
+ 	// sidebar pad action
+@@ -4292,21 +4311,21 @@ void InstrumentClipView::handleNoteRowEditorAuditionPadAction(int32_t y) {
+ 			}
+ 		}
+ 
+ 		// does note row exist?
+ 		if (modelStackWithNoteRow->getNoteRowAllowNull()) {
+ 			// update note row selection and refresh menu
+ 			// but first, release previous press and make new press
  			exitNoteRowEditor();
  
  			// now make new press for new note row selection
@@ -301,7 +331,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  
  			// update menu selection
  			soundEditor.getCurrentMenuItem()->readValueAgain();
-@@ -5532,12 +5551,16 @@ void InstrumentClipView::setSelectedDrum(Drum* drum, bool shouldRedrawStuff, Kit
+ 			blinkSelectedNoteRow();
+ 		}
+ 	}
+ }
+ 
+ ActionResult InstrumentClipView::handleNoteRowEditorVerticalEncoderAction(int32_t offset, bool inCardRoutine) {
+ 	bool isHoldingVerticalEncoder = Buttons::isButtonPressed(deluge::hid::button::Y_ENC);
+@@ -5525,26 +5544,30 @@ void InstrumentClipView::setSelectedDrum(Drum* drum, bool shouldRedrawStuff, Kit
+ 				else if (getRootUI() != &keyboardScreen) {
+ 					// Some other top-level view currently, don't overwrite the active ModControllable but do
+ 					// request rendering
+ 					renderingNeededRegardlessOfUI(0, 0xFFFFFFFF);
+ 				}
+ 			}
+ 		}
  	}
  }
  
@@ -320,7 +364,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  	if (editedAnyPerNoteRowStuffSinceAuditioningBegan && !velocity) {
  		actionLogger.closeAction(ActionType::NOTE_NUDGE);
  	}
-@@ -5572,8 +5595,12 @@ ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDi
+ 
+ 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+ 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
+ 
+ 	bool clipIsActiveOnInstrument = makeCurrentClipActiveOnInstrumentIfPossible(modelStack);
+ 
+ 	Instrument* instrument = getCurrentInstrument();
+@@ -5565,22 +5588,26 @@ ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDi
+ 			return ActionResult::DEALT_WITH;
+ 			; // don't continue auditioning if drum is null
+ 		}
+ 	}
+ 
+ 	// Or if synth
+ 	else if (instrument->type == OutputType::SYNTH) {
  		potentiallyUpdateMultiRangeMenu(velocity, yDisplay, instrument);
  	}
  
@@ -335,7 +393,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  
  	NoteRow* noteRowOnActiveClip = getNoteRowOnActiveClip(yDisplay, instrument, clipIsActiveOnInstrument,
  	                                                      modelStackWithNoteRowOnCurrentClip, drum);
-@@ -5602,12 +5629,22 @@ ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDi
+ 
+ 	bool doRender = true;
+ 
+ 	// If note on...
+ 	if (velocity != 0) {
+ 		doRender = startAuditioningRow(velocity, yDisplay, shiftButtonDown, isKit, noteRowOnActiveClip, drum);
+ 	}
+@@ -5595,48 +5622,60 @@ ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDi
+ 	}
+ 
+ 	// This has to happen after setSelectedDrum is called, cos that resets LEDs
+ 	if (!clipIsActiveOnInstrument && velocity) {
+ 		indicator_leds::indicateAlertOnLed(IndicatorLED::SESSION_VIEW);
+ 	}
+ 
  	return ActionResult::DEALT_WITH;
  }
  
@@ -361,7 +433,9 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  	    && currentSong->isClipActive(getCurrentClip()) && getCurrentClip()->armedForRecording) {
  
  		// Note-on
-@@ -5617,11 +5654,12 @@ void InstrumentClipView::potentiallyRecordAuditionPadAction(
+ 		if (velocity != 0) {
+ 
+ 			// If count-in is on, we only got here if it's very nearly finished, so pre-empt that note.
  			// This is basic. For MIDI input, we do this in a couple more cases - see noteMessageReceived()
  			// in MelodicInstrument and Kit
  			if (isUIModeActive(UI_MODE_RECORD_COUNT_IN)) {
@@ -377,7 +451,8 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  			}
  		}
  
-@@ -5630,6 +5668,7 @@ void InstrumentClipView::potentiallyRecordAuditionPadAction(
+ 		// Note-off
+ 		else {
  			recordNoteOff(yDisplay, modelStackWithNoteRowOnCurrentClip);
  		}
  	}
@@ -385,7 +460,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  }
  
  // sub-function of AuditionPadAction
-@@ -5720,13 +5759,15 @@ Drum* InstrumentClipView::getAuditionedDrum(int32_t velocity, int32_t yDisplay,
+ // if we're in a kit clip, get the drum that were trying to audition
+ Drum* InstrumentClipView::getAuditionedDrum(int32_t velocity, int32_t yDisplay, bool shiftButtonDown,
+                                             Instrument* instrument,
+                                             ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
+                                             ModelStackWithNoteRow* modelStackWithNoteRowOnCurrentClip) {
+ 	bool doRender = false;
+ 
+@@ -5713,59 +5752,64 @@ Drum* InstrumentClipView::getAuditionedDrum(int32_t velocity, int32_t yDisplay,
+ 
+ 	if (doRender) {
+ 		uiNeedsRendering(this, 0, 1 << yDisplayOfNewNoteRow);
+ 	}
+ 
+ 	return drum;
+ }
  
  // sub-function of AuditionPadAction
  // record note on early if count in is on
@@ -402,7 +491,9 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  	}
  	else {
  		// NoteRow is allowed to be NULL in this case.
-@@ -5736,12 +5777,13 @@ void InstrumentClipView::recordNoteOnEarly(int32_t velocity, int32_t yDisplay, I
+ 		int32_t yNote = getCurrentInstrumentClip()->getYNoteFromYDisplay(yDisplay, currentSong);
+ 		static_cast<MelodicInstrument*>(instrument)->earlyNotes[yNote] = {
+ 		    .velocity =
  		        (velocity == USE_DEFAULT_VELOCITY) ? instrument->defaultVelocity : static_cast<uint8_t>(velocity),
  		    .still_active = getCurrentInstrumentClip()->allowNoteTails(modelStackWithNoteRowOnCurrentClip),
  		};
@@ -417,7 +508,16 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
                                        ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
                                        ModelStackWithNoteRow* modelStackWithNoteRowOnCurrentClip) {
  
-@@ -5758,7 +5800,9 @@ void InstrumentClipView::recordNoteOn(int32_t velocity, int32_t yDisplay, Instru
+ 	// May need to create NoteRow if there wasn't one previously
+ 	if (!modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
+ 
+ 		modelStackWithNoteRowOnCurrentClip = createNoteRowForYDisplay(modelStackWithTimelineCounter, yDisplay);
+ 	}
+ 
+ 	if (modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
+ 		getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRowOnCurrentClip, (velocity == USE_DEFAULT_VELOCITY)
+ 		                                                                                 ? instrument->defaultVelocity
+ 		                                                                                 : velocity);
  		if (!(currentUIMode & UI_MODE_HORIZONTAL_SCROLL)) { // What about zoom too?
  			uiNeedsRendering(getRootUI(), 1 << yDisplay, 0);
  		}
@@ -427,7 +527,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  }
  
  // sub-function of AuditionPadAction
-@@ -5944,6 +5988,14 @@ void InstrumentClipView::finishAuditioningRow(int32_t yDisplay, ModelStackWithNo
+ // if recording is on, make sure to record note off so that you can end tails
+ void InstrumentClipView::recordNoteOff(int32_t yDisplay, ModelStackWithNoteRow* modelStackWithNoteRowOnCurrentClip) {
+ 	if (modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
+ 		getCurrentInstrumentClip()->recordNoteOff(modelStackWithNoteRowOnCurrentClip);
+ 		if (!(currentUIMode & UI_MODE_HORIZONTAL_SCROLL)) { // What about zoom too?
+ 			uiNeedsRendering(getRootUI(), 1 << yDisplay, 0);
+ 		}
+@@ -5937,20 +5981,28 @@ void InstrumentClipView::finishAuditioningRow(int32_t yDisplay, ModelStackWithNo
+ 			sendAuditionNote(false, yDisplay, 64, 0);
+ 		}
+ 	}
+ 	display->cancelPopup();        // In case euclidean stuff was being edited etc
+ 	someAuditioningHasEnded(true); // lastAuditionedYDisplay == yDisplay);
+ 	actionLogger.closeAction(ActionType::EUCLIDEAN_NUM_EVENTS_EDIT);
+ 	actionLogger.closeAction(ActionType::NOTEROW_ROTATE);
  }
  
  void InstrumentClipView::cancelAllAuditioning() {
@@ -442,7 +556,21 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  	if (isUIModeActive(UI_MODE_AUDITIONING)) {
  		memset(auditionPadIsPressed, 0, sizeof(auditionPadIsPressed));
  		reassessAllAuditionStatus();
-@@ -7942,6 +7994,7 @@ void InstrumentClipView::performActualRender(uint32_t whichRows, RGB* image,
+ 		exitUIMode(UI_MODE_AUDITIONING);
+ 		uiNeedsRendering(this, 0, 0xFFFFFFFF);
+ 	}
+ }
+ 
+ void InstrumentClipView::enterDrumCreator(ModelStackWithNoteRow* modelStack, bool doRecording) {
+ 
+@@ -7935,20 +7987,21 @@ void InstrumentClipView::performActualRender(uint32_t whichRows, RGB* image,
+ 				clip->drawUndefinedArea(xScroll, xZoom, effectiveLength, image, occupancyMaskOfRow, renderWidth, this,
+ 				                        currentSong->tripletsOn); // Sends image pointer for just the one row
+ 			}
+ 		}
+ 
+ 		image += imageWidth;
+ 	}
  }
  
  void InstrumentClipView::playbackEnded() {
@@ -450,6 +578,13 @@ index f15215ee18adf42867957abb652c3b5b62a8e862..4acc036c5358640ad20b8198c6bc41ab
  
  	// Easter egg - if user's holding down a note, we want it to be edit-auditioned again now
  	reassessAllAuditionStatus();
+ }
+ 
+ void InstrumentClipView::scrollFinished() {
+ 	if (currentUIMode == UI_MODE_AUDITIONING) {
+ 		// Needed because sometimes we initiate a scroll before reverting an Action, so we need to
+ 		// properly render again afterwards
+ 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
 diff --git a/src/deluge/gui/views/instrument_clip_view.h b/src/deluge/gui/views/instrument_clip_view.h
 index 6dda3acc2926048b55a6659adde016e9ead22016..e668bcfaf63e7ecc954fee2bc3cb22e634eb11b8 100644
 --- a/src/deluge/gui/views/instrument_clip_view.h

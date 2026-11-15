@@ -135,14 +135,11 @@ diff --git a/src/deluge/model/output.cpp b/src/deluge/model/output.cpp
 index 7e559de44dbb62eb3cbf53dec332363ba92c3566..dc451295851a652e3a8bc7da5907a3dd95efc300 100644
 --- a/src/deluge/model/output.cpp
 +++ b/src/deluge/model/output.cpp
-@@ -24,10 +24,17 @@
- #include "model/clip/instrument_clip.h"
- #include "model/consequence/consequence_clip_existence.h"
+@@ -26,2 +26,3 @@
  #include "model/model_stack.h"
 +#include "model/output_colour.h"
  #include "model/song/clip_iterators.h"
- #include "model/song/song.h"
- #include "processing/engines/audio_engine.h"
+@@ -30,2 +31,8 @@
  #include "storage/storage_manager.h"
 +#include <cmath>
 +
@@ -151,11 +148,7 @@ index 7e559de44dbb62eb3cbf53dec332363ba92c3566..dc451295851a652e3a8bc7da5907a3dd
 +float lastAssignedColour = 192 - kDefaultColourStep + 1;
 +} // namespace
  
- Output::Output(OutputType newType) : type(newType) {
- 	mutedInArrangementMode = false;
-@@ -44,6 +51,22 @@ Output::Output(OutputType newType) : type(newType) {
- 	modKnobMode = 1;
- }
+@@ -46,2 +53,18 @@ Output::Output(OutputType newType) : type(newType) {
  
 +int16_t Output::getOrAssignColour() {
 +	if (colour == 0) {
@@ -174,8 +167,6 @@ index 7e559de44dbb62eb3cbf53dec332363ba92c3566..dc451295851a652e3a8bc7da5907a3dd
 +}
 +
  Output::~Output() {
- 	removeRecorder(recorder);
- 	// if another output is recording this one, we need to tell the other output to clear the pointer since we don't
 diff --git a/src/deluge/model/output.h b/src/deluge/model/output.h
 index 6dc11093d7b5cba30add9cf23408813d3e0819ab..c5f7928d375b9d7a9ee21df561ea29a4cc8104ef 100644
 --- a/src/deluge/model/output.h
@@ -276,23 +267,13 @@ diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 2e05ffe362d36e049db7d606dd0b2f0eb30c4bb9..1efbe1537271b77b04a89f92d25821a77a66f620 100644
 --- a/tests/unit/CMakeLists.txt
 +++ b/tests/unit/CMakeLists.txt
-@@ -76,6 +76,8 @@ file(GLOB_RECURSE deluge_SOURCES
-         ../../src/deluge/util/fast_pythag.cpp
-         # For generated slice-name tests
-         ../../src/deluge/model/drum/generated_slice_name.cpp
+@@ -79,1 +79,3 @@ file(GLOB_RECURSE deluge_SOURCES
 +        # For Output colour stepping tests
 +        ../../src/deluge/model/output_colour.cpp
  )
- 
- add_executable(UnitTests
-@@ -96,6 +98,7 @@ add_executable(UnitTests
-         default_name_tests.cpp
-         encoder_acceleration_tests.cpp
-         generated_slice_name_tests.cpp
+@@ -99,1 +101,2 @@ add_executable(UnitTests
 +        output_colour_tests.cpp
          rgb_tests.cpp
-         notes_state_tests.cpp
-         iterance_migration_tests.cpp
 diff --git a/tests/unit/output_colour_tests.cpp b/tests/unit/output_colour_tests.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..512afb8f6be17d6f1372cc8ffb7de0332e208cc1

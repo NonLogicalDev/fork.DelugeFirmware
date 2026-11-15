@@ -834,26 +834,6 @@ index 95e67a5440a85536977c29a3943d25917dc67f57..f15215ee18adf42867957abb652c3b5b
  InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
  
  	for (auto& edit_pad_pressed : editPadPresses) {
-@@ -718,8 +734,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
- 	// with Shift it pastes onto the held target. Shift + Learn before Audition remains the normal MIDI-unlearn route:
- 	// once MIDI Learn is active, this handler must leave Learn to it. The first copy is sound-only; a second quick
- 	// Learn press on the same row deliberately replaces it with a full row copy.
--	else if (b == LEARN && getCurrentOutputType() == OutputType::KIT
--	         && !isUIModeActive(UI_MODE_MIDI_LEARN)
-+	else if (b == LEARN && getCurrentOutputType() == OutputType::KIT && !isUIModeActive(UI_MODE_MIDI_LEARN)
- 	         && (oneNoteAuditioning() || currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW)) {
- 		if (inCardRoutine) {
- 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-@@ -747,8 +762,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
- 				goto passToOthers;
- 			}
- 
--			bool includeNotes = lastKitRowLearnPressTime != 0
--			                    && lastKitRowLearnYDisplay == lastAuditionedYDisplay
-+			bool includeNotes = lastKitRowLearnPressTime != 0 && lastKitRowLearnYDisplay == lastAuditionedYDisplay
- 			                    && (AudioEngine::audioSampleTimer - lastKitRowLearnPressTime) < kShortPressTime;
- 			if (includeNotes) {
- 				lastKitRowLearnPressTime = 0;
 @@ -7664,6 +7678,7 @@ void InstrumentClipView::graphicsRoutine() {
  	if (!currentSong) {
  		return; // Briefly, if loading a song fails, during the creation of a new blank one, this could happen.

@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-DIRECTORY = Path(__file__).resolve().parent.parent / "data"
+DIRECTORY = Path(__file__).resolve().parents[2] / "keybindings"
 
 
 def read_rows(path):

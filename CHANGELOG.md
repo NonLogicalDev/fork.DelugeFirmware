@@ -16,4 +16,4 @@ The fork is based on [Deluge Community Firmware v1.3.0](https://github.com/Synth
 ### Repository
 
 - Keep the [keybinding catalog](keybindings/README.md) alongside the layer definitions, with upstream and fork origin tags where source evidence supports them.
-- Color the layer dependency graph by firmware area.
+- Color the layer dependency graph by firmware area and correct layer prerequisites so more features can be composed independently.

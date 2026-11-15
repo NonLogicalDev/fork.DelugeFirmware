@@ -1,5 +1,5 @@
 [layer]
-depends-on = ["0006-copy-and-paste-kit-rows"]
+depends-on = ["0001-base"]
 
 [vcs]
 commit-msg = """

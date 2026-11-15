@@ -395,17 +395,11 @@ diff --git a/src/deluge/hid/buttons.cpp b/src/deluge/hid/buttons.cpp
 index 0c2456e36693563d842458a42c3b3b743cae653f..92b93f79dbc5026971a8b8476c01f19ada0a5aba 100644
 --- a/src/deluge/hid/buttons.cpp
 +++ b/src/deluge/hid/buttons.cpp
-@@ -20,6 +20,7 @@
- #include "gui/l10n/l10n.h"
- #include "gui/ui/audio_recorder.h"
+@@ -22,2 +22,3 @@
  #include "gui/ui/load/load_song_ui.h"
 +#include "gui/ui/scale_menu.h"
  #include "gui/ui/ui.h"
- #include "gui/ui_timer_manager.h"
- #include "gui/views/arranger_view.h"
-@@ -149,6 +150,19 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
- 	}
- 
+@@ -151,2 +152,15 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
  	ActionResult result;
 +	if (b == SCALE_MODE) {
 +		bool otherButtonHeld = false;
@@ -421,8 +415,6 @@ index 0c2456e36693563d842458a42c3b3b743cae653f..92b93f79dbc5026971a8b8476c01f19a
 +		}
 +	}
  
- 	// See if it was one of the mod buttons
- 	for (int32_t i = 0; i < kNumModButtons; i++) {
 diff --git a/src/deluge/model/action/action_logger.cpp b/src/deluge/model/action/action_logger.cpp
 index 54e3616a89573b054bb6f6d30667abafe2bae159..1da9f0bd671e4fe53d8b894651c87cbac27ddaf9 100644
 --- a/src/deluge/model/action/action_logger.cpp

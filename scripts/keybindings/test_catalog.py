@@ -18,7 +18,7 @@ import inventory
 import origin_tag
 import validate
 
-DIRECTORY = Path(__file__).resolve().parent.parent / "data"
+DIRECTORY = Path(__file__).resolve().parents[2] / "keybindings"
 
 
 class OriginTests(unittest.TestCase):

@@ -18,6 +18,8 @@ Keep the official community firmware source locally available and add requested 
 
 ## Current State
 
+- Completed: [audit layer dependencies](completed/plan-55%20Audit%20layer%20dependencies.md); the [audit](artifacts/layer-dependency-audit.md) records corrected edges, selective builds, and retained patch-context prerequisites.
+
 - Active: [rebuild and tag the keybinding catalog](active/plan-54%20Rebuild%20and%20tag%20keybinding%20catalog.md) against the v1.3.0 projection.
 
 - Completed: [move the keybinding catalog and renumber layers](completed/plan-53%20Move%20keybinding%20catalog%20and%20renumber%20layers.md). Firmware content is unchanged; catalog source drift remains under review.

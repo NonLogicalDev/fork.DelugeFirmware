@@ -18,8 +18,8 @@ import sys
 
 from inventory import candidates
 
-DIRECTORY = Path(__file__).resolve().parent.parent / "data"
-ROOT = (DIRECTORY.parent.parent / '.layerctl-worktree').resolve()
+DIRECTORY = Path(__file__).resolve().parents[2] / "keybindings"
+ROOT = (DIRECTORY.parent / '.layerctl-worktree').resolve()
 
 
 def read_rows(path):

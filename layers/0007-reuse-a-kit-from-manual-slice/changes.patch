@@ -1288,8 +1288,8 @@ index accabdcf2dc5a33654842ef2010e6a51fb0056db..756349b3ca3ea26821de70ff2b287419
  #include "model/clip/instrument_clip.h"
  #include "model/consequence/consequence_note_existence.h"
  #include "model/drum/drum_name.h"
-+#include "model/drum/generated_slice_name.h"
  #include "model/drum/gate_drum.h"
++#include "model/drum/generated_slice_name.h"
  #include "model/instrument/kit.h"
  #include "model/iterance/iterance_migration.h"
 @@ -3830,8 +3831,9 @@ void NoteRow::rememberDrumName() {

@@ -19,3 +19,5 @@ These entries were retained from the shared layerctl owner record when the user 
 - Layerctl script working-directory and clone environment follow-up: local checkpoint `65c933091f74a19f3080cb99cb9f7dc50d0ec03f` on misc.experiments `main`. See `git log` for the latest Deluge definition checkpoint. Neither is published.
 
 - Current definition checkout: branch `main` tracking `origin/main`; `layerctl-conversion` was removed locally and remotely after main was updated. The original `nl/latest` checkout remains separate. Consult `git status` and `git log` for the current checkpoint.
+
+- 2026-11-14: Layerctl moved to `https://github.com/NonLogicalDev/util.layerctl`, with a standalone checkout at `/Users/nonlogical/Projects/remote/github.com/NonLogicalDev/util.layerctl` and published `main` at `042f26dbca7bc47a95fad5c1e88a696e52a1409a`. The earlier misc.experiments checkpoints above remain historical records.

@@ -9,6 +9,8 @@ Move the catalog into the definitions repository, remove its firmware layer, pre
 
 ## Result
 
+The catalog subsequently moved to `keybindings/`, with its tools in `scripts/keybindings/`. The historical paths below describe the initial move.
+
 - Preserved all catalog records, including changes from the two later firmware layers, under `keybindings/data/`; moved maintenance tools to `keybindings/scripts/` and kept generated reports ignored.
 - Removed the catalog layer and renumbered the 27 remaining layers. Updated dependencies, provenance, graph, and source-check paths.
 - A fresh projection reproduced every previous firmware file byte-for-byte except the 12 relocated catalog files. All 13 catalog tests and validation of 1,275 records passed. The audit output was identical before and after the move: 68 changed source files and three unreviewed handler candidates remain from the v1.3.0 port.

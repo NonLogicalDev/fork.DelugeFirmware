@@ -1,11 +1,5 @@
 [layer]
-depends-on = [
-  "0005-add-panic-action",
-  "0010-add-song-grid-track-column-glow",
-  "0022-make-preview-only-note-input-release-order-safe",
-  "0024-improve-waveform-playhead-visibility",
-  "0025-add-kit-choke-groups",
-]
+depends-on = ["0017-add-recoverable-audio-clip-start-editing"]
 
 [vcs]
 commit-msg = """
@@ -21,7 +15,7 @@ Keep the opening gesture owned through release, even if Shift is released first,
 key edits while pads or native editing gestures are held so releases keep their original
 mapping. Forward native pad and Vertical controls, preserve existing Kit and Velocity
 Drums Scale behavior, and retain the Song's existing saved state and undo semantics.
-Update the keybinding catalog and add menu policy tests.
+Add menu policy tests.
 """
 
 [[operation]]

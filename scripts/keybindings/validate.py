@@ -16,8 +16,8 @@ import sys
 
 from jsonschema import Draft202012Validator
 
-DIRECTORY = Path(__file__).resolve().parent.parent / "data"
-REPOSITORY = (DIRECTORY.parent.parent / '.layerctl-worktree').resolve()
+DIRECTORY = Path(__file__).resolve().parents[2] / "keybindings"
+REPOSITORY = (DIRECTORY.parent / '.layerctl-worktree').resolve()
 
 
 def key_controls(key):

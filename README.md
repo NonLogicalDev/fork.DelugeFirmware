@@ -2,7 +2,7 @@
 
 **Upstream base:** [v1.3.0](https://github.com/SynthstromAudible/DelugeFirmware/releases/tag/v1.3.0) · [156500e7](https://github.com/SynthstromAudible/DelugeFirmware/commit/156500e7c4b756840bd4b116e70a3b27c27d64bb) · November 3, 2026 (commit date)
 
-This repository defines a customized Deluge Community Firmware using ordered [layerctl](https://github.com/NonLogicalDev/misc.experiments/tree/main/utils/layerctl) layers. The base layer imports the pinned upstream source, normalizes Korg directory casing, and adds a local Nix build environment. Other layers add firmware features and fixes.
+This repository defines a customized Deluge Community Firmware using ordered [layerctl](https://github.com/NonLogicalDev/util.layerctl) layers. The base layer imports the pinned upstream source, normalizes Korg directory casing, and adds a local Nix build environment. Other layers add firmware features and fixes.
 
 ## Feature highlights
 
@@ -17,7 +17,7 @@ See [CHANGELOG.md](CHANGELOG.md) for fork changes, [DEVIATIONS.md](DEVIATIONS.md
 
 ## Create a firmware workspace
 
-Install Perl and [layerctl](https://github.com/NonLogicalDev/misc.experiments/tree/main/utils/layerctl), configure your Git author and committer identity, and ensure SSH access to GitHub. From this repository, run:
+Install Perl and [layerctl](https://github.com/NonLogicalDev/util.layerctl), configure your Git author and committer identity, and ensure SSH access to GitHub. From this repository, run:
 
 ```sh
 layerctl projection create firmware --worktree /path/to/new-firmware-workspace
@@ -41,11 +41,11 @@ The build produces `build/Release/deluge.bin`. The workspace’s `.nix/README.md
 
 Each directory in `layers/` contains a `layer.toml` defining its dependencies, commit message, and operations. Layerctl applies enabled layers in numbered order. Use a conventional commit subject and wrap message bodies to a 90-character target.
 
-To make a change, create a projection through the relevant layer, commit the edit in that workspace, and use `layerctl layer add` or `layerctl layer refresh`. The [layerctl authoring walkthrough](https://github.com/NonLogicalDev/misc.experiments/tree/main/utils/layerctl/skills/layerctl) covers editing, refresh, conflict recovery, and cleanup. `provenance.json` records source commit metadata, and [project plans](docs/plans/README.md) track repository work.
+To make a change, create a projection through the relevant layer, commit the edit in that workspace, and use `layerctl layer add` or `layerctl layer refresh`. The [layerctl authoring walkthrough](https://github.com/NonLogicalDev/util.layerctl/tree/main/skills/layerctl) covers editing, refresh, conflict recovery, and cleanup. `provenance.json` records source commit metadata, and [project plans](docs/plans/README.md) track repository work.
 
 ## Layer graph
 
-Arrows point from prerequisites to dependent layers; colors identify the main firmware area each layer changes. After changing dependencies, regenerate the diagram with `layerctl graph --format mermaid | python3 scripts/graph_layers_color.py --write`. Assign an area in the script when adding a layer.
+Arrows point from prerequisites to dependent layers; colors identify the main firmware area each layer changes. To update the graph, run `layerctl graph --format mermaid` and preserve the area color assignments below.
 
 ```mermaid
 flowchart LR
@@ -87,61 +87,71 @@ flowchart LR
   n0 --> n8
   n0 --> n9
   n0 --> n10
-  n6 --> n11
-  n10 --> n11
+  n0 --> n11
   n0 --> n12
   n6 --> n13
   n12 --> n13
-  n5 --> n14
+  n0 --> n14
   n0 --> n15
   n7 --> n16
-  n13 --> n16
   n14 --> n16
   n15 --> n17
-  n14 --> n18
+  n0 --> n18
   n0 --> n19
-  n6 --> n20
   n8 --> n20
   n19 --> n20
   n1 --> n21
-  n18 --> n21
   n13 --> n22
   n16 --> n23
   n17 --> n23
   n22 --> n23
   n5 --> n24
-  n11 --> n24
   n15 --> n24
   n20 --> n24
-  n4 --> n25
-  n9 --> n25
-  n21 --> n25
-  n23 --> n25
-  n24 --> n25
-  n25 --> n26
-  subgraph legend["Firmware areas"]
-    legend_foundation["Foundation"]
-    legend_keyboard["Keyboard and scales"]
-    legend_slicer["Slicer and Kit"]
-    legend_waveform["Audio and waveforms"]
-    legend_song["Song and arrangement"]
-    legend_control["Playback and MIDI"]
-    legend_sound["Sound and expression"]
-  end
+  n16 --> n25
+  n0 --> n26
   classDef foundation fill:#e5e7eb,stroke:#4b5563,color:#111827
-  class n0,n19,legend_foundation foundation
+  class n0,n19 foundation
   classDef keyboard fill:#ede9fe,stroke:#6d28d9,color:#111827
-  class n1,n21,n25,legend_keyboard keyboard
+  class n1,n21,n25 keyboard
   classDef slicer fill:#ffedd5,stroke:#c2410c,color:#111827
-  class n2,n3,n5,n6,n7,n24,legend_slicer slicer
+  class n2,n3,n5,n6,n7,n24 slicer
   classDef waveform fill:#ccfbf1,stroke:#0f766e,color:#111827
-  class n10,n12,n13,n14,n15,n16,n17,n22,n23,legend_waveform waveform
+  class n10,n12,n13,n14,n15,n16,n17,n22,n23 waveform
   classDef song fill:#dbeafe,stroke:#1d4ed8,color:#111827
-  class n9,n11,legend_song song
+  class n9,n11 song
   classDef control fill:#dcfce7,stroke:#15803d,color:#111827
-  class n4,n8,n20,legend_control control
+  class n4,n8,n20 control
   classDef sound fill:#fce7f3,stroke:#be185d,color:#111827
-  class n18,n26,legend_sound sound
+  class n18,n26 sound
+```
+
+Firmware area colors:
+
+```mermaid
+flowchart LR
+  legend_foundation["Foundation"]
+  legend_keyboard["Keyboard and scales"]
+  legend_slicer["Slicer and Kit"]
+  legend_waveform["Audio and waveforms"]
+  legend_song["Song and arrangement"]
+  legend_control["Playback and MIDI"]
+  legend_sound["Sound and expression"]
+  legend_foundation ~~~ legend_keyboard ~~~ legend_slicer ~~~ legend_waveform ~~~ legend_song ~~~ legend_control ~~~ legend_sound
+  classDef foundation fill:#e5e7eb,stroke:#4b5563,color:#111827
+  class legend_foundation foundation
+  classDef keyboard fill:#ede9fe,stroke:#6d28d9,color:#111827
+  class legend_keyboard keyboard
+  classDef slicer fill:#ffedd5,stroke:#c2410c,color:#111827
+  class legend_slicer slicer
+  classDef waveform fill:#ccfbf1,stroke:#0f766e,color:#111827
+  class legend_waveform waveform
+  classDef song fill:#dbeafe,stroke:#1d4ed8,color:#111827
+  class legend_song song
+  classDef control fill:#dcfce7,stroke:#15803d,color:#111827
+  class legend_control control
+  classDef sound fill:#fce7f3,stroke:#be185d,color:#111827
+  class legend_sound sound
 ```
 
 ## License

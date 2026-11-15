@@ -1,6 +1,5 @@
 [layer]
 depends-on = [
-  "0007-reuse-a-kit-from-manual-slice",
   "0009-add-midi-sustain-pedal-feature-flag",
   "0020-reject-unsupported-song-compatibility-versions",
 ]

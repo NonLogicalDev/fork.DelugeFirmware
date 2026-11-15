@@ -966,15 +966,11 @@ diff --git a/src/deluge/gui/waveform/waveform_renderer.cpp b/src/deluge/gui/wave
 index 383446be671bb6c0aedde0a9c9321896cf9f2b71..bb5a9b4f62b7cc2e67522c1b7291a9154138273b 100644
 --- a/src/deluge/gui/waveform/waveform_renderer.cpp
 +++ b/src/deluge/gui/waveform/waveform_renderer.cpp
-@@ -90,7 +90,7 @@ void shiftColumns(WaveformRenderData& data, int32_t shift) {
- static_assert(Cluster::kSizeFAT16Max <= std::numeric_limits<int32_t>::max());
- 
+@@ -92,3 +92,3 @@ static_assert(Cluster::kSizeFAT16Max <= std::numeric_limits<int32_t>::max());
  // Returns false if had trouble loading some (will often not be all) Clusters, e.g. cos we're in the card routine
 -bool WaveformRenderer::renderFullScreen(Sample* sample, uint64_t xScroll, uint64_t xZoom,
 +bool WaveformRenderer::renderFullScreen(Sample* sample, int64_t xScroll, uint64_t xZoom,
                                          RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
-                                         SampleRecorder* recorder, std::optional<RGB> rgb, bool reversed, int32_t xEnd) {
- 
 diff --git a/src/deluge/gui/waveform/waveform_renderer.h b/src/deluge/gui/waveform/waveform_renderer.h
 index d4cd92529a1715ac3e49ea0ea9795ad5c16a14d5..51fe05739fae1e7a32b4a56ad729e801b409ddc1 100644
 --- a/src/deluge/gui/waveform/waveform_renderer.h

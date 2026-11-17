@@ -25,16 +25,13 @@ namespace deluge::gui::menu_item::audio_clip {
 
 class SampleMarkerEditor final : public MenuItem {
 public:
-	SampleMarkerEditor(l10n::String newName, MarkerType newWhichMarker = MarkerType::START)
-	    : MenuItem(newName), whichMarker(newWhichMarker) {}
+	using MenuItem::MenuItem;
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override;
-	void beginSession(MenuItem* navigatedBackwardFrom) override;
+	MenuItem* selectButtonPress() override;
+	bool shouldEnterSubmenu() override { return false; }
 	[[nodiscard]] bool allowToBeginSessionFromHorizontalMenu() override { return true; }
 	void renderInHorizontalMenu(const SlotPosition& slot) override;
-	void getColumnLabel(StringBuf& label) override;
-
-	MarkerType whichMarker;
 };
 
 } // namespace deluge::gui::menu_item::audio_clip

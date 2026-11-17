@@ -74,6 +74,8 @@ file(GLOB_RECURSE deluge_SOURCES
         ../../src/deluge/io/midi/midi_queue.cpp
         # For FFT magnitude tests
         ../../src/deluge/util/fast_pythag.cpp
+        # For generated slice-name tests
+        ../../src/deluge/model/drum/generated_slice_name.cpp
 )
 
 add_executable(UnitTests
@@ -93,6 +95,7 @@ add_executable(UnitTests
         name_compare_tests.cpp
         default_name_tests.cpp
         encoder_acceleration_tests.cpp
+        generated_slice_name_tests.cpp
         rgb_tests.cpp
         notes_state_tests.cpp
         iterance_migration_tests.cpp
@@ -104,6 +107,7 @@ add_executable(UnitTests
 add_test(NAME UnitTests
         COMMAND UnitTests)
 target_sources(UnitTests PRIVATE ${deluge_SOURCES})
+target_sources(UnitTests PRIVATE slicer_batch_playback_mode_tests.cpp)
 target_include_directories(UnitTests PRIVATE
         # include the non test project source
         mocks

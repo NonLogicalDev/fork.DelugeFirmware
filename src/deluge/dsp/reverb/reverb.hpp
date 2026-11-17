@@ -70,6 +70,8 @@ public:
 		base_->setPanLevels(amplitude_left, amplitude_right);
 	}
 
+	void clear() { setModel(model_); }
+
 	void setRoomSize(float value) override {
 		room_size_ = value;
 		base_->setRoomSize(value);

@@ -163,6 +163,7 @@ struct PreviewVolume {
 
 void previewSample(String* path, FilePointer* filePointer, bool shouldActuallySound, PreviewVolume const& volume);
 void stopAnyPreviewing();
+void panic();
 
 void songSwapAboutToHappen();
 void killAllVoices(bool deletingSong = false);

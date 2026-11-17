@@ -104,6 +104,22 @@ using namespace deluge::gui;
 
 PLACE_SDRAM_DATA InstrumentClipView instrumentClipView{};
 
+void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	InstrumentClipMinder::renderOLED(canvas);
+	renderClipProgressRuler(canvas, ClipProgressRulerKind::INSTRUMENT);
+}
+
+void InstrumentClipView::renderKeyboardClipProgressRuler(deluge::hid::display::oled_canvas::Canvas& canvas,
+                                                         UI const& activeSurface) {
+	renderClipProgressRuler(canvas, ClipProgressRulerKind::INSTRUMENT, &activeSurface,
+	                        deluge::gui::views::clip_progress_ruler::ViewportPolicy::NONE);
+}
+
+void InstrumentClipView::refreshKeyboardClipProgressRuler(UI const& activeSurface) {
+	refreshClipProgressRuler(ClipProgressRulerKind::INSTRUMENT, &activeSurface,
+	                         deluge::gui::views::clip_progress_ruler::ViewportPolicy::NONE);
+}
+
 InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
 
 	for (auto& edit_pad_pressed : editPadPresses) {
@@ -7662,6 +7678,7 @@ void InstrumentClipView::graphicsRoutine() {
 	if (!currentSong) {
 		return; // Briefly, if loading a song fails, during the creation of a new blank one, this could happen.
 	}
+	refreshClipProgressRuler(ClipProgressRulerKind::INSTRUMENT);
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);

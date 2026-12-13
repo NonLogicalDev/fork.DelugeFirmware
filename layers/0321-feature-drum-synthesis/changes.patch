@@ -1,0 +1,624 @@
+diff --git a/src/definitions_cxx.hpp b/src/definitions_cxx.hpp
+index 0c5a8e055e..78e915f59e 100644
+--- a/src/definitions_cxx.hpp
++++ b/src/definitions_cxx.hpp
+@@ -368,11 +368,16 @@
+ 	INPUT_L,
+ 	INPUT_R,
+ 	INPUT_STEREO,
++	DR1,
+ };
+ 
++constexpr bool isDrumOsc(OscType type) {
++	return type == OscType::DR1;
++}
++
+ constexpr OscType kLastRingmoddableOscType = OscType::WAVETABLE;
+ constexpr int32_t kNumOscTypesRingModdable = util::to_underlying(kLastRingmoddableOscType) + 1;
+-constexpr int32_t kNumOscTypes = util::to_underlying(OscType::INPUT_STEREO) + 1;
++constexpr int32_t kNumOscTypes = util::to_underlying(OscType::DR1) + 1;
+ 
+ /** Integer index into Sound::lfoConfig[].
+  *
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+index c959ee2cb8..46ef402724 100644
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -1023,6 +1023,20 @@
+     "STRING_FOR_EXTERNAL_STEP_CONFLICT": "Conflict",
+     "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "Unassigned",
+     "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "Unsupported",
+-    "STRING_FOR_EXTERNAL_STEP_READY": "Ready"
++    "STRING_FOR_EXTERNAL_STEP_READY": "Ready",
++    "STRING_FOR_DRUM_KICK": "Kick",
++    "STRING_FOR_DRUM_SNARE": "Snare",
++    "STRING_FOR_DRUM_CLAP": "Clap",
++    "STRING_FOR_DRUM_CLOSED_HAT": "Closed hat",
++    "STRING_FOR_DRUM_OPEN_HAT": "Open hat",
++    "STRING_FOR_DRUM_PUNCH": "Punch",
++    "STRING_FOR_DRUM_COLOR": "Color",
++    "STRING_FOR_DRUM_DR1": "DR1",
++    "STRING_FOR_DRUM_SNAP": "Snap",
++    "STRING_FOR_DRUM_NOISE": "Noise",
++    "STRING_FOR_DRUM_BURST": "Burst",
++    "STRING_FOR_DRUM_BRIGHT": "Bright",
++    "STRING_FOR_DRUM_METAL": "Metal",
++    "STRING_FOR_DRUM_TONE": "Tone"
+   }
+ }
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+index c9dc034a07..dbd4e7a34b 100644
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -1037,6 +1037,20 @@
+         {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "Unassigned"},
+         {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "Unsupported"},
+         {STRING_FOR_EXTERNAL_STEP_READY, "Ready"},
++        {STRING_FOR_DRUM_KICK, "Kick"},
++        {STRING_FOR_DRUM_SNARE, "Snare"},
++        {STRING_FOR_DRUM_CLAP, "Clap"},
++        {STRING_FOR_DRUM_CLOSED_HAT, "Closed hat"},
++        {STRING_FOR_DRUM_OPEN_HAT, "Open hat"},
++        {STRING_FOR_DRUM_PUNCH, "Punch"},
++        {STRING_FOR_DRUM_COLOR, "Color"},
++        {STRING_FOR_DRUM_DR1, "DR1"},
++        {STRING_FOR_DRUM_SNAP, "Snap"},
++        {STRING_FOR_DRUM_NOISE, "Noise"},
++        {STRING_FOR_DRUM_BURST, "Burst"},
++        {STRING_FOR_DRUM_BRIGHT, "Bright"},
++        {STRING_FOR_DRUM_METAL, "Metal"},
++        {STRING_FOR_DRUM_TONE, "Tone"},
+     },
+ };
+ } // namespace deluge::l10n::built_in
+diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
+index e569912c87..2439d5496d 100644
+--- a/src/deluge/gui/l10n/g_seven_segment.cpp
++++ b/src/deluge/gui/l10n/g_seven_segment.cpp
+@@ -586,6 +586,20 @@
+         {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "NONE"},
+         {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "UNSP"},
+         {STRING_FOR_EXTERNAL_STEP_READY, "RDY"},
++        {STRING_FOR_DRUM_KICK, "KICK"},
++        {STRING_FOR_DRUM_SNARE, "SNAR"},
++        {STRING_FOR_DRUM_CLAP, "CLAP"},
++        {STRING_FOR_DRUM_CLOSED_HAT, "CHAt"},
++        {STRING_FOR_DRUM_OPEN_HAT, "OHAt"},
++        {STRING_FOR_DRUM_PUNCH, "PNCH"},
++        {STRING_FOR_DRUM_COLOR, "COLR"},
++        {STRING_FOR_DRUM_DR1, "DR1"},
++        {STRING_FOR_DRUM_SNAP, "SNAP"},
++        {STRING_FOR_DRUM_NOISE, "NOIS"},
++        {STRING_FOR_DRUM_BURST, "BRST"},
++        {STRING_FOR_DRUM_BRIGHT, "BRIT"},
++        {STRING_FOR_DRUM_METAL, "METL"},
++        {STRING_FOR_DRUM_TONE, "TONE"},
+     },
+     &built_in::english,
+ };
+diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
+index 1d482116d7..f99b8d6e36 100644
+--- a/src/deluge/gui/l10n/seven_segment.json
++++ b/src/deluge/gui/l10n/seven_segment.json
+@@ -630,6 +630,20 @@
+         "STRING_FOR_EXTERNAL_STEP_CONFLICT": "CONF",
+         "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "NONE",
+         "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "UNSP",
+-        "STRING_FOR_EXTERNAL_STEP_READY": "RDY"
++        "STRING_FOR_EXTERNAL_STEP_READY": "RDY",
++        "STRING_FOR_DRUM_KICK": "KICK",
++        "STRING_FOR_DRUM_SNARE": "SNAR",
++        "STRING_FOR_DRUM_CLAP": "CLAP",
++        "STRING_FOR_DRUM_CLOSED_HAT": "CHAt",
++        "STRING_FOR_DRUM_OPEN_HAT": "OHAt",
++        "STRING_FOR_DRUM_PUNCH": "PNCH",
++        "STRING_FOR_DRUM_COLOR": "COLR",
++        "STRING_FOR_DRUM_DR1": "DR1",
++        "STRING_FOR_DRUM_SNAP": "SNAP",
++        "STRING_FOR_DRUM_NOISE": "NOIS",
++        "STRING_FOR_DRUM_BURST": "BRST",
++        "STRING_FOR_DRUM_BRIGHT": "BRIT",
++        "STRING_FOR_DRUM_METAL": "METL",
++        "STRING_FOR_DRUM_TONE": "TONE"
+     }
+ }
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+index 548927ac75..986558d0bf 100644
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -1171,6 +1171,21 @@
+ 	STRING_FOR_EXTERNAL_STEP_UNSUPPORTED,
+ 	STRING_FOR_EXTERNAL_STEP_READY,
+ 
++	STRING_FOR_DRUM_KICK,
++	STRING_FOR_DRUM_SNARE,
++	STRING_FOR_DRUM_CLAP,
++	STRING_FOR_DRUM_CLOSED_HAT,
++	STRING_FOR_DRUM_OPEN_HAT,
++	STRING_FOR_DRUM_PUNCH,
++	STRING_FOR_DRUM_COLOR,
++	STRING_FOR_DRUM_DR1,
++	STRING_FOR_DRUM_SNAP,
++	STRING_FOR_DRUM_NOISE,
++	STRING_FOR_DRUM_BURST,
++	STRING_FOR_DRUM_BRIGHT,
++	STRING_FOR_DRUM_METAL,
++	STRING_FOR_DRUM_TONE,
++
+ 	STRING_LAST
+ };
+ 
+diff --git a/src/deluge/gui/menu_item/osc/retrigger_phase.h b/src/deluge/gui/menu_item/osc/retrigger_phase.h
+index 39aa8bcd1a..1d9c9d6f72 100644
+--- a/src/deluge/gui/menu_item/osc/retrigger_phase.h
++++ b/src/deluge/gui/menu_item/osc/retrigger_phase.h
+@@ -85,6 +85,9 @@
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+ 		const auto sound = static_cast<Sound*>(modControllable);
+ 		Source& source = sound->sources[source_id_];
++		if (isDrumOsc(source.oscType)) {
++			return false;
++		}
+ 
+ 		if (for_modulator_ && sound->getSynthMode() != SynthMode::FM) {
+ 			return false;
+diff --git a/src/deluge/gui/menu_item/osc/source/feedback.h b/src/deluge/gui/menu_item/osc/source/feedback.h
+index 4f585241a8..9fb0006da6 100644
+--- a/src/deluge/gui/menu_item/osc/source/feedback.h
++++ b/src/deluge/gui/menu_item/osc/source/feedback.h
+@@ -15,22 +15,20 @@
+  * If not, see <https://www.gnu.org/licenses/>.
+  */
+ #pragma once
+-#include "gui/menu_item/formatted_title.h"
+-#include "gui/menu_item/source/patched_param.h"
++#include "gui/menu_item/osc/drum_control.h"
+ #include "processing/sound/sound.h"
+ 
+ namespace deluge::gui::menu_item::osc::source {
+-class Feedback final : public menu_item::source::PatchedParam, public FormattedTitle {
++class Feedback final : public DrumControl {
+ public:
+ 	Feedback(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+-	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
+-
+-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
++	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_COLOR) {}
+ 	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return BAR; }
+ 
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+ 		Sound* sound = static_cast<Sound*>(modControllable);
+-		return (sound->getSynthMode() == SynthMode::FM || sound->sources[source_id_].oscType == OscType::DX7);
++		const auto type = sound->sources[source_id_].oscType;
++		return sound->getSynthMode() == SynthMode::FM || type == OscType::DX7 || isDrumOsc(type);
+ 	}
+ };
+ 
+diff --git a/src/deluge/gui/menu_item/osc/source/wave_index.h b/src/deluge/gui/menu_item/osc/source/wave_index.h
+index 529ea745f8..1185adebdb 100644
+--- a/src/deluge/gui/menu_item/osc/source/wave_index.h
++++ b/src/deluge/gui/menu_item/osc/source/wave_index.h
+@@ -15,21 +15,21 @@
+  * If not, see <https://www.gnu.org/licenses/>.
+  */
+ #pragma once
+-#include "gui/menu_item/formatted_title.h"
+-#include "gui/menu_item/source/patched_param.h"
++#include "gui/menu_item/osc/drum_control.h"
+ #include "processing/sound/sound.h"
+ 
+ namespace deluge::gui::menu_item::osc::source {
+-class WaveIndex final : public menu_item::source::PatchedParam, public FormattedTitle {
++class WaveIndex final : public DrumControl {
+ public:
+ 	WaveIndex(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+-	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
+-
+-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
++	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_PUNCH) {}
+ 
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+ 		const auto sound = static_cast<Sound*>(modControllable);
+ 		auto& source = sound->sources[source_id_];
++		if (isDrumOsc(source.oscType)) {
++			return true;
++		}
+ 		return sound->getSynthMode() != SynthMode::FM && source.oscType == OscType::WAVETABLE
+ 		       && source.hasAtLeastOneAudioFileLoaded();
+ 	}
+diff --git a/src/deluge/gui/menu_item/osc/sync.h b/src/deluge/gui/menu_item/osc/sync.h
+index bc181dd54d..ea64cb80b1 100644
+--- a/src/deluge/gui/menu_item/osc/sync.h
++++ b/src/deluge/gui/menu_item/osc/sync.h
+@@ -41,8 +41,7 @@
+ 				if (thisDrum->type == DrumType::SOUND) {
+ 					auto* soundDrum = static_cast<SoundDrum*>(thisDrum);
+ 					// Note: we need to apply the same filtering as stated in the isRelevant() function
+-					if (soundDrum->synthMode != SynthMode::FM && soundDrum->sources[0].oscType != OscType::SAMPLE
+-					    && soundDrum->sources[1].oscType != OscType::SAMPLE) {
++					if (isRelevant(soundDrum, 0)) {
+ 						soundDrum->oscillatorSync = current_value;
+ 					}
+ 				}
+@@ -55,7 +54,8 @@
+ 	}
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+ 		Sound* sound = static_cast<Sound*>(modControllable);
+-		return sound->synthMode != SynthMode::FM && sound->sources[0].oscType != OscType::SAMPLE
++		return sound->synthMode != SynthMode::FM && !isDrumOsc(sound->sources[0].oscType)
++		       && sound->sources[0].oscType != OscType::SAMPLE
+ 		       && sound->sources[1].oscType != OscType::SAMPLE;
+ 	}
+ 
+diff --git a/src/deluge/gui/menu_item/osc/type.h b/src/deluge/gui/menu_item/osc/type.h
+index d5d5a26f5b..555eef9262 100644
+--- a/src/deluge/gui/menu_item/osc/type.h
++++ b/src/deluge/gui/menu_item/osc/type.h
+@@ -29,6 +29,8 @@
+ #include <hid/display/oled.h>
+ 
+ extern gui::menu_item::Submenu dxMenu;
++#include "gui/menu_item/horizontal_menu.h"
++extern gui::menu_item::HorizontalMenu drumMenu;
+ 
+ namespace deluge::gui::menu_item::osc {
+ class Type final : public Selection, public FormattedTitle {
+@@ -39,8 +41,21 @@
+ 
+ 	bool mayUseDx() const { return sourceId_ == 0; }
+ 
++	bool mayUseDrums() const {
++		return sourceId_ == 0 && soundEditor.currentSound->getSynthMode() == SynthMode::SUBTRACTIVE;
++	}
++
++	// Place drums before the variable-length input list so unplugging a cable
++	// never changes the selected drum's index. Persisted enum values stay fixed.
++	static constexpr int32_t firstInput = static_cast<int32_t>(OscType::INPUT_L);
++	static constexpr int32_t firstDrum = static_cast<int32_t>(OscType::DR1);
++	static constexpr int32_t drumCount = 1;
++
+ 	void readCurrentValue() override {
+ 		int32_t rawVal = static_cast<int32_t>(soundEditor.currentSound->sources[sourceId_].oscType);
++		if (mayUseDrums() && rawVal >= firstInput) {
++			rawVal = rawVal >= firstDrum ? firstInput : rawVal + drumCount;
++		}
+ 		if (!mayUseDx() && rawVal > static_cast<int32_t>(OscType::DX7)) {
+ 			rawVal -= 1;
+ 		}
+@@ -49,6 +64,11 @@
+ 	void writeCurrentValue() override {
+ 		OscType oldValue = soundEditor.currentSound->sources[sourceId_].oscType;
+ 		auto newValue = getValue<OscType>();
++		if (mayUseDrums() && getValue() >= firstInput) {
++			const int32_t offset = getValue() - firstInput;
++			newValue = offset == 0 ? OscType::DR1
++			                       : static_cast<OscType>(getValue() - drumCount);
++		}
+ 		if (!mayUseDx() && static_cast<int32_t>(newValue) >= static_cast<int32_t>(OscType::DX7)) {
+ 			newValue = static_cast<OscType>(static_cast<int32_t>(newValue) + 1);
+ 		}
+@@ -64,13 +84,14 @@
+ 		    OscType::WAVETABLE,
+ 		};
+ 
+-		if (util::one_of(oldValue, needs_unassignment) || util::one_of(newValue, needs_unassignment)) {
++		if (isDrumOsc(oldValue) || isDrumOsc(newValue) || util::one_of(oldValue, needs_unassignment)
++		    || util::one_of(newValue, needs_unassignment)) {
+ 			soundEditor.currentSound->killAllVoices();
+ 		}
+ 
+ 		soundEditor.currentSound->sources[sourceId_].setOscType(newValue);
+ 
+-		if (oldValue == OscType::SQUARE || newValue == OscType::SQUARE) {
++		if (oldValue == OscType::SQUARE || newValue == OscType::SQUARE || isDrumOsc(oldValue) != isDrumOsc(newValue)) {
+ 			soundEditor.currentSound->setupPatchingForAllParamManagers(currentSong);
+ 		}
+ 	}
+@@ -100,6 +121,10 @@
+ 			options.emplace_back(l10n::getView(STRING_FOR_DX7));
+ 		}
+ 
++		if (mayUseDrums()) {
++			options.emplace_back(l10n::getView(STRING_FOR_DRUM_DR1));
++		}
++
+ 		if (AudioEngine::micPluggedIn || AudioEngine::lineInPluggedIn) {
+ 			options.emplace_back(l10n::getView(STRING_FOR_INPUT_LEFT));
+ 			options.emplace_back(l10n::getView(STRING_FOR_INPUT_RIGHT));
+@@ -118,6 +143,9 @@
+ 	}
+ 
+ 	MenuItem* selectButtonPress() override {
++		if (isDrumOsc(soundEditor.currentSound->sources[sourceId_].oscType)) {
++			return &drumMenu;
++		}
+ 		if (soundEditor.currentSound->sources[sourceId_].oscType != OscType::DX7) {
+ 			return nullptr;
+ 		}
+@@ -130,8 +158,8 @@
+ 		oled_canvas::Canvas& image = OLED::main;
+ 
+ 		const OscType osc_type = soundEditor.currentSound->sources[sourceId_].oscType;
+-		if (osc_type == OscType::DX7) {
+-			const auto option = getOptions(OptType::FULL)[getValue()].data();
++		if (osc_type == OscType::DX7 || isDrumOsc(osc_type)) {
++			const auto option = getOptions(OptType::SHORT)[getValue()].data();
+ 			return image.drawStringCentered(option, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset + 5,
+ 			                                kTextTitleSpacingX, kTextTitleSizeY, slot.width);
+ 		}
+diff --git a/src/deluge/gui/menu_item/sample/transpose.h b/src/deluge/gui/menu_item/sample/transpose.h
+index 9d74c591ae..c4dd0c5f3e 100644
+--- a/src/deluge/gui/menu_item/sample/transpose.h
++++ b/src/deluge/gui/menu_item/sample/transpose.h
+@@ -33,7 +33,16 @@
+ 	Transpose(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+ 	    : source::Transpose(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
+ 
+-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
++	[[nodiscard]] std::string_view getName() const override {
++		return isDrumClap() ? l10n::getView(l10n::String::STRING_FOR_DRUM_TONE) : MenuItem::getName();
++	}
++	[[nodiscard]] std::string_view getTitle() const override {
++		return isDrumClap() ? l10n::getView(l10n::String::STRING_FOR_DRUM_TONE) : FormattedTitle::title();
++	}
++	bool isDrumClap() const {
++		return source_id_ == 0 && soundEditor.currentSound && isDrumOsc(soundEditor.currentSound->sources[0].oscType)
++		       && soundEditor.currentSound->sources[0].drumModel == 2;
++	}
+ 
+ 	void readCurrentValue() override {
+ 		int32_t transpose = 0;
+diff --git a/src/deluge/gui/ui/menus.cpp b/src/deluge/gui/ui/menus.cpp
+index f63a3a8b6e..20f88da6ce 100644
+--- a/src/deluge/gui/ui/menus.cpp
++++ b/src/deluge/gui/ui/menus.cpp
+@@ -66,6 +66,7 @@
+ #include "gui/menu_item/dx/engine_select.h"
+ #include "gui/menu_item/dx/global_params.h"
+ #include "gui/menu_item/edit_name.h"
++#include "gui/menu_item/osc/drum_model.h"
+ #include "gui/menu_item/envelope/envelope_menu.h"
+ #include "gui/menu_item/envelope/segment.h"
+ #include "gui/menu_item/eq/eq_menu.h"
+@@ -1474,6 +1475,13 @@
+ };
+ PLACE_SDRAM_BSS menu_item::Submenu dxMenu{STRING_FOR_DX_1, dxMenuItems};
+ 
++PLACE_SDRAM_BSS osc::DrumModel drumModelMenu{STRING_FOR_MODEL};
++PLACE_SDRAM_DATA std::array<MenuItem*, 6> drumMenuItems = {
++    &drumModelMenu, &source0VolumeMenu, &source0TransposeMenu,
++    &osc0PulseWidthMenu, &source0WaveIndexMenu, &source0FeedbackMenu,
++};
++PLACE_SDRAM_BSS menu_item::HorizontalMenu drumMenu{STRING_FOR_DRUM_DR1, drumMenuItems};
++
+ // Not FM
+ PLACE_SDRAM_BSS MasterTranspose masterTransposeMenu{STRING_FOR_MASTER_TRANSPOSE, STRING_FOR_MASTER_TRAN_MENU_TITLE};
+ 
+diff --git a/src/deluge/model/voice/voice.cpp b/src/deluge/model/voice/voice.cpp
+index a22b64aa94..5e6543324d 100644
+--- a/src/deluge/model/voice/voice.cpp
++++ b/src/deluge/model/voice/voice.cpp
+@@ -2407,6 +2407,22 @@
+ 				}
+ 			}
+ 		}
++		else if (isDrumOsc(sound.sources[s].oscType)) {
++			auto& drum = unisonParts[u].sources[s].drum;
++			auto model = static_cast<DrumEngine::Model>(sound.sources[s].drumModel);
++			int32_t sourceAmplitudeNow = sourceAmplitude;
++			for (int i = 0; i < numSamples; ++i) {
++				sourceAmplitudeNow += amplitudeIncrement;
++				int32_t sample = drum.render(model, phaseIncrement, paramFinalValues[params::LOCAL_OSC_A_PHASE_WIDTH + s], paramFinalValues[params::LOCAL_OSC_A_WAVE_INDEX + s], paramFinalValues[params::LOCAL_CARRIER_0_FEEDBACK + s]);
++				int32_t amplified = multiply_32x32_rshift32(sample, sourceAmplitudeNow) << 2;
++				if (stereoUnison) {
++					oscBuffer[i * 2] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
++					oscBuffer[i * 2 + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
++				} else {
++					oscBuffer[i] += amplified;
++				}
++			}
++		}
+ 		else if (sound.sources[s].oscType == OscType::DX7) {
+ 			static int32_t uniBuf[DX_MAX_N] __attribute__((aligned(CACHE_LINE_SIZE)));
+ 			memset(uniBuf, 0, sizeof uniBuf);
+diff --git a/src/deluge/model/voice/voice_unison_part_source.cpp b/src/deluge/model/voice/voice_unison_part_source.cpp
+index bdee9c1f6a..21ebc2aac3 100644
+--- a/src/deluge/model/voice/voice_unison_part_source.cpp
++++ b/src/deluge/model/voice/voice_unison_part_source.cpp
+@@ -69,6 +69,9 @@
+ 	        || source->oscType == OscType::INPUT_R || source->oscType == OscType::INPUT_STEREO)) {
+ 		// oscPos = 0;
+ 	}
++	else if (synthMode != SynthMode::FM && isDrumOsc(source->oscType)) {
++		drum.trigger();
++	}
+ 	else if (synthMode != SynthMode::FM && source->oscType == OscType::DX7) [[unlikely]] {
+ 		DxPatch* patch = source->ensureDxPatch();
+ 		if (patch == nullptr) {
+diff --git a/src/deluge/model/voice/voice_unison_part_source.h b/src/deluge/model/voice/voice_unison_part_source.h
+index c14b3f7291..96e3c2cc68 100644
+--- a/src/deluge/model/voice/voice_unison_part_source.h
++++ b/src/deluge/model/voice/voice_unison_part_source.h
+@@ -29,6 +29,8 @@
+ class LivePitchShifter;
+ class DxVoice;
+ 
++#include "dsp/drum_engine.h"
++
+ class VoiceUnisonPartSource {
+ public:
+ 	VoiceUnisonPartSource() = default;
+@@ -48,4 +50,5 @@
+ 	VoiceSample* voiceSample = nullptr;
+ 	LivePitchShifter* livePitchShifter = nullptr;
+ 	gsl::owner<DxVoice*> dxVoice = nullptr;
++	DrumEngine drum{};
+ };
+diff --git a/src/deluge/modulation/params/param_set.cpp b/src/deluge/modulation/params/param_set.cpp
+index 2263160521..8dfb33eafe 100644
+--- a/src/deluge/modulation/params/param_set.cpp
++++ b/src/deluge/modulation/params/param_set.cpp
+@@ -533,7 +533,16 @@
+ 	}
+ }
+ 
++// A patched parameter set belongs to a Sound. DR1 uses both halves of the
++// phase-width parameter for decay; ordinary pulse-width controls remain unipolar.
++static bool isDr1Decay(ModelStackWithAutoParam* stack) {
++	if (!stack || !stack->modControllable || stack->paramId != params::LOCAL_OSC_A_PHASE_WIDTH) return false;
++	auto* sound = static_cast<Sound*>(stack->modControllable);
++	return sound->getSynthMode() == SynthMode::SUBTRACTIVE && sound->sources[0].oscType == OscType::DR1;
++}
++
+ int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithAutoParam* modelStack) {
++	if (isDr1Decay(modelStack)) return ParamSet::paramValueToKnobPos(paramValue, modelStack);
+ 	if (modelStack
+ 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
+ 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
+@@ -545,6 +554,7 @@
+ }
+ 
+ int32_t PatchedParamSet::knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack) {
++	if (isDr1Decay(modelStack)) return ParamSet::knobPosToParamValue(knobPos, modelStack);
+ 	if (modelStack
+ 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
+ 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
+diff --git a/src/deluge/processing/sound/sound.cpp b/src/deluge/processing/sound/sound.cpp
+index 96bc616bfb..47ed79466d 100644
+--- a/src/deluge/processing/sound/sound.cpp
++++ b/src/deluge/processing/sound/sound.cpp
+@@ -3411,6 +3411,11 @@
+ 			source->setOscType(stringToOscType(reader.readTagOrAttributeValue()));
+ 			reader.exitTag("type");
+ 		}
++		else if (!strcmp(tagName, "drumModel")) {
++			int32_t model = reader.readTagOrAttributeValueInt();
++			source->drumModel = model >= 0 && model < 5 ? model : 0;
++			reader.exitTag("drumModel");
++		}
+ 		else if (!strcmp(tagName, "phaseWidth")) {
+ 			ENSURE_PARAM_MANAGER_EXISTS
+ 			patchedParams->readParam(reader, patchedParamsSummary, params::LOCAL_OSC_A_PHASE_WIDTH + s,
+@@ -3684,6 +3689,9 @@
+ 
+ 	if (synthMode != SynthMode::FM) {
+ 		writer.writeAttribute("type", oscTypeToString(source->oscType));
++		if (source->oscType == OscType::DR1) {
++			writer.writeAttribute("drumModel", source->drumModel);
++		}
+ 	}
+ 
+ 	// If (multi)sample...
+@@ -5097,4 +5105,4 @@
+ 	}
+ }
+ 
+-#pragma GCC diagnostic pop
+\ No newline at end of file
++#pragma GCC diagnostic pop
+diff --git a/src/deluge/processing/source.cpp b/src/deluge/processing/source.cpp
+index daa360b0f5..4efb7b6ac4 100644
+--- a/src/deluge/processing/source.cpp
++++ b/src/deluge/processing/source.cpp
+@@ -203,6 +203,7 @@
+ 
+ 	sampleControls = other.sampleControls;
+ 	oscType = other.oscType;
++	drumModel = other.drumModel;
+ 	transpose = other.transpose;
+ 	cents = other.cents;
+ 	fineTuner = other.fineTuner;
+diff --git a/src/deluge/processing/source.h b/src/deluge/processing/source.h
+index 791eef906c..ff040f67b1 100644
+--- a/src/deluge/processing/source.h
++++ b/src/deluge/processing/source.h
+@@ -36,6 +36,7 @@
+ 	SampleControls sampleControls;
+ 
+ 	OscType oscType;
++	uint8_t drumModel = 0;
+ 
+ 	// These are not valid for Samples
+ 	int16_t transpose;
+diff --git a/src/deluge/util/functions.cpp b/src/deluge/util/functions.cpp
+index c1d99a4485..14eb09fdef 100644
+--- a/src/deluge/util/functions.cpp
++++ b/src/deluge/util/functions.cpp
+@@ -714,6 +714,7 @@
+ 
+ 	case OscType::DX7:
+ 		return "dx7";
++	case OscType::DR1: return "dr1";
+ 
+ 	default:
+ 		__builtin_unreachable();
+@@ -721,6 +722,7 @@
+ }
+ 
+ OscType stringToOscType(char const* string) {
++	if (!strcmp(string, "dr1")) return OscType::DR1;
+ 
+ 	if (!strcmp(string, "square")) {
+ 		return OscType::SQUARE;
+--- a/src/deluge/gui/menu_item/osc/pulse_width.h
++++ b/src/deluge/gui/menu_item/osc/pulse_width.h
+@@ -16,9 +16,9 @@
+  */
+ #pragma once
+ #include "definitions_cxx.hpp"
+-#include "gui/menu_item/formatted_title.h"
++#include "gui/menu_item/osc/drum_control.h"
++#include "gui/menu_item/osc/drum_decay_value.h"
+ #include "gui/menu_item/osc/pulse_width_value.h"
+-#include "gui/menu_item/source/patched_param.h"
+ #include "modulation/params/param_set.h"
+ #include "processing/sound/sound.h"
+ #include "hid/buttons.h"
+@@ -27,13 +27,11 @@
+ #include <cstdint>
+ 
+ namespace deluge::gui::menu_item::osc {
+-class PulseWidth final : public source::PatchedParam, public FormattedTitle {
++class PulseWidth final : public DrumControl {
+ public:
+ 	PulseWidth(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+-	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
++	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DECAY) {}
+ 
+-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+-
+ 	int32_t getFinalValue() override { return rawValue_; }
+ 	[[nodiscard]] int32_t getMaxValue() const override { return 5000; }
+ 
+@@ -46,7 +44,8 @@
+ 		if (!offset) return;
+ 		const bool fine = Buttons::isButtonPressed(hid::button::SELECT_ENC);
+ 		if (fine) Buttons::selectButtonPressUsedUp = true;
+-		const int32_t next = stepPulseWidth(rawValue_, offset, fine);
++		const int32_t next = editingDrum() ? stepDrumDecay(rawValue_, offset, fine)
++		                                   : stepPulseWidth(rawValue_, offset, fine);
+ 		if (next == rawValue_) return;
+ 		rawValue_ = next;
+ 		updateDisplayValue();
+@@ -82,6 +81,12 @@
+ 	}
+ 
+ 	void renderInHorizontalMenu(const SlotPosition& slot) override {
++		if (editingDrum()) {
++			DEF_STACK_STRING_BUF(value, 12);
++			getNotificationValue(value);
++			return OLED::main.drawStringCentered(value, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset,
++			                                    kTextSmallSpacingX, kTextSmallSizeY, slot.width);
++		}
+ 		oled_canvas::Canvas& image = OLED::main;
+ 
+ 		const float norm = getValue() / 5000.0f;
+@@ -107,7 +112,7 @@
+ 
+ private:
+ 	void updateDisplayValue() {
+-		setValue(pulseWidthHundredths(rawValue_));
++		setValue(editingDrum() ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
+ 	}
+ 	int32_t rawValue_ = 0;
+ };

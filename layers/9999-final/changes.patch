@@ -1,0 +1,12 @@
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,9 @@
+ # Deluge Community Firmware
+ 
++## About this fork
++
++This branch contains the projected firmware source. See [DEVIATIONS.md](DEVIATIONS.md) for the fork's behavior and
++the [layerctl branch](https://github.com/NonLogicalDev/fork.DelugeFirmware/tree/layerctl) for development, layers,
++feature history, and plans.
++
+ ## Dear Deluge owners

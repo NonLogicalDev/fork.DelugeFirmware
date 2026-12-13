@@ -1,0 +1,24 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add precise envelope time controls
+
+Add fine adjustment for Attack, Decay, and Release on the four sound envelopes. Show
+values from 0.00 to 50.00. A Select turn changes whole units. Hold Select while turning
+for steps of 0.01. Keep values between displayed steps during edits.
+
+Show the nominal stage time on OLED without modulation. Show zero when attack has no delay.
+Keep decimal precision in the envelope graph and keep its scale. Sustain, DX7 and
+sidechain envelopes, engine timing, and the saved parameter format do not change.
+Add tests for steps, bounds, saved values, graph mapping, and nominal time conversion.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

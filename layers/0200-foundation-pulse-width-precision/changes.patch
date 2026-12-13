@@ -1,0 +1,80 @@
+diff --git a/src/deluge/gui/menu_item/osc/pulse_width.h b/src/deluge/gui/menu_item/osc/pulse_width.h
+index 6a155684c7..c01ef24322 100644
+--- a/src/deluge/gui/menu_item/osc/pulse_width.h
++++ b/src/deluge/gui/menu_item/osc/pulse_width.h
+@@ -17,9 +17,14 @@
+ #pragma once
+ #include "definitions_cxx.hpp"
+ #include "gui/menu_item/formatted_title.h"
++#include "gui/menu_item/osc/pulse_width_value.h"
+ #include "gui/menu_item/source/patched_param.h"
+ #include "modulation/params/param_set.h"
+ #include "processing/sound/sound.h"
++#include "hid/buttons.h"
++#include "hid/display/oled.h"
++#include <algorithm>
++#include <cstdint>
+ 
+ namespace deluge::gui::menu_item::osc {
+ class PulseWidth final : public source::PatchedParam, public FormattedTitle {
+@@ -29,11 +34,35 @@
+ 
+ 	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+ 
+-	int32_t getFinalValue() override { return computeFinalValueForHalfPrecisionMenuItem(this->getValue()); }
++	int32_t getFinalValue() override { return rawValue_; }
++	[[nodiscard]] int32_t getMaxValue() const override { return 5000; }
+ 
+ 	void readCurrentValue() override {
+-		this->setValue(computeCurrentValueForHalfPrecisionMenuItem(
+-		    soundEditor.currentParamManager->getPatchedParamSet()->getValue(getP())));
++		rawValue_ = soundEditor.currentParamManager->getPatchedParamSet()->getValue(getP());
++		updateDisplayValue();
++	}
++
++	void selectEncoderAction(int32_t offset) override {
++		if (!offset) return;
++		const bool fine = Buttons::isButtonPressed(hid::button::SELECT_ENC);
++		if (fine) Buttons::selectButtonPressUsedUp = true;
++		const int32_t next = stepPulseWidth(rawValue_, offset, fine);
++		if (next == rawValue_) return;
++		rawValue_ = next;
++		updateDisplayValue();
++		Number::selectEncoderAction(offset);
++	}
++
++	void getNotificationValue(StringBuf& value) override { value.appendFloat(getValue() / 100.f, 2, 2); }
++	void drawValue() override {
++		DEF_STACK_STRING_BUF(value, 12);
++		getNotificationValue(value);
++		display->setText(value, true, shouldDrawDotOnName());
++	}
++	void drawPixelsForOled() override {
++		DEF_STACK_STRING_BUF(value, 12);
++		getNotificationValue(value);
++		OLED::main.drawStringCentred(value.c_str(), OLED_MAIN_TOPMOST_PIXEL + 15, kTextSpacingX, kTextSpacingY);
+ 	}
+ 
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+@@ -55,7 +84,7 @@
+ 	void renderInHorizontalMenu(const SlotPosition& slot) override {
+ 		oled_canvas::Canvas& image = OLED::main;
+ 
+-		const float norm = getValue() / 50.0f;
++		const float norm = getValue() / 5000.0f;
+ 
+ 		constexpr int32_t x_padding = 4;
+ 		const uint8_t width = slot.width - x_padding * 2;
+@@ -75,6 +104,12 @@
+ 		image.drawVerticalLine(pw_x, start_y, end_y);
+ 		image.drawHorizontalLine(end_y, pw_x, end_x);
+ 	}
++
++private:
++	void updateDisplayValue() {
++		setValue(pulseWidthHundredths(rawValue_));
++	}
++	int32_t rawValue_ = 0;
+ };
+ 
+ } // namespace deluge::gui::menu_item::osc

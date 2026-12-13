@@ -1,0 +1,21 @@
+[layer]
+depends-on = ["0312-feature-audition-current-waveform-editor-kit-row"]
+
+[vcs]
+commit-msg = """
+feat: improve waveform editor entry and bound selection
+
+Open the sample-information screen first for Waveform, Sample Start, and Sample End
+launchers in Audio Clips and sampled Synths and Kits. Press Select without Shift to enter
+the graphical editor. Press Back to return to the same information screen and item.
+
+Show the available sample bounds together. Use Shift+Select to switch control between
+playback Start and End, including for reversed samples. Keep the selection when the same
+sample opens again. Reset it for a different sample. Keep held-Select audition without
+Shift for Kit Sound Drums. Consume the matching release so that release of Shift first
+does not start another action.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

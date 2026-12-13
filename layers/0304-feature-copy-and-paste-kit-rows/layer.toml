@@ -1,0 +1,32 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: copy and paste Kit rows
+
+Add a local clipboard for Sound Drum rows in Kit Clip View:
+
+- Hold a source audition pad and press Learn one time to copy its sound.
+- Press Learn a second time quickly to include the row notes and playback settings.
+- Hold a target audition pad and press Shift + Learn to paste into a new or existing
+  Sound Drum row in the same Kit and song.
+
+An instrument-only paste keeps the target's notes and row defaults. A full paste replaces
+them with the copied notes and defaults. Sample bounds, loop settings, sound parameters,
+and MIDI mappings belong to the copied sound. Later edits to the source and destination
+are independent; the clipboard does not copy sound or row-parameter automation.
+
+Prepare the replacement before changing the target, so allocation failure leaves the
+target unchanged. An empty target creates a row. MIDI and Gate drums are not supported.
+The clipboard belongs to the open Kit and Song and is not saved. A successful paste
+clears Undo history.
+
+Give active MIDI Learn its existing priority. Shift + Learn before a target Audition pad
+continues to start unlearn; the existing note-clipboard gesture remains available. Show
+localized feedback for copy mode, paste, allocation failure, and unavailable targets.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

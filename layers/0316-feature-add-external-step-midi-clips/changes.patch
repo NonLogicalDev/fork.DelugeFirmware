@@ -1,0 +1,2537 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3e97247dc7..1eb85db1a2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -5,7 +5,7 @@
+ 
+ project(Deluge
+     LANGUAGES CXX C ASM
+-    VERSION 1.3.0
++    VERSION 1.3.1
+ )
+ include(FetchContent)
+ include(ProcessorCount)
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+index 9a01946841..d235e64d70 100644
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -1009,6 +1009,18 @@
+     "STRING_FOR_FAVOURITES_EMPTY": "Empty",
+     "STRING_FOR_DEFAULT_HORIZONTAL_MENU": "Horizontal Menu",
+     "STRING_FOR_CHORD_KEYBOARD_MODE_ROW": "Chord Row Mode",
+-    "STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN": "Chord Column Mode"
++    "STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN": "Chord Column Mode",
++    "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "External Step MIDI Clips",
++    "STRING_FOR_EXTERNAL_STEP": "External Step",
++    "STRING_FOR_EXTERNAL_STEP_SIZE": "Step Size",
++    "STRING_FOR_EXTERNAL_STEP_INPUT": "Step Input",
++    "STRING_FOR_EXTERNAL_RESET_INPUT": "Reset Input",
++    "STRING_FOR_EXTERNAL_STEP_STATUS": "Status",
++    "STRING_FOR_EXTERNAL_STEP_WAITING": "Waiting",
++    "STRING_FOR_EXTERNAL_STEP_MISSING_INPUT": "Missing Input",
++    "STRING_FOR_EXTERNAL_STEP_CONFLICT": "Conflict",
++    "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "Unassigned",
++    "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "Unsupported",
++    "STRING_FOR_EXTERNAL_STEP_READY": "Ready"
+   }
+ }
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+index 2bb686a0fa..110760f2de 100644
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -1023,6 +1023,18 @@
+         {STRING_FOR_DEFAULT_HORIZONTAL_MENU, "Horizontal Menu"},
+         {STRING_FOR_CHORD_KEYBOARD_MODE_ROW, "Chord Row Mode"},
+         {STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN, "Chord Column Mode"},
++        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "External Step MIDI Clips"},
++        {STRING_FOR_EXTERNAL_STEP, "External Step"},
++        {STRING_FOR_EXTERNAL_STEP_SIZE, "Step Size"},
++        {STRING_FOR_EXTERNAL_STEP_INPUT, "Step Input"},
++        {STRING_FOR_EXTERNAL_RESET_INPUT, "Reset Input"},
++        {STRING_FOR_EXTERNAL_STEP_STATUS, "Status"},
++        {STRING_FOR_EXTERNAL_STEP_WAITING, "Waiting"},
++        {STRING_FOR_EXTERNAL_STEP_MISSING_INPUT, "Missing Input"},
++        {STRING_FOR_EXTERNAL_STEP_CONFLICT, "Conflict"},
++        {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "Unassigned"},
++        {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "Unsupported"},
++        {STRING_FOR_EXTERNAL_STEP_READY, "Ready"},
+     },
+ };
+ } // namespace deluge::l10n::built_in
+diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
+index fdea45129c..e569912c87 100644
+--- a/src/deluge/gui/l10n/g_seven_segment.cpp
++++ b/src/deluge/gui/l10n/g_seven_segment.cpp
+@@ -574,6 +574,18 @@
+         {STRING_FOR_DEFAULT_USE_LAST_CLIP_TYPE, "LAST"},
+         {STRING_FOR_FAVOURITES_EMPTY, "NONE"},
+         {STRING_FOR_DEFAULT_HORIZONTAL_MENU, "HORZ"},
++        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "XSTP"},
++        {STRING_FOR_EXTERNAL_STEP, "XSTP"},
++        {STRING_FOR_EXTERNAL_STEP_SIZE, "SIZE"},
++        {STRING_FOR_EXTERNAL_STEP_INPUT, "STEP"},
++        {STRING_FOR_EXTERNAL_RESET_INPUT, "RSET"},
++        {STRING_FOR_EXTERNAL_STEP_STATUS, "STAT"},
++        {STRING_FOR_EXTERNAL_STEP_WAITING, "WAIT"},
++        {STRING_FOR_EXTERNAL_STEP_MISSING_INPUT, "MISS"},
++        {STRING_FOR_EXTERNAL_STEP_CONFLICT, "CONF"},
++        {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "NONE"},
++        {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "UNSP"},
++        {STRING_FOR_EXTERNAL_STEP_READY, "RDY"},
+     },
+     &built_in::english,
+ };
+diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
+index c27037880e..1d482116d7 100644
+--- a/src/deluge/gui/l10n/seven_segment.json
++++ b/src/deluge/gui/l10n/seven_segment.json
+@@ -617,6 +617,19 @@
+ 
+         "STRING_FOR_FAVOURITES_EMPTY": "NONE",
+ 
+-        "STRING_FOR_DEFAULT_HORIZONTAL_MENU": "HORZ"
++        "STRING_FOR_DEFAULT_HORIZONTAL_MENU": "HORZ",
++
++        "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "XSTP",
++        "STRING_FOR_EXTERNAL_STEP": "XSTP",
++        "STRING_FOR_EXTERNAL_STEP_SIZE": "SIZE",
++        "STRING_FOR_EXTERNAL_STEP_INPUT": "STEP",
++        "STRING_FOR_EXTERNAL_RESET_INPUT": "RSET",
++        "STRING_FOR_EXTERNAL_STEP_STATUS": "STAT",
++        "STRING_FOR_EXTERNAL_STEP_WAITING": "WAIT",
++        "STRING_FOR_EXTERNAL_STEP_MISSING_INPUT": "MISS",
++        "STRING_FOR_EXTERNAL_STEP_CONFLICT": "CONF",
++        "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "NONE",
++        "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "UNSP",
++        "STRING_FOR_EXTERNAL_STEP_READY": "RDY"
+     }
+ }
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+index eb6cf4d36a..393de3a715 100644
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -1155,6 +1155,20 @@
+ 	STRING_FOR_CHORD_KEYBOARD_MODE_ROW,
+ 	STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN,
+ 
++	// strings for externally stepped MIDI Clips
++	STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS,
++	STRING_FOR_EXTERNAL_STEP,
++	STRING_FOR_EXTERNAL_STEP_SIZE,
++	STRING_FOR_EXTERNAL_STEP_INPUT,
++	STRING_FOR_EXTERNAL_RESET_INPUT,
++	STRING_FOR_EXTERNAL_STEP_STATUS,
++	STRING_FOR_EXTERNAL_STEP_WAITING,
++	STRING_FOR_EXTERNAL_STEP_MISSING_INPUT,
++	STRING_FOR_EXTERNAL_STEP_CONFLICT,
++	STRING_FOR_EXTERNAL_STEP_UNASSIGNED,
++	STRING_FOR_EXTERNAL_STEP_UNSUPPORTED,
++	STRING_FOR_EXTERNAL_STEP_READY,
++
+ 	STRING_LAST
+ };
+ 
+diff --git a/src/deluge/gui/menu_item/menu_item.h b/src/deluge/gui/menu_item/menu_item.h
+index 20eaa0d4cf..1058da4a1f 100644
+--- a/src/deluge/gui/menu_item/menu_item.h
++++ b/src/deluge/gui/menu_item/menu_item.h
+@@ -188,6 +188,8 @@
+ 
+ 	/// Used by SoundEditor to determine if the current menu item can accept MIDI learning.
+ 	virtual bool allowsLearnMode() { return false; }
++	/// Use the incoming physical MIDI channel instead of converting MPE member channels to their zone while learning.
++	virtual bool midiLearnUsesPhysicalChannel() { return false; }
+ 	/// @brief Attempt to bind this menu item to a note code.
+ 	///
+ 	/// @return True if the learn succeeded and the feature controlled by this menu item will now be bound to a MIDI
+diff --git a/src/deluge/gui/menu_item/runtime_feature/settings.cpp b/src/deluge/gui/menu_item/runtime_feature/settings.cpp
+index 95860e81e6..3e7048b37f 100644
+--- a/src/deluge/gui/menu_item/runtime_feature/settings.cpp
++++ b/src/deluge/gui/menu_item/runtime_feature/settings.cpp
+@@ -20,8 +20,11 @@
+ #include "emulated_display.h"
+ #include "hid/display/display.h"
+ #include "hid/display/oled_canvas/canvas.h"
++#include "model/clip/instrument_clip.h"
+ #include "model/model_stack.h"
++#include "model/song/clip_iterators.h"
+ #include "model/song/song.h"
++#include "playback/playback_handler.h"
+ #include "processing/sound/sound_instrument.h"
+ #include "setting.h"
+ #include "shift_is_sticky.h"
+@@ -72,6 +75,29 @@
+ 	}
+ };
+ 
++class ExternalStepMidiClipsSetting final : public SettingToggle {
++public:
++	using SettingToggle::SettingToggle;
++
++	void writeCurrentValue() override {
++		bool wasEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips);
++		SettingToggle::writeCurrentValue();
++		bool isEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips);
++		if (wasEnabled == isEnabled || !currentSong) {
++			return;
++		}
++
++		playbackHandler.refreshExternalStepMIDIConflicts();
++		char modelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++		for (InstrumentClip* clip : InstrumentClips::everywhere(currentSong)) {
++			if (clip->isExternalStepMode()) {
++				clip->validateExternalStep(modelStack->addTimelineCounter(clip), isEnabled);
++			}
++		}
++	}
++};
++
+ // Generic menu item instances
+ SettingToggle menuDrumRandomizer(RuntimeFeatureSettingType::DrumRandomizer);
+ SettingToggle menuFineTempo(RuntimeFeatureSettingType::FineTempoKnob);
+@@ -99,6 +125,7 @@
+ RoundedCornersSettingToggle menuRoundedCorners(RuntimeFeatureSettingType::RoundedCorners);
+ Setting menuShortcutOverlay(RuntimeFeatureSettingType::ShortcutOverlay);
+ MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::MidiSustainPedal);
++ExternalStepMidiClipsSetting menuExternalStepMidiClips(RuntimeFeatureSettingType::ExternalStepMidiClips);
+ 
+ std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
+     &menuDrumRandomizer,
+@@ -126,7 +153,8 @@
+     &menuTrimFromStartOfAudioClip,
+     &menuShowBatteryLevel,
+     &menuShortcutOverlay,
+-    &menuMidiSustainPedal};
++    &menuMidiSustainPedal,
++    &menuExternalStepMidiClips};
+ 
+ Settings::Settings(l10n::String name, l10n::String title) : menu_item::Submenu(name, title, subMenuEntries) {
+ }
+diff --git a/src/deluge/gui/ui/menus.cpp b/src/deluge/gui/ui/menus.cpp
+index 8bf08eb4a2..3adfe59372 100644
+--- a/src/deluge/gui/ui/menus.cpp
++++ b/src/deluge/gui/ui/menus.cpp
+@@ -104,6 +104,7 @@
+ #include "gui/menu_item/midi/device_send_clock.h"
+ #include "gui/menu_item/midi/device_send_thru.h"
+ #include "gui/menu_item/midi/devices.h"
++#include "gui/menu_item/midi/external_step.h"
+ #include "gui/menu_item/midi/follow/follow_channel.h"
+ #include "gui/menu_item/midi/follow/follow_feedback_automation.h"
+ #include "gui/menu_item/midi/follow/follow_feedback_channel_type.h"
+@@ -240,6 +241,7 @@
+ using namespace gui::menu_item;
+ using namespace gui;
+ namespace params = deluge::modulation::params;
++namespace menu_midi = deluge::gui::menu_item::midi;
+ 
+ // Include the autogenerated menu structures
+ #include "gui/menu_item/audio_clip/specific_output_source_selector.h"
+@@ -649,21 +651,21 @@
+ };
+ 
+ // Output MIDI for sound drums --------------------------------------------------------------
+-PLACE_SDRAM_BSS midi::sound::OutputMidiChannel outputMidiChannelMenu{STRING_FOR_CHANNEL, STRING_FOR_CHANNEL};
+-PLACE_SDRAM_BSS midi::sound::OutputMidiNoteForDrum outputMidiNoteForDrumMenu{STRING_FOR_NOTE, STRING_FOR_NOTE};
++PLACE_SDRAM_BSS menu_midi::sound::OutputMidiChannel outputMidiChannelMenu{STRING_FOR_CHANNEL, STRING_FOR_CHANNEL};
++PLACE_SDRAM_BSS menu_midi::sound::OutputMidiNoteForDrum outputMidiNoteForDrumMenu{STRING_FOR_NOTE, STRING_FOR_NOTE};
+ PLACE_SDRAM_BSS Submenu outputMidiSubmenu{STRING_FOR_MIDI, {&outputMidiChannelMenu, &outputMidiNoteForDrumMenu}};
+ 
+ // MIDIInstrument menu ----------------------------------------------------------------------
+-PLACE_SDRAM_BSS midi::device_definition::Linked midiDeviceLinkedMenu{
++PLACE_SDRAM_BSS menu_midi::device_definition::Linked midiDeviceLinkedMenu{
+     STRING_FOR_MIDI_DEVICE_DEFINITION_LINKED,
+     STRING_FOR_MIDI_DEVICE_DEFINITION_LINKED,
+ };
+-PLACE_SDRAM_BSS midi::device_definition::HideUnlabeled hideUnlabeledCCMenu{
++PLACE_SDRAM_BSS menu_midi::device_definition::HideUnlabeled hideUnlabeledCCMenu{
+     STRING_FOR_MIDI_DEVICE_DEFINITION_HIDE,
+     STRING_FOR_MIDI_DEVICE_DEFINITION_HIDE,
+ };
+ 
+-PLACE_SDRAM_BSS midi::device_definition::DeviceDefinitionSubmenu midiDeviceDefinitionMenu{
++PLACE_SDRAM_BSS menu_midi::device_definition::DeviceDefinitionSubmenu midiDeviceDefinitionMenu{
+     STRING_FOR_MIDI_DEVICE_DEFINITION,
+     {
+         &midiDeviceLinkedMenu,
+@@ -671,14 +673,15 @@
+     },
+ };
+ 
+-PLACE_SDRAM_BSS midi::Bank midiBankMenu{STRING_FOR_BANK, STRING_FOR_MIDI_BANK};
+-PLACE_SDRAM_BSS midi::Sub midiSubMenu{STRING_FOR_SUB_BANK_SHORT, STRING_FOR_MIDI_SUB_BANK};
+-PLACE_SDRAM_BSS midi::PGM midiPGMMenu{STRING_FOR_PGM, STRING_FOR_MIDI_PGM_NUMB_MENU_TITLE};
+-PLACE_SDRAM_BSS midi::MPEYToModWheel mpeyToModWheelMenu{STRING_FOR_Y_AXIS_CONVERSION, STRING_FOR_Y_AXIS_CONVERSION};
++PLACE_SDRAM_BSS menu_midi::Bank midiBankMenu{STRING_FOR_BANK, STRING_FOR_MIDI_BANK};
++PLACE_SDRAM_BSS menu_midi::Sub midiSubMenu{STRING_FOR_SUB_BANK_SHORT, STRING_FOR_MIDI_SUB_BANK};
++PLACE_SDRAM_BSS menu_midi::PGM midiPGMMenu{STRING_FOR_PGM, STRING_FOR_MIDI_PGM_NUMB_MENU_TITLE};
++PLACE_SDRAM_BSS menu_midi::MPEYToModWheel mpeyToModWheelMenu{STRING_FOR_Y_AXIS_CONVERSION,
++                                                             STRING_FOR_Y_AXIS_CONVERSION};
+ PLACE_SDRAM_BSS cv::DualCVSelection cv2SourceMenu{STRING_FOR_CV2_SOURCE};
+-PLACE_SDRAM_BSS midi::AftertouchToMono midiAftertouchCollapseMenu{STRING_FOR_PATCH_SOURCE_AFTERTOUCH,
+-                                                                  STRING_FOR_PATCH_SOURCE_AFTERTOUCH};
+-PLACE_SDRAM_BSS midi::MPEToMono midiMPECollapseMenu{STRING_FOR_MPE, STRING_FOR_MPE};
++PLACE_SDRAM_BSS menu_midi::AftertouchToMono midiAftertouchCollapseMenu{STRING_FOR_PATCH_SOURCE_AFTERTOUCH,
++                                                                       STRING_FOR_PATCH_SOURCE_AFTERTOUCH};
++PLACE_SDRAM_BSS menu_midi::MPEToMono midiMPECollapseMenu{STRING_FOR_MPE, STRING_FOR_MPE};
+ PLACE_SDRAM_BSS submenu::PolyMonoConversion midiMPEMenu{STRING_FOR_MPE_MONO,
+                                                         {&midiAftertouchCollapseMenu, &midiMPECollapseMenu}};
+ // Clip-level stuff --------------------------------------------------------------------------
+@@ -1060,52 +1063,53 @@
+ PLACE_SDRAM_BSS ToggleBool midiThruMenu{STRING_FOR_MIDI_THRU, STRING_FOR_MIDI_THRU, midiEngine.midiThru};
+ 
+ // MIDI Takeover
+-PLACE_SDRAM_BSS midi::Takeover midiTakeoverMenu{STRING_FOR_TAKEOVER};
++PLACE_SDRAM_BSS menu_midi::Takeover midiTakeoverMenu{STRING_FOR_TAKEOVER};
+ 
+ // MIDI Follow
+-PLACE_SDRAM_BSS midi::FollowChannel midiFollowChannelAMenu{STRING_FOR_FOLLOW_CHANNEL_A, STRING_FOR_FOLLOW_CHANNEL_A,
+-                                                           MIDIFollowChannelType::A};
+-PLACE_SDRAM_BSS midi::FollowChannel midiFollowChannelBMenu{STRING_FOR_FOLLOW_CHANNEL_B, STRING_FOR_FOLLOW_CHANNEL_B,
+-                                                           MIDIFollowChannelType::B};
+-PLACE_SDRAM_BSS midi::FollowChannel midiFollowChannelCMenu{STRING_FOR_FOLLOW_CHANNEL_C, STRING_FOR_FOLLOW_CHANNEL_C,
+-                                                           MIDIFollowChannelType::C};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack1Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannel midiFollowChannelAMenu{STRING_FOR_FOLLOW_CHANNEL_A,
++                                                                STRING_FOR_FOLLOW_CHANNEL_A, MIDIFollowChannelType::A};
++PLACE_SDRAM_BSS menu_midi::FollowChannel midiFollowChannelBMenu{STRING_FOR_FOLLOW_CHANNEL_B,
++                                                                STRING_FOR_FOLLOW_CHANNEL_B, MIDIFollowChannelType::B};
++PLACE_SDRAM_BSS menu_midi::FollowChannel midiFollowChannelCMenu{STRING_FOR_FOLLOW_CHANNEL_C,
++                                                                STRING_FOR_FOLLOW_CHANNEL_C, MIDIFollowChannelType::C};
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack1Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track1, 1};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack2Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack2Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track2, 2};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack3Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack3Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track3, 3};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack4Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack4Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track4, 4};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack5Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack5Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track5, 5};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack6Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack6Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track6, 6};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack7Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack7Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track7, 7};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack8Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack8Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track8, 8};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack9Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack9Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track9, 9};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack10Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack10Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track10, 10};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack11Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack11Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track11, 11};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack12Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack12Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track12, 12};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack13Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack13Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track13, 13};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack14Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack14Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track14, 14};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack15Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack15Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track15, 15};
+-PLACE_SDRAM_BSS midi::FollowChannelTrack midiFollowChannelTrack16Menu{
++PLACE_SDRAM_BSS menu_midi::FollowChannelTrack midiFollowChannelTrack16Menu{
+     STRING_FOR_FOLLOW_CHANNEL_TRACK, STRING_FOR_FOLLOW_CHANNEL_TRACK, MIDIFollowChannelType::Track16, 16};
+-PLACE_SDRAM_BSS midi::FollowKitRootNote midiFollowKitRootNoteMenu{STRING_FOR_FOLLOW_KIT_ROOT_NOTE};
++PLACE_SDRAM_BSS menu_midi::FollowKitRootNote midiFollowKitRootNoteMenu{STRING_FOR_FOLLOW_KIT_ROOT_NOTE};
+ PLACE_SDRAM_BSS ToggleBool midiFollowDisplayParamMenu{STRING_FOR_FOLLOW_DISPLAY_PARAM, STRING_FOR_FOLLOW_DISPLAY_PARAM,
+                                                       midiEngine.midiFollowDisplayParam};
+-PLACE_SDRAM_BSS midi::FollowFeedbackChannelType midiFollowFeedbackChannelMenu{STRING_FOR_CHANNEL};
+-PLACE_SDRAM_BSS midi::FollowFeedbackAutomation midiFollowFeedbackAutomationMenu{STRING_FOR_FOLLOW_FEEDBACK_AUTOMATION};
++PLACE_SDRAM_BSS menu_midi::FollowFeedbackChannelType midiFollowFeedbackChannelMenu{STRING_FOR_CHANNEL};
++PLACE_SDRAM_BSS menu_midi::FollowFeedbackAutomation midiFollowFeedbackAutomationMenu{
++    STRING_FOR_FOLLOW_FEEDBACK_AUTOMATION};
+ PLACE_SDRAM_BSS ToggleBool midiFollowFeedbackFilterMenu{
+     STRING_FOR_FOLLOW_FEEDBACK_FILTER, STRING_FOR_FOLLOW_FEEDBACK_FILTER, midiEngine.midiFollowFeedbackFilter};
+ 
+@@ -1150,7 +1154,7 @@
+ 
+ // MIDI transpose menu
+ 
+-PLACE_SDRAM_BSS midi::Transpose midiTransposeMenu{STRING_FOR_TRANSPOSE};
++PLACE_SDRAM_BSS menu_midi::Transpose midiTransposeMenu{STRING_FOR_TRANSPOSE};
+ 
+ PLACE_SDRAM_BSS Submenu midiTransposeSubmenu{
+     STRING_FOR_TRANSPOSE,
+@@ -1161,19 +1165,19 @@
+ };
+ 
+ // MIDI commands submenu
+-PLACE_SDRAM_BSS midi::Command playbackRestartMidiCommand{STRING_FOR_RESTART, GlobalMIDICommand::PLAYBACK_RESTART};
+-PLACE_SDRAM_BSS midi::Command playMidiCommand{STRING_FOR_PLAY, GlobalMIDICommand::PLAY};
+-PLACE_SDRAM_BSS midi::Command recordMidiCommand{STRING_FOR_RECORD, GlobalMIDICommand::RECORD};
+-PLACE_SDRAM_BSS midi::Command tapMidiCommand{STRING_FOR_TAP_TEMPO, GlobalMIDICommand::TAP};
+-PLACE_SDRAM_BSS midi::Command undoMidiCommand{STRING_FOR_UNDO, GlobalMIDICommand::UNDO};
+-PLACE_SDRAM_BSS midi::Command redoMidiCommand{STRING_FOR_REDO, GlobalMIDICommand::REDO};
+-PLACE_SDRAM_BSS midi::Command loopMidiCommand{STRING_FOR_LOOP, GlobalMIDICommand::LOOP};
+-PLACE_SDRAM_BSS midi::Command loopContinuousLayeringMidiCommand{STRING_FOR_LAYERING_LOOP,
+-                                                                GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING};
+-PLACE_SDRAM_BSS midi::Command fillMidiCommand{STRING_FOR_FILL, GlobalMIDICommand::FILL};
+-PLACE_SDRAM_BSS midi::Command transposeMidiCommand{STRING_FOR_TRANSPOSE, GlobalMIDICommand::TRANSPOSE};
+-PLACE_SDRAM_BSS midi::Command nextSongMidiCommand{STRING_FOR_SONG_LOAD_NEXT, GlobalMIDICommand::NEXT_SONG};
+-PLACE_SDRAM_BSS midi::Command shiftMidiCommand{STRING_FOR_SHIFT, GlobalMIDICommand::SHIFT};
++PLACE_SDRAM_BSS menu_midi::Command playbackRestartMidiCommand{STRING_FOR_RESTART, GlobalMIDICommand::PLAYBACK_RESTART};
++PLACE_SDRAM_BSS menu_midi::Command playMidiCommand{STRING_FOR_PLAY, GlobalMIDICommand::PLAY};
++PLACE_SDRAM_BSS menu_midi::Command recordMidiCommand{STRING_FOR_RECORD, GlobalMIDICommand::RECORD};
++PLACE_SDRAM_BSS menu_midi::Command tapMidiCommand{STRING_FOR_TAP_TEMPO, GlobalMIDICommand::TAP};
++PLACE_SDRAM_BSS menu_midi::Command undoMidiCommand{STRING_FOR_UNDO, GlobalMIDICommand::UNDO};
++PLACE_SDRAM_BSS menu_midi::Command redoMidiCommand{STRING_FOR_REDO, GlobalMIDICommand::REDO};
++PLACE_SDRAM_BSS menu_midi::Command loopMidiCommand{STRING_FOR_LOOP, GlobalMIDICommand::LOOP};
++PLACE_SDRAM_BSS menu_midi::Command loopContinuousLayeringMidiCommand{STRING_FOR_LAYERING_LOOP,
++                                                                     GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING};
++PLACE_SDRAM_BSS menu_midi::Command fillMidiCommand{STRING_FOR_FILL, GlobalMIDICommand::FILL};
++PLACE_SDRAM_BSS menu_midi::Command transposeMidiCommand{STRING_FOR_TRANSPOSE, GlobalMIDICommand::TRANSPOSE};
++PLACE_SDRAM_BSS menu_midi::Command nextSongMidiCommand{STRING_FOR_SONG_LOAD_NEXT, GlobalMIDICommand::NEXT_SONG};
++PLACE_SDRAM_BSS menu_midi::Command shiftMidiCommand{STRING_FOR_SHIFT, GlobalMIDICommand::SHIFT};
+ 
+ PLACE_SDRAM_BSS Submenu midiCommandsMenu{
+     STRING_FOR_COMMANDS,
+@@ -1185,12 +1189,12 @@
+ 
+ // MIDI device submenu - for after we've selected which device we want it for
+ 
+-PLACE_SDRAM_BSS midi::DefaultVelocityToLevel defaultVelocityToLevelMenu{STRING_FOR_VELOCITY};
+-PLACE_SDRAM_BSS midi::DeviceSendClock device_send_clock_menu{STRING_FOR_CLOCK_OUT};
+-PLACE_SDRAM_BSS midi::DeviceReceiveClock device_receive_clock_menu{STRING_FOR_CLOCK_IN};
+-PLACE_SDRAM_BSS midi::DeviceIsRelative device_is_relative_menu{STRING_FOR_IS_RELATIVE};
+-PLACE_SDRAM_BSS midi::DeviceSendThru device_send_thru_menu{STRING_FOR_MIDI_THRU};
+-PLACE_SDRAM_BSS midi::Device midiDeviceMenu{
++PLACE_SDRAM_BSS menu_midi::DefaultVelocityToLevel defaultVelocityToLevelMenu{STRING_FOR_VELOCITY};
++PLACE_SDRAM_BSS menu_midi::DeviceSendClock device_send_clock_menu{STRING_FOR_CLOCK_OUT};
++PLACE_SDRAM_BSS menu_midi::DeviceReceiveClock device_receive_clock_menu{STRING_FOR_CLOCK_IN};
++PLACE_SDRAM_BSS menu_midi::DeviceIsRelative device_is_relative_menu{STRING_FOR_IS_RELATIVE};
++PLACE_SDRAM_BSS menu_midi::DeviceSendThru device_send_thru_menu{STRING_FOR_MIDI_THRU};
++PLACE_SDRAM_BSS menu_midi::Device midiDeviceMenu{
+     EMPTY_STRING,
+     {
+         &mpe::directionSelectorMenu,
+@@ -1207,16 +1211,16 @@
+     STRING_FOR_DIFFERENTIATE_INPUTS, STRING_FOR_DIFFERENTIATE_INPUTS, MIDIDeviceManager::differentiatingInputsByDevice};
+ 
+ // MIDI clock menu
+-PLACE_SDRAM_BSS midi::SendClock send_clock_menu{STRING_FOR_OUTPUT, STRING_FOR_MIDI_CLOCK_OUT,
+-                                                playbackHandler.midiOutClockEnabled};
+-PLACE_SDRAM_BSS midi::ReceiveClock receive_clock_menu{STRING_FOR_INPUT, STRING_FOR_MIDI_CLOCK_IN,
+-                                                      playbackHandler.midiInClockEnabled};
++PLACE_SDRAM_BSS menu_midi::SendClock send_clock_menu{STRING_FOR_OUTPUT, STRING_FOR_MIDI_CLOCK_OUT,
++                                                     playbackHandler.midiOutClockEnabled};
++PLACE_SDRAM_BSS menu_midi::ReceiveClock receive_clock_menu{STRING_FOR_INPUT, STRING_FOR_MIDI_CLOCK_IN,
++                                                           playbackHandler.midiInClockEnabled};
+ PLACE_SDRAM_BSS ToggleBool tempoMagnitudeMatchingMenu{STRING_FOR_TEMPO_MAGNITUDE_MATCHING,
+                                                       STRING_FOR_TEMPO_MAGNITUDE_MATCHING,
+                                                       playbackHandler.tempoMagnitudeMatchingEnabled};
+ 
+ // Midi devices menu
+-PLACE_SDRAM_BSS midi::Devices midi::devicesMenu{STRING_FOR_DEVICES, STRING_FOR_MIDI_DEVICES};
++PLACE_SDRAM_BSS menu_midi::Devices menu_midi::devicesMenu{STRING_FOR_DEVICES, STRING_FOR_MIDI_DEVICES};
+ PLACE_SDRAM_BSS mpe::DirectionSelector mpe::directionSelectorMenu{STRING_FOR_MPE};
+ 
+ // MIDI menu
+@@ -1240,7 +1244,7 @@
+         &midiTakeoverMenu,
+         &midiCommandsMenu,
+         &midiInputDifferentiationMenu,
+-        &midi::devicesMenu,
++        &menu_midi::devicesMenu,
+     },
+ };
+ 
+@@ -1693,10 +1697,29 @@
+     },
+ };
+ 
++PLACE_SDRAM_BSS menu_item::midi::external_step::Mode externalStepModeMenu{STRING_FOR_MODE};
++PLACE_SDRAM_BSS menu_item::midi::external_step::Size externalStepSizeMenu{STRING_FOR_EXTERNAL_STEP_SIZE};
++PLACE_SDRAM_BSS menu_item::midi::external_step::Input externalStepInputMenu{
++    STRING_FOR_EXTERNAL_STEP_INPUT, menu_item::midi::external_step::InputRole::STEP};
++PLACE_SDRAM_BSS menu_item::midi::external_step::Input externalResetInputMenu{
++    STRING_FOR_EXTERNAL_RESET_INPUT, menu_item::midi::external_step::InputRole::RESET};
++PLACE_SDRAM_BSS menu_item::midi::external_step::Status externalStepStatusMenu{STRING_FOR_EXTERNAL_STEP_STATUS};
++PLACE_SDRAM_BSS menu_item::midi::external_step::Clock externalStepClockMenu{
++    STRING_FOR_CLOCK,
++    {
++        &externalStepModeMenu,
++        &externalStepSizeMenu,
++        &externalStepInputMenu,
++        &externalResetInputMenu,
++        &externalStepStatusMenu,
++    },
++};
++
+ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMIDIOrCV{
+     STRING_FOR_MIDI_INST_MENU_TITLE,
+     {
+         &soundEditorRootActionsMenuMIDIOrCV,
++        &externalStepClockMenu,
+         &midiDeviceDefinitionMenu,
+         &midiProgramMenu,
+         &arpMenuMIDIOrCV,
+diff --git a/src/deluge/gui/ui/sound_editor.cpp b/src/deluge/gui/ui/sound_editor.cpp
+index 151fc92b86..2e1eec5b38 100644
+--- a/src/deluge/gui/ui/sound_editor.cpp
++++ b/src/deluge/gui/ui/sound_editor.cpp
+@@ -1904,6 +1904,14 @@
+ 	return getCurrentMenuItem()->learnNoteOn(cable, channel, note);
+ }
+ 
++bool SoundEditor::midiLearnUsesPhysicalChannel() {
++	return currentUIMode == UI_MODE_MIDI_LEARN && getCurrentMenuItem()->midiLearnUsesPhysicalChannel();
++}
++
++bool SoundEditor::midiCCLearnConsumesBeforeRPN() {
++	return midiLearnUsesPhysicalChannel() && !Buttons::isShiftButtonPressed();
++}
++
+ // Returns true if some use was made of the message here
+ bool SoundEditor::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value) {
+ 
+diff --git a/src/deluge/gui/ui/sound_editor.h b/src/deluge/gui/ui/sound_editor.h
+index 68735d042d..a96c3aed04 100644
+--- a/src/deluge/gui/ui/sound_editor.h
++++ b/src/deluge/gui/ui/sound_editor.h
+@@ -138,6 +138,8 @@
+ 	ActionResult potentialShortcutPadAction(int32_t x, int32_t y, bool on);
+ 	bool editingReverbSidechain();
+ 	MenuItem* getCurrentMenuItem();
++	bool midiLearnUsesPhysicalChannel();
++	bool midiCCLearnConsumesBeforeRPN();
+ 	bool inSettingsMenu();
+ 	bool setupKitGlobalFXMenu;
+ 	ActionResult exitUI() override { return exitCompletely(); };
+diff --git a/src/deluge/io/midi/midi_device_manager.cpp b/src/deluge/io/midi/midi_device_manager.cpp
+index bd2e331562..b744db9f97 100644
+--- a/src/deluge/io/midi/midi_device_manager.cpp
++++ b/src/deluge/io/midi/midi_device_manager.cpp
+@@ -28,6 +28,7 @@
+ #include "io/midi/midi_engine.h"
+ #include "mem_functions.h"
+ #include "memory/general_memory_allocator.h"
++#include "playback/playback_handler.h"
+ #include "storage/storage_manager.h"
+ #include "util/container/vector/named_thing_vector.h"
+ #include "util/misc.h"
+@@ -286,7 +287,11 @@
+ 	for (int32_t i = 0; i <= ports; i++) {
+ 		MIDICableUSB* device = connectedDevice->cable[i];
+ 		if (device) { // Surely always has one?
++			const uint8_t previousConnectionFlags = device->connectionFlags;
+ 			device->connectionFlags &= ~(1 << midiDeviceNum);
++			if (previousConnectionFlags && !device->connectionFlags) {
++				playbackHandler.midiInputDisconnected(*device);
++			}
+ 		}
+ 		connectedDevice->cable[i] = nullptr;
+ 	}
+@@ -320,9 +325,18 @@
+ 	for (int32_t i = 0; i <= ports; i++) {
+ 		connectedUSBMIDIDevices[ip][0].cable[i] = nullptr;
+ 	}
+-	upstreamUSBMIDICable1.connectionFlags = 0;
+-	upstreamUSBMIDICable2.connectionFlags = 0;
+-	upstreamUSBMIDICable3.connectionFlags = 0;
++	MIDICableUSBUpstream* upstreamCables[] = {
++	    &upstreamUSBMIDICable1,
++	    &upstreamUSBMIDICable2,
++	    &upstreamUSBMIDICable3,
++	};
++	for (MIDICableUSBUpstream* cable : upstreamCables) {
++		const bool wasConnected = cable->connectionFlags != 0;
++		cable->connectionFlags = 0;
++		if (wasConnected) {
++			playbackHandler.midiInputDisconnected(*cable);
++		}
++	}
+ 	anyUSBSendingStillHappening[ip] = 0; // Reset this again. Been meaning to do this, and can no longer quite remember
+ 	                                     // reason or whether technically essential, but adds to safety at least.
+ 
+diff --git a/src/deluge/io/midi/midi_engine.cpp b/src/deluge/io/midi/midi_engine.cpp
+index 18956ec029..4a020b3eb3 100644
+--- a/src/deluge/io/midi/midi_engine.cpp
++++ b/src/deluge/io/midi/midi_engine.cpp
+@@ -1056,34 +1056,37 @@
+ 			case 0x0B: // CC or channel mode message
+ 				// CC
+ 				if (data1 < 120) {
++					const bool usedByExternalStep = playbackHandler.willConsumeExternalStepCC(cable, channel, data1);
+ 
+-					// Interpret RPN stuff, before we additionally try to process the CC within the song, in case it
+-					// means something different to the user.
+-					switch (data1) {
+-					case 100: // RPN LSB
+-						cable.inputChannels[channel].rpnLSB = data2;
+-						break;
++					// An External Step CC pulse, or a CC being captured by its Input menu, is not RPN data. All other
++					// CCs retain the existing RPN interpretation before normal song routing.
++					if (!usedByExternalStep) {
++						switch (data1) {
++						case 100: // RPN LSB
++							cable.inputChannels[channel].rpnLSB = data2;
++							break;
+ 
+-					case 101: // RPN MSB
+-						cable.inputChannels[channel].rpnMSB = data2;
+-						break;
++						case 101: // RPN MSB
++							cable.inputChannels[channel].rpnMSB = data2;
++							break;
+ 
+-					case 6: { // (RPN) data entry MSB
+-						char modelStackMemory[MODEL_STACK_MAX_SIZE];
+-						ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
+-						cable.dataEntryMessageReceived(modelStack, channel, data2);
+-						break;
+-					}
+-					default: { // not an rpn - let's reset the msb/lsb
+-						cable.inputChannels[channel].rpnLSB = 0x7F;
+-						cable.inputChannels[channel].rpnMSB = 0x7F;
+-					}
++						case 6: { // (RPN) data entry MSB
++							char modelStackMemory[MODEL_STACK_MAX_SIZE];
++							ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++							cable.dataEntryMessageReceived(modelStack, channel, data2);
++							break;
++						}
++						default: { // not an rpn - let's reset the msb/lsb
++							cable.inputChannels[channel].rpnLSB = 0x7F;
++							cable.inputChannels[channel].rpnMSB = 0x7F;
++						}
++						}
+ 					}
+ 
+ 					playbackHandler.midiCCReceived(cable, channel, data1, data2, &shouldDoMidiThruNow);
+ 				}
+ 
+-				// Channel mode
++				// Channel Mode messages 120 through 127 are deliberately not learnable External Step CCs.
+ 				else {
+ 
+ 					// All notes off
+@@ -1097,7 +1100,7 @@
+ 				break;
+ 
+ 			case 0x0C: // Program change message
+-				playbackHandler.programChangeReceived(cable, channel, data1);
++				playbackHandler.programChangeReceived(cable, channel, data1, &shouldDoMidiThruNow);
+ 				break;
+ 
+ 			case 0x0D: // Channel pressure
+diff --git a/src/deluge/model/clip/clip.cpp b/src/deluge/model/clip/clip.cpp
+index e1bc1eff79..adcb44526a 100644
+--- a/src/deluge/model/clip/clip.cpp
++++ b/src/deluge/model/clip/clip.cpp
+@@ -1052,6 +1052,8 @@
+ 			}
+ 		}
+ 	}
++
++	sequenceDirectionModeChanged(modelStack);
+ }
+ 
+ int32_t Clip::getMaxLength() {
+diff --git a/src/deluge/model/clip/clip.h b/src/deluge/model/clip/clip.h
+index 1e9079e60e..d16d7e2171 100644
+--- a/src/deluge/model/clip/clip.h
++++ b/src/deluge/model/clip/clip.h
+@@ -230,5 +230,6 @@
+ 	cloneOutput(ModelStackWithTimelineCounter* modelStack) = 0; // Returns whether a new Output was in fact created
+ 	Error solicitParamManager(Song* song, ParamManager* newParamManager = nullptr,
+ 	                          Clip* favourClipForCloningParamManager = nullptr);
++	virtual void sequenceDirectionModeChanged(ModelStackWithTimelineCounter* modelStack) {}
+ 	virtual void pingpongOccurred(ModelStackWithTimelineCounter* modelStack) {}
+ };
+diff --git a/src/deluge/model/clip/instrument_clip.cpp b/src/deluge/model/clip/instrument_clip.cpp
+index f0b1b665d2..0a00d65a2f 100644
+--- a/src/deluge/model/clip/instrument_clip.cpp
++++ b/src/deluge/model/clip/instrument_clip.cpp
+@@ -26,6 +26,7 @@
+ #include "gui/views/view.h"
+ #include "hid/buttons.h"
+ #include "io/midi/midi_device.h"
++#include "io/midi/midi_device_manager.h"
+ #include "io/midi/midi_engine.h"
+ #include "memory/general_memory_allocator.h"
+ #include "model/action/action_logger.h"
+@@ -48,12 +49,14 @@
+ #include "modulation/midi/midi_param.h"
+ #include "modulation/midi/midi_param_collection.h"
+ #include "modulation/patch/patch_cable_set.h"
++#include "playback/mode/session.h"
+ #include "processing/engines/audio_engine.h"
+ #include "processing/engines/cv_engine.h"
+ #include "processing/sound/sound_instrument.h"
+ #include "storage/storage_manager.h"
+ #include "util/const_functions.h"
+ #include "util/firmware_version.h"
++#include "util/functions.h"
+ #include "util/try.h"
+ #include <array>
+ #include <cmath>
+@@ -64,6 +67,65 @@
+ 
+ namespace params = deluge::modulation::params;
+ 
++namespace {
++
++void writeExternalStepMIDIInput(Serializer& writer, char const* tagName,
++                                const deluge::midi::ExternalStepMIDIInput& input) {
++	if (!input.isAssigned()) {
++		return;
++	}
++	writer.writeOpeningTagBeginning(tagName);
++	writer.writeAttribute("channel", input.channel);
++	writer.writeAttribute("messageType", util::to_underlying(input.messageType));
++	writer.writeAttribute("number", input.number);
++	writer.writeOpeningTagEnd();
++	input.cable->writeReferenceToFile(writer);
++	writer.writeClosingTag(tagName);
++}
++
++void readExternalStepMIDIInput(Deserializer& reader, deluge::midi::ExternalStepMIDIInput& input) {
++	int32_t channel = deluge::midi::ExternalStepMIDIInput::kUnassigned;
++	int32_t messageType = util::to_underlying(deluge::midi::ExternalStepMIDIMessageType::NONE);
++	int32_t number = deluge::midi::ExternalStepMIDIInput::kUnassigned;
++	MIDICable* cable = nullptr;
++
++	char const* tagName;
++	while (*(tagName = reader.readNextTagOrAttributeName())) {
++		if (!strcmp(tagName, "channel")) {
++			channel = reader.readTagOrAttributeValueInt();
++		}
++		else if (!strcmp(tagName, "messageType")) {
++			messageType = reader.readTagOrAttributeValueInt();
++		}
++		else if (!strcmp(tagName, "number")) {
++			number = reader.readTagOrAttributeValueInt();
++		}
++		else if (!strcmp(tagName, "device")) {
++			cable = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
++		}
++		reader.exitTag(tagName);
++	}
++
++	if (channel < 0 || channel >= deluge::midi::ExternalStepMIDIInput::kChannelCount || messageType < 0
++	    || messageType > util::to_underlying(deluge::midi::ExternalStepMIDIMessageType::PROGRAM_CHANGE) || number < 0
++	    || number > UINT8_MAX || cable == nullptr) {
++		input.clear();
++		return;
++	}
++	const auto type = static_cast<deluge::midi::ExternalStepMIDIMessageType>(messageType);
++	if (!deluge::midi::ExternalStepMIDIInput::numberIsValid(type, number)) {
++		input.clear();
++		return;
++	}
++	input.cable = cable;
++	input.channel = channel;
++	input.messageType = type;
++	input.number = number;
++	input.clearRuntimeState();
++}
++
++} // namespace
++
+ // Supplying song is optional, and basically only for the purpose of setting yScroll according to root note
+ InstrumentClip::InstrumentClip(Song* song) : Clip(ClipType::INSTRUMENT), noteRows() {
+ 	midiBank = 128; // Means none
+@@ -136,6 +198,11 @@
+ 	yScroll = otherInstrumentClip->yScroll;
+ 	keyboardState = otherInstrumentClip->keyboardState;
+ 	sequenceDirectionMode = otherInstrumentClip->sequenceDirectionMode;
++	externalStepClockMode = otherInstrumentClip->externalStepClockMode;
++	externalStepSize = otherInstrumentClip->externalStepSize;
++	externalStepInput = otherInstrumentClip->externalStepInput;
++	externalResetInput = otherInstrumentClip->externalResetInput;
++	externalStepRuntime.resetToPreZero();
+ 
+ 	affectEntire = otherInstrumentClip->affectEntire;
+ 
+@@ -152,6 +219,205 @@
+ 	arpSettings.cloneFrom(&otherInstrumentClip->arpSettings);
+ }
+ 
++uint32_t InstrumentClip::getLivePos() const {
++	return isExternalStepMode() ? lastProcessedPos : Clip::getLivePos();
++}
++
++uint32_t InstrumentClip::getExternalStepTicks(const Song* song) const {
++	if (song == nullptr) {
++		return 0;
++	}
++	return increaseMagnitude(deluge::external_step::baseTicksForStepSize(externalStepSize),
++	                         song->getInputTickMagnitude());
++}
++
++bool InstrumentClip::externalStepBindingsAreIdentical() const {
++	return externalStepInput.hasSameAssignmentAs(externalResetInput);
++}
++
++deluge::external_step::Eligibility InstrumentClip::getExternalStepEligibility(bool featureEnabled,
++                                                                              const Song* song) const {
++	using enum deluge::external_step::Eligibility;
++	using deluge::midi::ExternalStepMIDIInput;
++	if (!isExternalStepMode()) {
++		return SONG_MODE;
++	}
++	if (!featureEnabled) {
++		return FEATURE_DISABLED;
++	}
++	if (output == nullptr || output->type != OutputType::MIDI_OUT) {
++		return NOT_MIDI_OUT;
++	}
++	if (isArrangementOnlyClip()) {
++		return ARRANGEMENT_ONLY;
++	}
++	if (currentlyRecordingLinearly) {
++		return RECORDING;
++	}
++	if (arpSettings.mode != ArpMode::OFF) {
++		return ARPEGGIATOR;
++	}
++	if (sequenceDirectionMode != SequenceDirection::FORWARD) {
++		return UNSUPPORTED_DIRECTION;
++	}
++	const uint32_t stepTicks = getExternalStepTicks(song);
++	if (stepTicks == 0 || loopLength <= 0 || static_cast<uint32_t>(loopLength) % stepTicks != 0) {
++		return INDIVISIBLE_LOOP;
++	}
++	NoteRowVector& mutableNoteRows = const_cast<NoteRowVector&>(noteRows);
++	for (int32_t i = 0; i < mutableNoteRows.getNumElements(); i++) {
++		if (mutableNoteRows.getElement(i)->hasIndependentPlayPos()) {
++			return INDEPENDENT_NOTE_ROW;
++		}
++	}
++	const bool stepIdentityValid =
++	    externalStepInput.channel < ExternalStepMIDIInput::kChannelCount
++	    && ExternalStepMIDIInput::numberIsValid(externalStepInput.messageType, externalStepInput.number);
++	if (!stepIdentityValid) {
++		return STEP_UNASSIGNED;
++	}
++	if (externalStepInput.cable == nullptr || externalStepInput.cable->connectionFlags == 0) {
++		return STEP_INPUT_MISSING;
++	}
++	if (externalStepInput.conflict) {
++		return CONFLICT;
++	}
++	if (externalStepBindingsAreIdentical()) {
++		return DUPLICATE_BINDING;
++	}
++	return ELIGIBLE;
++}
++
++deluge::external_step::Status InstrumentClip::getExternalStepStatus(bool featureEnabled, const Song* song) const {
++	switch (getExternalStepEligibility(featureEnabled, song)) {
++	case deluge::external_step::Eligibility::SONG_MODE:
++		return deluge::external_step::Status::SONG;
++	case deluge::external_step::Eligibility::FEATURE_DISABLED:
++		return deluge::external_step::Status::FEATURE_DISABLED;
++	case deluge::external_step::Eligibility::STEP_UNASSIGNED:
++		return deluge::external_step::Status::UNASSIGNED;
++	case deluge::external_step::Eligibility::STEP_INPUT_MISSING:
++		return deluge::external_step::Status::MISSING_INPUT;
++	case deluge::external_step::Eligibility::CONFLICT:
++	case deluge::external_step::Eligibility::DUPLICATE_BINDING:
++		return deluge::external_step::Status::CONFLICT;
++	case deluge::external_step::Eligibility::ELIGIBLE:
++		return externalStepRuntime.isWaiting() ? deluge::external_step::Status::WAIT
++		                                       : deluge::external_step::Status::READY;
++	default:
++		return deluge::external_step::Status::UNSUPPORTED;
++	}
++}
++
++deluge::external_step::Eligibility InstrumentClip::validateExternalStep(ModelStackWithTimelineCounter* modelStack,
++                                                                        bool featureEnabled) {
++	const deluge::external_step::Eligibility eligibility = getExternalStepEligibility(featureEnabled, modelStack->song);
++	if (isExternalStepMode() && eligibility != deluge::external_step::Eligibility::ELIGIBLE) {
++		clearExternalStepForStop(modelStack);
++	}
++	return eligibility;
++}
++
++void InstrumentClip::clearExternalStepNoteRows(ModelStackWithTimelineCounter* modelStack, bool sendNoteOffs) {
++	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
++		NoteRow* noteRow = noteRows.getElement(i);
++		noteRow->clearExternalStepNoteState(modelStack->addNoteRow(getNoteRowId(noteRow, i), noteRow), sendNoteOffs);
++	}
++}
++
++void InstrumentClip::setExternalStepClockMode(deluge::external_step::ClockMode mode,
++                                              ModelStackWithTimelineCounter* modelStack) {
++	if (mode == externalStepClockMode) {
++		return;
++	}
++	clearExternalStepNoteRows(modelStack, true);
++	externalStepRuntime.resetToPreZero();
++	externalStepInput.clearRuntimeState();
++	externalResetInput.clearRuntimeState();
++	lastProcessedPos = 0;
++	repeatCount = 0;
++	externalStepClockMode = mode;
++	if (!isExternalStepMode()) {
++		if (currentPlaybackMode == &session && playbackHandler.isEitherClockActive()
++		    && modelStack->song->isClipActive(this)) {
++			session.reSyncClip(modelStack, true, true);
++		}
++		else {
++			expectEvent();
++		}
++	}
++}
++
++void InstrumentClip::setExternalStepSize(deluge::external_step::StepSize size,
++                                         ModelStackWithTimelineCounter* modelStack) {
++	if (size == externalStepSize) {
++		return;
++	}
++	clearExternalStepNoteRows(modelStack, true);
++	externalStepRuntime.resetToPreZero();
++	externalStepInput.clearHeldState();
++	externalResetInput.clearHeldState();
++	lastProcessedPos = 0;
++	repeatCount = 0;
++	externalStepSize = size;
++}
++
++void InstrumentClip::resetExternalStep(ModelStackWithTimelineCounter* modelStack) {
++	clearExternalStepNoteRows(modelStack, true);
++	externalStepRuntime.resetToPreZero();
++	lastProcessedPos = 0;
++	repeatCount = 0;
++}
++
++void InstrumentClip::clearExternalStepForStop(ModelStackWithTimelineCounter* modelStack, bool sendNoteOffs) {
++	clearExternalStepNoteRows(modelStack, sendNoteOffs);
++	externalStepRuntime.resetToPreZero();
++	lastProcessedPos = 0;
++	repeatCount = 0;
++	externalStepInput.clearHeldState();
++	externalResetInput.clearHeldState();
++}
++
++void InstrumentClip::sequenceDirectionModeChanged(ModelStackWithTimelineCounter* modelStack) {
++	if (isExternalStepMode()) {
++		clearExternalStepForStop(modelStack);
++	}
++}
++
++void InstrumentClip::demoteExternalStepForUnsupportedOutput(OutputType newOutputType, Song* song) {
++	if (!isExternalStepMode() || newOutputType == OutputType::MIDI_OUT) {
++		return;
++	}
++
++	if (output != nullptr) {
++		char modelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStackWithTimelineCounter* modelStack = setupModelStackWithTimelineCounter(modelStackMemory, song, this);
++		clearExternalStepForStop(modelStack);
++	}
++	else {
++		externalStepRuntime.resetToPreZero();
++		externalStepInput.clearHeldState();
++		externalResetInput.clearHeldState();
++		lastProcessedPos = 0;
++		repeatCount = 0;
++	}
++
++	externalStepClockMode = deluge::external_step::ClockMode::SONG;
++}
++
++void InstrumentClip::cutExternalStepNotesPreservePhase(ModelStackWithTimelineCounter* modelStack) {
++	clearExternalStepNoteRows(modelStack, true);
++	externalStepRuntime.waitPreservingPhase();
++}
++
++bool InstrumentClip::serviceExternalStepTimeout(ModelStackWithTimelineCounter* modelStack, uint32_t sampleTime) {
++	if (!externalStepRuntime.timeoutDue(sampleTime)) {
++		return false;
++	}
++	cutExternalStepNotesPreservePhase(modelStack);
++	return true;
++}
++
+ // Will replace the Clip in the modelStack, if success.
+ Error InstrumentClip::clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing) const {
+ 
+@@ -304,6 +570,9 @@
+ 	}
+ 
+ 	Clip::lengthChanged(modelStack, oldLength, action);
++	if (isExternalStepMode()) {
++		clearExternalStepForStop(modelStack);
++	}
+ }
+ 
+ // Does this individually for each NoteRow, because they might be different lengths, and some might need repeating while
+@@ -379,6 +648,9 @@
+ // Accepts any pos >= -length
+ void InstrumentClip::setPos(ModelStackWithTimelineCounter* modelStack, int32_t newPos,
+                             bool useActualPosForParamManagers) {
++	if (isExternalStepMode()) {
++		return;
++	}
+ 	Clip::setPos(modelStack, newPos, useActualPosForParamManagers); // This will also call our own virtual expectEvent()
+ 
+ 	noteRowsNumTicksBehindClip = 0;
+@@ -669,6 +941,10 @@
+ }
+ 
+ bool InstrumentClip::wantsToBeginLinearRecording(Song* song) {
++	if (isExternalStepMode()) {
++		return false;
++	}
++
+ 	if (!Clip::wantsToBeginLinearRecording(song)) {
+ 		return false;
+ 	}
+@@ -694,7 +970,54 @@
+ 	}
+ }
+ 
++bool InstrumentClip::processExternalStep(ModelStackWithTimelineCounter* modelStack, uint32_t sampleTime,
++                                         bool featureEnabled) {
++	if (getExternalStepEligibility(featureEnabled, modelStack->song) != deluge::external_step::Eligibility::ELIGIBLE
++	    || currentPlaybackMode != &session || !playbackHandler.isEitherClockActive()
++	    || !modelStack->song->isClipActive(this) || !isActiveOnOutput()) {
++		return false;
++	}
++
++	const uint32_t previousPosition = lastProcessedPos;
++	const uint32_t stepTicks = getExternalStepTicks(modelStack->song);
++	const bool firstBoundary = externalStepRuntime.state() == deluge::external_step::State::PRE_ZERO;
++	const deluge::external_step::Advance advance =
++	    externalStepRuntime.advance(previousPosition, loopLength, stepTicks, sampleTime);
++	if (!advance.emit) {
++		return false;
++	}
++
++	lastProcessedPos = advance.position;
++	if (advance.wrapped) {
++		repeatCount++;
++	}
++
++	static PendingNoteOnList pendingNoteOnList;
++	pendingNoteOnList.count = 0;
++	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
++		NoteRow* noteRow = noteRows.getElement(i);
++		noteRow->processExternalStepBoundary(modelStack->addNoteRow(getNoteRowId(noteRow, i), noteRow),
++		                                     previousPosition, advance.position, loopLength, stepTicks, firstBoundary,
++		                                     advance.wrapped, &pendingNoteOnList);
++	}
++
++	ParamCollectionSummary* midiSummary = paramManager.getMIDIParamCollectionSummary();
++	if (midiSummary->paramCollection != nullptr && midiSummary->containsAutomation()) {
++		ModelStackWithThreeMainThings* threeThings =
++		    modelStack->addOtherTwoThingsButNoNoteRow(output->toModControllable(), &paramManager);
++		paramManager.getMIDIParamCollection()->grabValuesFromPos(advance.position,
++		                                                         threeThings->addParamCollectionSummary(midiSummary));
++	}
++
++	// Incoming pulses have no predictable final iteration; never borrow Song-clock ending state.
++	resolvePendingNoteOns(modelStack, &pendingNoteOnList, false);
++	return true;
++}
++
+ void InstrumentClip::processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t ticksSinceLast) {
++	if (isExternalStepMode()) {
++		return;
++	}
+ 
+ 	Clip::processCurrentPos(modelStack, ticksSinceLast);
+ 	if (modelStack->getTimelineCounter() != this) {
+@@ -737,182 +1060,185 @@
+ 
+ 		noteRowsNumTicksBehindClip = 0;
+ 
+-		// Count up how many of each probability there are
+-		uint8_t probabilityCount[kNumProbabilityValues];
+-		memset(probabilityCount, 0, sizeof(probabilityCount));
+-
+-		// Check whether special case where all probability adds up to 100%
+-		int32_t probabilitySum = 0;
+-
+-		bool doingSumTo100 = false;
+-		int32_t winningI;
+-
+-		for (int32_t i = 0; i < pendingNoteOnList.count; i++) {
+-
+-			// If we found a 100%, we know we're not doing sum-to-100
+-			if (pendingNoteOnList.pendingNoteOns[i].probability == kNumProbabilityValues) {
+-				goto skipDoingSumTo100;
+-			}
++		resolvePendingNoteOns(modelStack, &pendingNoteOnList, ending);
++	}
++
++	if (ticksTilNextNoteRowEvent < playbackHandler.swungTicksTilNextEvent) {
++		playbackHandler.swungTicksTilNextEvent = ticksTilNextNoteRowEvent;
++	}
++}
++
++void InstrumentClip::resolvePendingNoteOns(ModelStackWithTimelineCounter* modelStack,
++                                           PendingNoteOnList* pendingNoteOnList, bool ending) {
++	// Count up how many of each probability there are
++	uint8_t probabilityCount[kNumProbabilityValues];
++	memset(probabilityCount, 0, sizeof(probabilityCount));
++
++	// Check whether special case where all probability adds up to 100%
++	int32_t probabilitySum = 0;
++
++	bool doingSumTo100 = false;
++	int32_t winningI;
++
++	for (int32_t i = 0; i < pendingNoteOnList->count; i++) {
++
++		// If we found a 100%, we know we're not doing sum-to-100
++		if (pendingNoteOnList->pendingNoteOns[i].probability == kNumProbabilityValues) {
++			goto skipDoingSumTo100;
++		}
++
++		// If any follow-previous-probability, skip this statistics-grabbing
++		if (pendingNoteOnList->pendingNoteOns[i].probability & 128) {
++			continue;
++		}
++
++		// Add to probability total sum - only if we hadn't already found a pending note-on with this probability
++		// value
++		// if (probabilityCount[pendingNoteOnList->pendingNoteOns[i].probability - 1] == 0)
++		probabilitySum += pendingNoteOnList->pendingNoteOns[i].probability;
++
++		probabilityCount[pendingNoteOnList->pendingNoteOns[i].probability - 1]++;
++	}
++
++	doingSumTo100 = (probabilitySum == kNumProbabilityValues);
++
++	if (doingSumTo100) {
++		int32_t probabilityValueForSummers = ((uint32_t)getRandom255() * kNumProbabilityValues) >> 8;
++
++		int32_t probabilitySumSecondPass = 0;
++
++		bool foundWinner = false;
++
++		for (int32_t i = 0; i < pendingNoteOnList->count; i++) {
+ 
+ 			// If any follow-previous-probability, skip this statistics-grabbing
+-			if (pendingNoteOnList.pendingNoteOns[i].probability & 128) {
++			if (pendingNoteOnList->pendingNoteOns[i].probability & 128) {
+ 				continue;
+ 			}
+ 
+-			// Add to probability total sum - only if we hadn't already found a pending note-on with this probability
+-			// value
+-			// if (probabilityCount[pendingNoteOnList.pendingNoteOns[i].probability - 1] == 0)
+-			probabilitySum += pendingNoteOnList.pendingNoteOns[i].probability;
+-
+-			probabilityCount[pendingNoteOnList.pendingNoteOns[i].probability - 1]++;
+-		}
+-
+-		doingSumTo100 = (probabilitySum == kNumProbabilityValues);
+-
+-		if (doingSumTo100) {
+-			int32_t probabilityValueForSummers = ((uint32_t)getRandom255() * kNumProbabilityValues) >> 8;
+-
+-			int32_t probabilitySumSecondPass = 0;
+-
+-			bool foundWinner = false;
+-
+-			for (int32_t i = 0; i < pendingNoteOnList.count; i++) {
+-
+-				// If any follow-previous-probability, skip this statistics-grabbing
+-				if (pendingNoteOnList.pendingNoteOns[i].probability & 128) {
+-					continue;
+-				}
+-
+-				int32_t probability = pendingNoteOnList.pendingNoteOns[i].probability;
+-
+-				probabilitySumSecondPass += probability;
+-
+-				lastProbabiltyPos[probability] = lastProcessedPos;
+-
+-				if (!foundWinner && probabilitySumSecondPass > probabilityValueForSummers) {
+-					winningI = i;
+-					lastProbabilities[probability] = true;
+-
+-					foundWinner = true;
+-				}
+-
+-				else {
+-					// Mark down this "loser"
+-					lastProbabilities[probability] = false;
+-				}
+-			}
+-		}
++			int32_t probability = pendingNoteOnList->pendingNoteOns[i].probability;
++
++			probabilitySumSecondPass += probability;
++
++			lastProbabiltyPos[probability] = lastProcessedPos;
++
++			if (!foundWinner && probabilitySumSecondPass > probabilityValueForSummers) {
++				winningI = i;
++				lastProbabilities[probability] = true;
++
++				foundWinner = true;
++			}
++
++			else {
++				// Mark down this "loser"
++				lastProbabilities[probability] = false;
++			}
++		}
++	}
+ 
+ skipDoingSumTo100:
+ 
+-		// Go through each pending note-on
+-		for (int32_t i = 0; i < pendingNoteOnList.count; i++) {
+-
+-			bool conditionPassed;
+-
+-			// If it's a 100%, which usually will be the case...
+-			if (pendingNoteOnList.pendingNoteOns[i].probability == kNumProbabilityValues) {
+-				conditionPassed = true;
++	// Go through each pending note-on
++	for (int32_t i = 0; i < pendingNoteOnList->count; i++) {
++
++		bool conditionPassed;
++
++		// If it's a 100%, which usually will be the case...
++		if (pendingNoteOnList->pendingNoteOns[i].probability == kNumProbabilityValues) {
++			conditionPassed = true;
++		}
++
++		// Otherwise...
++		else [[unlikely]] {
++			int32_t probability = pendingNoteOnList->pendingNoteOns[i].probability & 127;
++
++			// If based on a previous probability...
++			if (pendingNoteOnList->pendingNoteOns[i].probability & 128) {
++
++				// Check that that previous probability value is still valid. It normally should be, unless the
++				// user has changed the probability of that "previous" note
++				if (lastProbabiltyPos[probability] == -1 || lastProbabiltyPos[probability] == lastProcessedPos) {
++					goto doNewProbability;
++				}
++
++				conditionPassed = lastProbabilities[probability];
+ 			}
+ 
+-			// Otherwise...
+-			else [[unlikely]] {
+-				int32_t probability = pendingNoteOnList.pendingNoteOns[i].probability & 127;
+-
+-				// If based on a previous probability...
+-				if (pendingNoteOnList.pendingNoteOns[i].probability & 128) {
+-
+-					// Check that that previous probability value is still valid. It normally should be, unless the
+-					// user has changed the probability of that "previous" note
+-					if (lastProbabiltyPos[probability] == -1 || lastProbabiltyPos[probability] == lastProcessedPos) {
+-						goto doNewProbability;
+-					}
+-
+-					conditionPassed = lastProbabilities[probability];
++			// Or if not based on a previous probability...
++			else {
++
++				// If we're summing to 100...
++				if (doingSumTo100) {
++					conditionPassed = (i == winningI);
+ 				}
+ 
+-				// Or if not based on a previous probability...
++				// Or if not summing to 100...
+ 				else {
+-
+-					// If we're summing to 100...
+-					if (doingSumTo100) {
+-						conditionPassed = (i == winningI);
+-					}
+-
+-					// Or if not summing to 100...
+-					else {
+ doNewProbability:
+-						// If the outcome of this probability has already been decided (by another note with same
+-						// probability)
+-						if (probabilityCount[probability - 1] >= 254) {
+-							conditionPassed = probabilityCount[probability - 1] == 255;
+-						}
++					// If the outcome of this probability has already been decided (by another note with same
++					// probability)
++					if (probabilityCount[probability - 1] >= 254) {
++						conditionPassed = probabilityCount[probability - 1] == 255;
++					}
+ 
+-						// Otherwise, decide it now
+-						else {
+-							int32_t probabilityValue = ((uint32_t)getRandom255() * kNumProbabilityValues) >> 8;
+-							conditionPassed = (probabilityValue < probability);
++					// Otherwise, decide it now
++					else {
++						int32_t probabilityValue = ((uint32_t)getRandom255() * kNumProbabilityValues) >> 8;
++						conditionPassed = (probabilityValue < probability);
+ 
+-							lastProbabilities[kNumProbabilityValues - probability] = !conditionPassed;
+-							lastProbabiltyPos[kNumProbabilityValues - probability] = lastProcessedPos;
++						lastProbabilities[kNumProbabilityValues - probability] = !conditionPassed;
++						lastProbabiltyPos[kNumProbabilityValues - probability] = lastProcessedPos;
+ 
+-							lastProbabilities[probability] = conditionPassed;
+-							lastProbabiltyPos[probability] = lastProcessedPos;
++						lastProbabilities[probability] = conditionPassed;
++						lastProbabiltyPos[probability] = lastProcessedPos;
+ 
+-							// Store the outcome, for any neighbouring notes
+-							probabilityCount[probability - 1] = conditionPassed ? 255 : 254;
+-						}
++						// Store the outcome, for any neighbouring notes
++						probabilityCount[probability - 1] = conditionPassed ? 255 : 254;
+ 					}
+ 				}
+ 			}
++		}
+ 
+-			// if probably setting has resulted in a note on
+-			if (conditionPassed) [[likely]] {
+-				// now we check if we should skip note based on iteration condition
+-				Iterance iterance = pendingNoteOnList.pendingNoteOns[i].iterance;
++		// if probably setting has resulted in a note on
++		if (conditionPassed) [[likely]] {
++			// now we check if we should skip note based on iteration condition
++			Iterance iterance = pendingNoteOnList->pendingNoteOns[i].iterance;
+ 
+-				// If it's an iteration dependence...
+-				if (iterance != kDefaultIteranceValue) [[unlikely]] {
+-					ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(
+-					    pendingNoteOnList.pendingNoteOns[i].noteRowId, pendingNoteOnList.pendingNoteOns[i].noteRow);
++			// If it's an iteration dependence...
++			if (iterance != kDefaultIteranceValue) [[unlikely]] {
++				ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(
++				    pendingNoteOnList->pendingNoteOns[i].noteRowId, pendingNoteOnList->pendingNoteOns[i].noteRow);
+ 
+-					conditionPassed = iterance.passesCheck(modelStackWithNoteRow->getRepeatCount(), ending);
+-				}
++				conditionPassed = iterance.passesCheck(modelStackWithNoteRow->getRepeatCount(), ending);
++			}
+ 
+-				// lastly, if after checking iteration we still have a note on
+-				// we'll check if that note should be sounded based on fill state
+-				if (conditionPassed) {
+-					// check if it's a FILL note and SYNC_SCALING is *not* pressed
+-					if (pendingNoteOnList.pendingNoteOns[i].fill == FillMode::FILL
+-					    && !currentSong->isFillModeActive()) {
+-						conditionPassed = false;
+-					}
+-					// check if it's a NOT FILL note and SYNC_SCALING is pressed
+-					else if (pendingNoteOnList.pendingNoteOns[i].fill == FillMode::NOT_FILL
+-					         && currentSong->isFillModeActive()) {
+-						conditionPassed = false;
+-					}
+-				}
++			// lastly, if after checking iteration we still have a note on
++			// we'll check if that note should be sounded based on fill state
++			if (conditionPassed) {
++				// check if it's a FILL note and SYNC_SCALING is *not* pressed
++				if (pendingNoteOnList->pendingNoteOns[i].fill == FillMode::FILL && !currentSong->isFillModeActive()) {
++					conditionPassed = false;
++				}
++				// check if it's a NOT FILL note and SYNC_SCALING is pressed
++				else if (pendingNoteOnList->pendingNoteOns[i].fill == FillMode::NOT_FILL
++				         && currentSong->isFillModeActive()) {
++					conditionPassed = false;
++				}
++			}
+ 
+-				// probability, iterance and fill conditions have passed
+-				if (conditionPassed) {
+-					sendPendingNoteOn(modelStack, &pendingNoteOnList.pendingNoteOns[i]);
+-				}
+-				else {
+-					pendingNoteOnList.pendingNoteOns[i].noteRow->sequenced = false;
+-				}
++			// probability, iterance and fill conditions have passed
++			if (conditionPassed) {
++				sendPendingNoteOn(modelStack, &pendingNoteOnList->pendingNoteOns[i]);
+ 			}
+ 			else {
+-				pendingNoteOnList.pendingNoteOns[i].noteRow->sequenced = false;
++				pendingNoteOnList->pendingNoteOns[i].noteRow->sequenced = false;
+ 			}
+ 		}
+-	}
+-
+-	if (ticksTilNextNoteRowEvent < playbackHandler.swungTicksTilNextEvent) {
+-		playbackHandler.swungTicksTilNextEvent = ticksTilNextNoteRowEvent;
++		else {
++			pendingNoteOnList->pendingNoteOns[i].noteRow->sequenced = false;
++		}
+ 	}
+ }
+-
+ void InstrumentClip::sendPendingNoteOn(ModelStackWithTimelineCounter* modelStack, PendingNoteOn* pendingNoteOn) {
+ 
+ 	ModelStackWithNoteRow* modelStackWithNoteRow =
+@@ -1134,6 +1460,9 @@
+ // I think you need to check (playbackHandler.isEitherClockActive() && song->isClipActive(thisClip)) before calling
+ // this.
+ void InstrumentClip::resumePlayback(ModelStackWithTimelineCounter* modelStack, bool mayMakeSound) {
++	if (isExternalStepMode()) {
++		return;
++	}
+ 	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
+ 		NoteRow* thisNoteRow = noteRows.getElement(i);
+ 		if (!thisNoteRow->muted) {
+@@ -1146,6 +1475,14 @@
+ }
+ 
+ void InstrumentClip::expectNoFurtherTicks(Song* song, bool actuallySoundChange) {
++	if (isExternalStepMode()) {
++		char externalStepModelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStackWithTimelineCounter* externalStepModelStack =
++		    setupModelStackWithTimelineCounter(externalStepModelStackMemory, song, this);
++		clearExternalStepForStop(externalStepModelStack);
++		currentlyRecordingLinearly = false;
++		return;
++	}
+ 
+ 	// If it's actually another Clip, that we're recording into the arranger...
+ 	if (output->getActiveClip() && output->getActiveClip()->beingRecordedFromClip == this) {
+@@ -1197,6 +1534,10 @@
+ // Stops currently-playing notes by actually sending a note-off right now.
+ // Check that we're allowed to make sound before you call this (nowhere does, is that bad?)
+ void InstrumentClip::stopAllNotesPlaying(ModelStackWithTimelineCounter* modelStack, bool actuallySoundChange) {
++	if (isExternalStepMode() && actuallySoundChange) {
++		cutExternalStepNotesPreservePhase(modelStack);
++		return;
++	}
+ 	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
+ 		NoteRow* thisNoteRow = noteRows.getElement(i);
+ 		ModelStackWithNoteRow* modelStackWithNoteRow =
+@@ -1611,6 +1952,7 @@
+ }
+ 
+ Error InstrumentClip::setNonAudioInstrument(Instrument* newInstrument, Song* song, ParamManager* newParamManager) {
++	demoteExternalStepForUnsupportedOutput(newInstrument->type, song);
+ 
+ 	// New addition - need expression params... hopefully fine?
+ 	// Maybe this function should have the ability to do something equivalent to solicitParamManager(), for the purpose
+@@ -2227,6 +2569,9 @@
+                                       bool shouldDeleteEmptyNoteRowsAtEitherEnd, bool shouldRetainLinksToOutput,
+                                       bool keepNoteRowsWithMIDIInput, bool shouldGrabMidiCommands,
+                                       bool shouldBackUpExpressionParamsToo) {
++	if (isExternalStepMode()) {
++		clearExternalStepForStop(modelStack);
++	}
+ 
+ 	if (isActiveOnOutput()) {
+ 		output->detachActiveClip(modelStack->song);
+@@ -2301,6 +2646,7 @@
+ Error InstrumentClip::setAudioInstrument(Instrument* newInstrument, Song* song, bool shouldSetupPatching,
+                                          ParamManager* newParamManager,
+                                          InstrumentClip* favourClipForCloningParamManager) {
++	demoteExternalStepForUnsupportedOutput(newInstrument->type, song);
+ 
+ 	output = newInstrument;
+ 	affectEntire = (newInstrument->type != OutputType::KIT); // Moved here from changeInstrument, March 2021
+@@ -2354,6 +2700,8 @@
+ 	if (output->type == OutputType::KIT) {
+ 		writer.writeAttribute("affectEntire", affectEntire);
+ 	}
++	writer.writeAttribute("externalStepClockMode", util::to_underlying(externalStepClockMode));
++	writer.writeAttribute("externalStepSize", util::to_underlying(externalStepSize));
+ 
+ 	Instrument* instrument = (Instrument*)output;
+ 
+@@ -2401,6 +2749,8 @@
+ 	writer.writeOpeningTagEnd();
+ 
+ 	Clip::writeMidiCommandsToFile(writer, song);
++	writeExternalStepMIDIInput(writer, "externalStepInput", externalStepInput);
++	writeExternalStepMIDIInput(writer, "externalResetInput", externalResetInput);
+ 
+ 	if (output->type == OutputType::MIDI_OUT) {
+ 		paramManager.getMIDIParamCollection()->writeToFile(writer);
+@@ -2566,6 +2916,25 @@
+ 			midiPGM = reader.readTagOrAttributeValueInt();
+ 		}
+ 
++		else if (!strcmp(tagName, "externalStepClockMode")) {
++			const int32_t value = reader.readTagOrAttributeValueInt();
++			externalStepClockMode = value == util::to_underlying(deluge::external_step::ClockMode::EXTERNAL_STEP)
++			                            ? deluge::external_step::ClockMode::EXTERNAL_STEP
++			                            : deluge::external_step::ClockMode::SONG;
++		}
++
++		else if (!strcmp(tagName, "externalStepSize")) {
++			externalStepSize = deluge::external_step::stepSizeFromValue(reader.readTagOrAttributeValueInt());
++		}
++
++		else if (!strcmp(tagName, "externalStepInput")) {
++			readExternalStepMIDIInput(reader, externalStepInput);
++		}
++
++		else if (!strcmp(tagName, "externalResetInput")) {
++			readExternalStepMIDIInput(reader, externalResetInput);
++		}
++
+ 		else if (!strcmp(tagName, "yScroll")) {
+ 			yScroll = reader.readTagOrAttributeValueInt();
+ 		}
+@@ -3935,6 +4304,8 @@
+ 		}
+ 	}
+ 
++	demoteExternalStepForUnsupportedOutput(output->type, modelStack->song);
++
+ 	// If Instrument is a Kit, match each NoteRow to its Drum
+ 	if (output->type == OutputType::KIT) {
+ 		Kit* kit = (Kit*)output;
+@@ -4417,6 +4788,9 @@
+ }
+ 
+ void InstrumentClip::expectEvent() {
++	if (isExternalStepMode()) {
++		return;
++	}
+ 	ticksTilNextNoteRowEvent = 0;
+ 	Clip::expectEvent();
+ }
+@@ -4742,6 +5116,9 @@
+ }
+ 
+ void InstrumentClip::incrementPos(ModelStackWithTimelineCounter* modelStack, int32_t numTicks) {
++	if (isExternalStepMode()) {
++		return;
++	}
+ 	Clip::incrementPos(modelStack, numTicks);
+ 
+ 	ticksTilNextNoteRowEvent -= numTicks; // We're one tick closer to the next event...
+diff --git a/src/deluge/model/clip/instrument_clip.h b/src/deluge/model/clip/instrument_clip.h
+index b6e15e334b..2691e00491 100644
+--- a/src/deluge/model/clip/instrument_clip.h
++++ b/src/deluge/model/clip/instrument_clip.h
+@@ -20,6 +20,9 @@
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/keyboard/state_data.h"
+ #include "gui/views/instrument_clip_view.h"
++#include "io/midi/external_step_midi_input.h"
++#include "model/clip/external_step_runtime.h"
++#include "storage/local_schema_external_step.h"
+ #include "model/note/note_row_vector.h"
+ #include "modulation/arpeggiator.h"
+ 
+@@ -42,6 +45,7 @@
+ class ModelStackWithNoteRow;
+ 
+ struct PendingNoteOn;
++struct PendingNoteOnList;
+ 
+ enum class VerticalNudgeType { ROW, OCTAVE };
+ 
+@@ -56,6 +60,29 @@
+ 	void halveNoteRowsWithIndependentLength(ModelStackWithTimelineCounter* modelStack);
+ 	void repeatOrChopToExactLength(ModelStackWithTimelineCounter* modelStack, int32_t newLength);
+ 	void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t posIncrement) override;
++	[[nodiscard]] uint32_t getLivePos() const override;
++
++	[[nodiscard]] bool isExternalStepMode() const {
++		return externalStepClockMode == deluge::external_step::ClockMode::EXTERNAL_STEP;
++	}
++	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const override {
++		return deluge::project_compatibility::requiredSchemaForExternalStep(isExternalStepMode());
++	}
++	[[nodiscard]] uint32_t getExternalStepTicks(const Song* song) const;
++	[[nodiscard]] deluge::external_step::Eligibility getExternalStepEligibility(bool featureEnabled,
++	                                                                            const Song* song) const;
++	deluge::external_step::Eligibility validateExternalStep(ModelStackWithTimelineCounter* modelStack,
++	                                                        bool featureEnabled);
++	[[nodiscard]] deluge::external_step::Status getExternalStepStatus(bool featureEnabled, const Song* song) const;
++	void setExternalStepClockMode(deluge::external_step::ClockMode mode, ModelStackWithTimelineCounter* modelStack);
++	void setExternalStepSize(deluge::external_step::StepSize size, ModelStackWithTimelineCounter* modelStack);
++	bool processExternalStep(ModelStackWithTimelineCounter* modelStack, uint32_t sampleTime, bool featureEnabled);
++	void resetExternalStep(ModelStackWithTimelineCounter* modelStack);
++	void clearExternalStepForStop(ModelStackWithTimelineCounter* modelStack, bool sendNoteOffs = true);
++	void cutExternalStepNotesPreservePhase(ModelStackWithTimelineCounter* modelStack);
++	bool serviceExternalStepTimeout(ModelStackWithTimelineCounter* modelStack, uint32_t sampleTime);
++	[[nodiscard]] bool hasExternalStepTimeoutDeadline() const { return externalStepRuntime.hasTimeoutDeadline(); }
++	[[nodiscard]] uint32_t getExternalStepTimeoutDeadline() const { return externalStepRuntime.timeoutDeadline(); }
+ 	bool renderAsSingleRow(ModelStackWithTimelineCounter* modelStack, TimelineView* editorScreen, int32_t xScroll,
+ 	                       uint32_t xZoom, RGB* image, uint8_t occupancyMask[], bool addUndefinedArea,
+ 	                       int32_t noteRowIndexStart = 0, int32_t noteRowIndexEnd = 2147483647, int32_t xStart = 0,
+@@ -136,6 +163,12 @@
+ 	uint8_t midiSub;  // 128 means none
+ 	uint8_t midiPGM;  // 128 means none
+ 
++	// Saved External Step configuration. Runtime phase, cadence, and held-edge state are deliberately reset on copy.
++	deluge::external_step::ClockMode externalStepClockMode = deluge::external_step::ClockMode::SONG;
++	deluge::external_step::StepSize externalStepSize = deluge::external_step::StepSize::SIXTEENTH;
++	deluge::midi::ExternalStepMIDIInput externalStepInput;
++	deluge::midi::ExternalStepMIDIInput externalResetInput;
++
+ 	OutputType outputTypeWhileLoading; // For use only while loading song
+ 
+ 	void lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, Action* action = nullptr) override;
+@@ -240,6 +273,7 @@
+ 	void posReachedEnd(ModelStackWithTimelineCounter* modelStack) override;
+ 	bool wantsToBeginLinearRecording(Song* song) override;
+ 	bool cloneOutput(ModelStackWithTimelineCounter* modelStack) override;
++	void sequenceDirectionModeChanged(ModelStackWithTimelineCounter* modelStack) override;
+ 	void pingpongOccurred(ModelStackWithTimelineCounter* modelStack) override;
+ 
+ private:
+@@ -248,6 +282,10 @@
+ 	void deleteEmptyNoteRowsAtEitherEnd(bool onlyIfNoDrum, ModelStackWithTimelineCounter* modelStack,
+ 	                                    bool mustKeepLastOne = true, bool keepOnesWithMIDIInput = true);
+ 	void sendPendingNoteOn(ModelStackWithTimelineCounter* modelStack, PendingNoteOn* pendingNoteOn);
++	void resolvePendingNoteOns(ModelStackWithTimelineCounter* modelStack, PendingNoteOnList* pendingNoteOnList, bool ending);
++	void clearExternalStepNoteRows(ModelStackWithTimelineCounter* modelStack, bool sendNoteOffs);
++	void demoteExternalStepForUnsupportedOutput(OutputType newOutputType, Song* song);
++	[[nodiscard]] bool externalStepBindingsAreIdentical() const;
+ 	Error undoUnassignmentOfAllNoteRowsFromDrums(ModelStackWithTimelineCounter* modelStack);
+ 	void deleteBackedUpParamManagerMIDI();
+ 	bool possiblyDeleteEmptyNoteRow(NoteRow* noteRow, bool onlyIfNoDrum, Song* song, bool onlyIfNonNumeric = false,
+@@ -259,4 +297,5 @@
+ 	bool lastProbabilities[kNumProbabilityValues]{};
+ 	int32_t lastProbabiltyPos[kNumProbabilityValues]{};
+ 	bool currentlyRecordingLinearly;
++	deluge::external_step::Runtime externalStepRuntime;
+ };
+diff --git a/src/deluge/model/note/note_row.cpp b/src/deluge/model/note/note_row.cpp
+index d6a8fb9148..e05a4309a6 100644
+--- a/src/deluge/model/note/note_row.cpp
++++ b/src/deluge/model/note/note_row.cpp
+@@ -24,6 +24,7 @@
+ #include "io/midi/midi_device.h"
+ #include "memory/general_memory_allocator.h"
+ #include "model/action/action.h"
++#include "model/clip/external_step_runtime.h"
+ #include "model/clip/instrument_clip.h"
+ #include "model/consequence/consequence_note_existence.h"
+ #include "model/drum/drum_name.h"
+@@ -94,7 +95,8 @@
+ 
+ 	firstOldDrumName = nullptr;
+ 	ignoreNoteOnsBefore_ = 0;
+-	// sequenced = false;
++	sequenced = false;
++	externalStepPulsesUntilNoteOff = 0;
+ 
+ 	int32_t effectiveLength = modelStack->getLoopLength();
+ 
+@@ -1877,6 +1879,72 @@
+ 	sequenced = false;
+ }
+ 
++void NoteRow::clearExternalStepNoteState(ModelStackWithNoteRow* modelStack, bool sendNoteOff) {
++	if (sequenced) {
++		stopCurrentlyPlayingNote(modelStack, sendNoteOff);
++	}
++	externalStepPulsesUntilNoteOff = 0;
++}
++
++void NoteRow::processExternalStepBoundary(ModelStackWithNoteRow* modelStack, uint32_t previousPosition,
++                                          uint32_t boundaryPosition, uint32_t loopLength, uint32_t stepTicks,
++                                          bool firstBoundary, bool wrapped, PendingNoteOnList* pendingNoteOnList) {
++	Note* noteToStart = nullptr;
++
++	if (!muted && !isAuditioning(modelStack) && notes.getNumElements()) {
++		int32_t noteIndex = -1;
++		if (firstBoundary) {
++			noteIndex = notes.search(1, LESS);
++			if (noteIndex >= 0 && notes.getElement(noteIndex)->pos != 0) {
++				noteIndex = -1;
++			}
++		}
++		else if (wrapped) {
++			// Position zero is chronologically latest at a wrap and wins over starts delayed from the previous tail.
++			noteIndex = notes.search(boundaryPosition + 1, LESS);
++			if (noteIndex < 0 || notes.getElement(noteIndex)->pos > static_cast<int32_t>(boundaryPosition)) {
++				noteIndex = notes.search(loopLength, LESS);
++				if (noteIndex >= 0 && notes.getElement(noteIndex)->pos <= static_cast<int32_t>(previousPosition)) {
++					noteIndex = -1;
++				}
++			}
++		}
++		else {
++			noteIndex = notes.search(boundaryPosition + 1, LESS);
++			if (noteIndex >= 0 && notes.getElement(noteIndex)->pos <= static_cast<int32_t>(previousPosition)) {
++				noteIndex = -1;
++			}
++		}
++
++		if (noteIndex >= 0) {
++			noteToStart = notes.getElement(noteIndex);
++		}
++	}
++
++	if (sequenced) {
++		if (externalStepPulsesUntilNoteOff <= 1 || noteToStart || muted || isAuditioning(modelStack)) {
++			stopCurrentlyPlayingNote(modelStack, true);
++			externalStepPulsesUntilNoteOff = 0;
++		}
++		else {
++			externalStepPulsesUntilNoteOff--;
++		}
++	}
++	else {
++		externalStepPulsesUntilNoteOff = 0;
++	}
++
++	if (!noteToStart || !pendingNoteOnList || pendingNoteOnList->count >= kMaxNumNoteOnsPending) {
++		return;
++	}
++
++	playNote(true, modelStack, noteToStart, 0, 0, false, pendingNoteOnList);
++	if (sequenced) {
++		externalStepPulsesUntilNoteOff = deluge::external_step::noteDurationInPulses(
++		    noteToStart->pos, noteToStart->length, boundaryPosition, loopLength, stepTicks, wrapped);
++	}
++}
++
+ // occupancyMask now optional!
+ void NoteRow::renderRow(TimelineView* editorScreen, RGB rowColour, RGB rowTailColour, RGB rowBlurColour, RGB* image,
+                         uint8_t occupancyMask[], bool overwriteExisting, uint32_t effectiveRowLength,
+@@ -2645,6 +2713,14 @@
+                         int32_t oldPos, // Sometimes needs to be overridden
+                         bool hadIndependentPlayPosBefore) {
+ 	Clip* clip = (Clip*)modelStack->getTimelineCounter();
++	InstrumentClip* instrumentClip = static_cast<InstrumentClip*>(clip);
++	const bool resetExternalStep = instrumentClip->isExternalStepMode();
++	if (resetExternalStep) {
++		char externalStepModelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStackWithTimelineCounter* externalStepModelStack =
++		    setupModelStackWithTimelineCounter(externalStepModelStackMemory, modelStack->song, instrumentClip);
++		instrumentClip->clearExternalStepForStop(externalStepModelStack);
++	}
+ 
+ 	bool playingReversedBefore = modelStack->isCurrentlyPlayingReversed();
+ 
+@@ -2664,7 +2740,7 @@
+ 			repeatCountIfIndependent = clip->repeatCount;
+ 		}
+ 
+-		if (shouldResumePlaybackOnNoteRowLengthSet) {
++		if (shouldResumePlaybackOnNoteRowLengthSet && !resetExternalStep) {
+ 			resumePlayback(modelStack, true);
+ 		}
+ 	}
+@@ -4453,6 +4529,15 @@
+ }
+ 
+ void NoteRow::setSequenceDirectionMode(ModelStackWithNoteRow* modelStack, SequenceDirection newMode) {
++	InstrumentClip* clip = static_cast<InstrumentClip*>(modelStack->getTimelineCounter());
++	const bool resetExternalStep = clip->isExternalStepMode();
++	if (resetExternalStep) {
++		char externalStepModelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStackWithTimelineCounter* externalStepModelStack =
++		    setupModelStackWithTimelineCounter(externalStepModelStackMemory, modelStack->song, clip);
++		clip->clearExternalStepForStop(externalStepModelStack);
++	}
++
+ 	int32_t lastProcessedPosBefore = modelStack->getLastProcessedPos();
+ 
+ 	bool reversedBefore = modelStack->isCurrentlyPlayingReversed();
+@@ -4473,7 +4558,7 @@
+ 		if (reversedBefore != modelStack->isCurrentlyPlayingReversed()) {
+ 			lastProcessedPosIfIndependent =
+ 			    modelStack->getLoopLength() - lastProcessedPosIfIndependent; // Again, might have no effect.
+-			if (!muted && playbackHandler.isEitherClockActive()
++			if (!resetExternalStep && !muted && playbackHandler.isEitherClockActive()
+ 			    && modelStack->song->isClipActive((Clip*)modelStack->getTimelineCounter())) {
+ 				resumePlayback(modelStack, true);
+ 			}
+diff --git a/src/deluge/model/note/note_row.h b/src/deluge/model/note/note_row.h
+index ca04ec3f5d..d4129377b9 100644
+--- a/src/deluge/model/note/note_row.h
++++ b/src/deluge/model/note/note_row.h
+@@ -106,6 +106,10 @@
+ 	void deleteNoteByPos(ModelStackWithNoteRow* modelStack, int32_t pos, Action* action);
+ 	void stopCurrentlyPlayingNote(ModelStackWithNoteRow* modelStack, bool actuallySoundChange = true,
+ 	                              Note* note = nullptr);
++	void processExternalStepBoundary(ModelStackWithNoteRow* modelStack, uint32_t previousPosition,
++	                                 uint32_t boundaryPosition, uint32_t loopLength, uint32_t stepTicks,
++	                                 bool firstBoundary, bool wrapped, PendingNoteOnList* pendingNoteOnList);
++	void clearExternalStepNoteState(ModelStackWithNoteRow* modelStack, bool sendNoteOff);
+ 	bool generateRepeats(ModelStackWithNoteRow* modelStack, uint32_t oldLength, uint32_t newLength,
+ 	                     int32_t numRepeatsRounded, Action* action);
+ 	void toggleMute(ModelStackWithNoteRow* modelStack, bool clipIsActiveAndPlaybackIsOn);
+@@ -148,6 +152,7 @@
+ 	uint8_t probabilityValue;
+ 	Iterance iteranceValue;
+ 	uint8_t fillValue;
++	uint32_t externalStepPulsesUntilNoteOff = 0;
+ 	// These are deprecated, and only used during loading for compatibility with old song files
+ 	LearnedMIDI muteMIDICommand;
+ 	LearnedMIDI midiInput;
+diff --git a/src/deluge/model/settings/runtime_feature_settings.cpp b/src/deluge/model/settings/runtime_feature_settings.cpp
+index fe890c9df3..723f368bac 100644
+--- a/src/deluge/model/settings/runtime_feature_settings.cpp
++++ b/src/deluge/model/settings/runtime_feature_settings.cpp
+@@ -222,6 +222,11 @@
+ 	SetupOnOffSetting(settings[RuntimeFeatureSettingType::MidiSustainPedal],
+ 	                  STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "midiSustainPedal",
+ 	                  RuntimeFeatureStateToggle::Off);
++
++	// Externally stepped MIDI Clips
++	SetupOnOffSetting(settings[RuntimeFeatureSettingType::ExternalStepMidiClips],
++	                  STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "externalStepMidiClips",
++	                  RuntimeFeatureStateToggle::Off);
+ }
+ 
+ void RuntimeFeatureSettings::factoryReset(bool showPopup) {
+diff --git a/src/deluge/model/settings/runtime_feature_settings.h b/src/deluge/model/settings/runtime_feature_settings.h
+index 1f29fcbe9e..3304143f13 100644
+--- a/src/deluge/model/settings/runtime_feature_settings.h
++++ b/src/deluge/model/settings/runtime_feature_settings.h
+@@ -72,6 +72,7 @@
+ 	RoundedCorners,
+ 	ShortcutOverlay,
+ 	MidiSustainPedal,
++	ExternalStepMidiClips,
+ 	MaxElement // Keep as boundary
+ };
+ 
+diff --git a/src/deluge/playback/mode/session.cpp b/src/deluge/playback/mode/session.cpp
+index 13ddd359ad..6b65d8ed6f 100644
+--- a/src/deluge/playback/mode/session.cpp
++++ b/src/deluge/playback/mode/session.cpp
+@@ -58,6 +58,18 @@
+ 	LAUNCH_ALONG_WITH_EXISTING_LAUNCHING,
+ };
+ 
++namespace {
++
++InstrumentClip* getExternalStepClip(Clip* clip) {
++	if (clip == nullptr || clip->type != ClipType::INSTRUMENT) {
++		return nullptr;
++	}
++	auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++	return instrumentClip->isExternalStepMode() ? instrumentClip : nullptr;
++}
++
++} // namespace
++
+ using namespace deluge::gui::colours;
+ const Colour defaultClipSectionColours[] = {RGB::fromHue(102), // bright light blue
+                                             RGB::fromHue(168), // bright dark pink
+@@ -610,7 +622,12 @@
+ 
+ 					ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
+ 
+-					clip->setPos(modelStackWithTimelineCounter, 0, false);
++					if (InstrumentClip* externalStepClip = getExternalStepClip(clip)) {
++						externalStepClip->resetExternalStep(modelStackWithTimelineCounter);
++					}
++					else {
++						clip->setPos(modelStackWithTimelineCounter, 0, false);
++					}
+ 
+ 					giveClipOpportunityToBeginLinearRecording(clip, c, 0);
+ 					output = clip->output; // A new Output may have been created as recording began
+@@ -824,6 +841,9 @@
+ // under these conditions since the input clock started. Presumably we'd call this if the conditions have changed (e.g.
+ // sync-scaling changed) and we want to restore order
+ void Session::reSyncClipToSongTicks(Clip* clip) {
++	if (getExternalStepClip(clip)) {
++		return;
++	}
+ 
+ 	if (clip->armState != ArmState::OFF) {
+ 		clip->armState = ArmState::OFF;
+@@ -858,6 +878,9 @@
+ void Session::reSyncClip(ModelStackWithTimelineCounter* modelStack, bool mustSetPosToSomething, bool mayResumeClip) {
+ 
+ 	Clip* clip = (Clip*)modelStack->getTimelineCounter();
++	if (getExternalStepClip(clip)) {
++		return;
++	}
+ 
+ 	bool armingCancelled = clip->cancelAnyArming();
+ 	if (armingCancelled) {
+@@ -1882,6 +1905,10 @@
+ 			currentSong->assertActiveness(modelStack, playbackHandler.getActualArrangementRecordPos() - pos);
+ 
+ setPosAndStuff:
++			if (InstrumentClip* externalStepClip = getExternalStepClip(thisClip)) {
++				externalStepClip->resetExternalStep(modelStack);
++				return;
++			}
+ 			// pos is a "live" pos, so we have to subtract swungTicksSkipped before setting the Clip's lastProcessedPos,
+ 			// because it's soon going to be jumped forward by that many ticks
+ 			int32_t modifiedStartPos = (int32_t)pos - playbackHandler.getNumSwungTicksInSinceLastActionedSwungTick();
+@@ -1913,6 +1940,9 @@
+  *
+  */
+ void Session::scheduleFillClip(Clip* clip) {
++	if (getExternalStepClip(clip)) {
++		return;
++	}
+ 
+ 	if (clip->launchStyle == LaunchStyle::FILL) {
+ 		if (launchEventAtSwungTickCount > 0) {
+@@ -2115,6 +2145,9 @@
+ 	}
+ 	for (Clip* clip : AllClips::everywhere(currentSong)) {
+ 		if (currentSong->isClipActive(clip)) {
++			if (getExternalStepClip(clip)) {
++				continue;
++			}
+ 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
+ 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
+ 			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, clip);
+@@ -2147,6 +2180,14 @@
+ 		if (currentSong->isClipActive(clip)) {
+ 			clip->expectNoFurtherTicks(currentSong);
+ 		}
++		else if (InstrumentClip* externalStepClip = getExternalStepClip(clip)) {
++			// Active Clips emitted their required note-offs above. Inactive Clips must still discard observed input and
++			// return to pre-step-zero, but must not emit MIDI while being cleaned up.
++			char modelStackMemory[MODEL_STACK_MAX_SIZE];
++			ModelStackWithTimelineCounter* modelStack =
++			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, externalStepClip);
++			externalStepClip->clearExternalStepForStop(modelStack, false);
++		}
+ 	}
+ 
+ 	currentSong->deactivateAnyArrangementOnlyClips(); // In case any still playing after switch from arrangement
+@@ -2262,11 +2303,16 @@
+ yeahNahItsOn:
+ 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
+ 
+-			clip->setPos(modelStackWithTimelineCounter, newPos, true);
++			if (InstrumentClip* externalStepClip = getExternalStepClip(clip)) {
++				externalStepClip->resetExternalStep(modelStackWithTimelineCounter);
++			}
++			else {
++				clip->setPos(modelStackWithTimelineCounter, newPos, true);
++			}
+ 
+ 			if (doingComplete) {
+ 				// If starting after 0, must do the "resume" function, to get samples playing from right point, etc
+-				if (newPos) {
++				if (newPos && !getExternalStepClip(clip)) {
+ 					clip->resumePlayback(modelStackWithTimelineCounter);
+ 				}
+ 
+@@ -2340,7 +2386,9 @@
+ 
+ 		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
+ 
+-		clip->incrementPos(modelStackWithTimelineCounter, numTicksBeingIncremented);
++		if (!getExternalStepClip(clip)) {
++			clip->incrementPos(modelStackWithTimelineCounter, numTicksBeingIncremented);
++		}
+ 	}
+ 	if (clipArray != &currentSong->arrangementOnlyClips) {
+ 		clipArray = &currentSong->arrangementOnlyClips;
+@@ -2508,6 +2556,9 @@
+ 			if (!currentSong->isClipActive(clip)) {
+ 				continue;
+ 			}
++			if (getExternalStepClip(clip)) {
++				continue;
++			}
+ 
+ 			if (clip->output->getActiveClip() && clip->output->getActiveClip()->beingRecordedFromClip == clip) {
+ 				clip = clip->output->getActiveClip();
+@@ -2541,6 +2592,9 @@
+ 
+ 	// Do arps too (hmmm, could we want to do this in considerLaunchEvent() instead, just like the incrementing?)
+ 	for (Output* thisOutput = currentSong->firstOutput; thisOutput; thisOutput = thisOutput->next) {
++		if (getExternalStepClip(thisOutput->getActiveClip())) {
++			continue;
++		}
+ 
+ 		int32_t posForArp;
+ 		if (thisOutput->getActiveClip() && currentSong->isClipActive(thisOutput->getActiveClip())) {
+diff --git a/src/deluge/playback/playback_handler.cpp b/src/deluge/playback/playback_handler.cpp
+index 45d623210d..3ace2e98b9 100644
+--- a/src/deluge/playback/playback_handler.cpp
++++ b/src/deluge/playback/playback_handler.cpp
+@@ -38,6 +38,7 @@
+ #include "hid/led/pad_leds.h"
+ #include "hid/matrix/matrix_driver.h"
+ #include "io/debug/log.h"
++#include "io/midi/external_step_midi_input.h"
+ #include "io/midi/midi_device.h"
+ #include "io/midi/midi_engine.h"
+ #include "io/midi/midi_follow.h"
+@@ -85,6 +86,59 @@
+ 
+ PlaybackHandler playbackHandler{};
+ 
++namespace {
++
++using deluge::midi::ExternalStepMIDIInput;
++using deluge::midi::ExternalStepMIDIMessageType;
++
++[[nodiscard]] int32_t learnedMIDIChannelForExternalStep(const ExternalStepMIDIInput& input) {
++	int32_t channel = input.channel;
++	if (input.messageType == ExternalStepMIDIMessageType::CC) {
++		channel += IS_A_CC;
++	}
++	else if (input.messageType == ExternalStepMIDIMessageType::PROGRAM_CHANGE) {
++		channel += IS_A_PC;
++	}
++	return channel;
++}
++
++[[nodiscard]] bool modControllableHasMappedCC(const ModControllableAudio& modControllable, MIDICable& cable,
++                                              uint8_t channel, uint8_t ccNumber) {
++	for (const MIDIKnob& knob : modControllable.midi_knobs) {
++		if (knob.midiInput.equalsNoteOrCC(&cable, channel, ccNumber)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++[[nodiscard]] bool clipIsActiveExternalStepMIDIOut(InstrumentClip& clip) {
++	return currentSong && clip.isExternalStepMode() && clip.output && clip.output->type == OutputType::MIDI_OUT
++	       && !clip.isArrangementOnlyClip() && currentSong->isClipActive(&clip) && clip.isActiveOnOutput();
++}
++
++[[nodiscard]] bool clipCanReceiveExternalStepInput(InstrumentClip& clip) {
++	return clipIsActiveExternalStepMIDIOut(clip)
++	       && clip.getExternalStepEligibility(true, currentSong) == deluge::external_step::Eligibility::ELIGIBLE;
++}
++
++[[nodiscard]] bool clipCanReceiveExternalResetInput(InstrumentClip& clip) {
++	const ExternalStepMIDIInput& reset = clip.externalResetInput;
++	return clipIsActiveExternalStepMIDIOut(clip) && reset.isAssigned() && reset.cable->connectionFlags != 0
++	       && !reset.conflict && !reset.hasSameAssignmentAs(clip.externalStepInput);
++}
++
++void updateExternalStepConflict(InstrumentClip& clip, bool conflict) {
++	const bool newlyConflicting = clip.externalStepInput.updateConflictState(conflict) && conflict;
++	if (newlyConflicting && clipIsActiveExternalStepMIDIOut(clip)) {
++		char modelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++		clip.cutExternalStepNotesPreservePhase(modelStack->addTimelineCounter(&clip));
++	}
++}
++
++} // namespace
++
+ extern void songLoaded(Song* song);
+ 
+ #define slowpassedTimePerInternalTickSlowness 8
+@@ -156,6 +210,8 @@
+ 	    && (int32_t)(AudioEngine::audioSampleTimer - timeLastAnalogClockInputRisingEdge) > (kSampleRate >> 1)) {
+ 		endPlayback();
+ 	}
++
++	serviceExternalStepTimeouts(AudioEngine::audioSampleTimer);
+ }
+ 
+ void PlaybackHandler::slowRoutine() {
+@@ -2999,17 +3055,347 @@
+ 	return foundAnything;
+ }
+ 
+-void PlaybackHandler::programChangeReceived(MIDICable& cable, int32_t channel, int32_t program) {
++bool PlaybackHandler::externalStepMIDIInputHasConflict(const ExternalStepMIDIInput& input) const {
++	if (!currentSong || !input.isAssigned()) {
++		return false;
++	}
++
++	MIDICable& cable = *input.cable;
++	const int32_t learnedChannel = learnedMIDIChannelForExternalStep(input);
++
++	for (int32_t c = 0; c < kNumGlobalMIDICommands; c++) {
++		const GlobalMIDICommand command = static_cast<GlobalMIDICommand>(c);
++		const LearnedMIDI& learned = midiEngine.globalMIDICommands[c];
++		if ((command == GlobalMIDICommand::TRANSPOSE && learned.equalsChannelOrZone(&cable, learnedChannel))
++		    || learned.equalsNoteOrCC(&cable, learnedChannel, input.number)) {
++			return true;
++		}
++	}
++
++	for (int32_t section = 0; section < kMaxNumSections; section++) {
++		if (currentSong->sections[section].launchMIDICommand.equalsNoteOrCC(&cable, learnedChannel, input.number)) {
++			return true;
++		}
++	}
++
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		if (currentSong->sessionClips.getClipAtIndex(c)->muteMIDICommand.equalsNoteOrCC(&cable, learnedChannel,
++		                                                                                input.number)) {
++			return true;
++		}
++	}
++
++	if (input.messageType == ExternalStepMIDIMessageType::CC) {
++		if (modControllableHasMappedCC(currentSong->globalEffectable, cable, input.channel, input.number)) {
++			return true;
++		}
++
++		for (Output* output = currentSong->firstOutput; output; output = output->next) {
++			switch (output->type) {
++			case OutputType::SYNTH:
++				if (modControllableHasMappedCC(*static_cast<SoundInstrument*>(output), cable, input.channel,
++				                               input.number)) {
++					return true;
++				}
++				break;
++
++			case OutputType::KIT: {
++				auto* kit = static_cast<Kit*>(output);
++				if (modControllableHasMappedCC(*kit, cable, input.channel, input.number)) {
++					return true;
++				}
++				for (Drum* drum = kit->firstDrum; drum; drum = drum->next) {
++					if (drum->type == DrumType::SOUND
++					    && modControllableHasMappedCC(*static_cast<SoundDrum*>(drum), cable, input.channel,
++					                                  input.number)) {
++						return true;
++					}
++				}
++				break;
++			}
++
++			case OutputType::AUDIO:
++				if (modControllableHasMappedCC(*static_cast<AudioOutput*>(output), cable, input.channel,
++				                               input.number)) {
++					return true;
++				}
++				break;
++
++			default:
++				break;
++			}
++		}
++	}
++	else if (input.messageType == ExternalStepMIDIMessageType::NOTE) {
++		// Kit-row mute commands are routed later than the other learned commands, but retain priority over External
++		// Step.
++		for (Output* output = currentSong->firstOutput; output; output = output->next) {
++			if (output->type != OutputType::KIT) {
++				continue;
++			}
++			for (Drum* drum = static_cast<Kit*>(output)->firstDrum; drum; drum = drum->next) {
++				if (drum->muteMIDICommand.equalsNoteOrCC(&cable, input.channel, input.number)) {
++					return true;
++				}
++			}
++		}
++	}
++
++	return false;
++}
++
++void PlaybackHandler::refreshExternalStepMIDIConflicts() {
++	if (!currentSong) {
++		return;
++	}
++
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		const bool externalStepMode = instrumentClip->isExternalStepMode();
++		const bool stepConflict =
++		    externalStepMode && externalStepMIDIInputHasConflict(instrumentClip->externalStepInput);
++		const bool resetConflict =
++		    externalStepMode && externalStepMIDIInputHasConflict(instrumentClip->externalResetInput);
++		updateExternalStepConflict(*instrumentClip, stepConflict);
++		(void)instrumentClip->externalResetInput.updateConflictState(resetConflict);
++	}
++}
++
++bool PlaybackHandler::refreshExternalStepMIDIConflictsForMessage(MIDICable& cable, uint8_t channel,
++                                                                 ExternalStepMIDIMessageType messageType,
++                                                                 uint8_t number) {
++	if (!currentSong) {
++		return false;
++	}
++
++	bool found = false;
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements() && !found; c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if (!instrumentClip->isExternalStepMode()) {
++			continue;
++		}
++		found = instrumentClip->externalStepInput.matches(cable, channel, messageType, number)
++		        || instrumentClip->externalResetInput.matches(cable, channel, messageType, number);
++	}
++	if (!found) {
++		return false;
++	}
++
++	ExternalStepMIDIInput input;
++	input.cable = &cable;
++	input.channel = channel;
++	input.messageType = messageType;
++	input.number = number;
++	const bool conflict = externalStepMIDIInputHasConflict(input);
++
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if (!instrumentClip->isExternalStepMode()) {
++			continue;
++		}
++		if (instrumentClip->externalStepInput.matches(cable, channel, messageType, number)) {
++			updateExternalStepConflict(*instrumentClip, conflict);
++		}
++		if (instrumentClip->externalResetInput.matches(cable, channel, messageType, number)) {
++			(void)instrumentClip->externalResetInput.updateConflictState(conflict);
++		}
++	}
++	return true;
++}
++
++bool PlaybackHandler::willConsumeExternalStepCC(MIDICable& cable, uint8_t channel, uint8_t ccNumber) {
++	if (!currentSong) {
++		return false;
++	}
++	if (currentUIMode == UI_MODE_MIDI_LEARN) {
++		return getCurrentUI() == &soundEditor && soundEditor.midiCCLearnConsumesBeforeRPN();
++	}
++	if (!runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	    || currentPlaybackMode != &session) {
++		return false;
++	}
++
++	if (!refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber)) {
++		return false;
++	}
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if ((instrumentClip->externalResetInput.matches(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber)
++		     && clipCanReceiveExternalResetInput(*instrumentClip))
++		    || (instrumentClip->externalStepInput.matches(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber)
++		        && clipCanReceiveExternalStepInput(*instrumentClip))) {
++			return true;
++		}
++	}
++	return false;
++}
++
++bool PlaybackHandler::processExternalStepMIDIMessage(MIDICable& cable, uint8_t channel,
++                                                     ExternalStepMIDIMessageType messageType, uint8_t number,
++                                                     bool asserted, bool* doingMidiThru) {
++	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	    || currentPlaybackMode != &session) {
++		return false;
++	}
++
++	bool consumed = false;
++	char modelStackMemory[MODEL_STACK_MAX_SIZE];
++	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++
++	// Reset is a separate pass so a shared message always resets every matching Clip before any Clip steps.
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if (!instrumentClip->isExternalStepMode()
++		    || !instrumentClip->externalResetInput.matches(cable, channel, messageType, number)) {
++			continue;
++		}
++
++		const bool edge = instrumentClip->externalResetInput.observeMessage(asserted);
++		if (!clipCanReceiveExternalResetInput(*instrumentClip)) {
++			continue;
++		}
++		consumed = true;
++		if (edge) {
++			instrumentClip->resetExternalStep(modelStack->addTimelineCounter(instrumentClip));
++		}
++	}
++
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if (!instrumentClip->isExternalStepMode()
++		    || !instrumentClip->externalStepInput.matches(cable, channel, messageType, number)) {
++			continue;
++		}
++
++		const bool edge = instrumentClip->externalStepInput.observeMessage(asserted);
++		if (!clipCanReceiveExternalStepInput(*instrumentClip)) {
++			continue;
++		}
++		consumed = true;
++		if (edge && isEitherClockActive()) {
++			instrumentClip->processExternalStep(modelStack->addTimelineCounter(instrumentClip),
++			                                    AudioEngine::audioSampleTimer, true);
++			considerExternalStepTimeoutDeadline(*instrumentClip);
++		}
++	}
++
++	if (consumed && doingMidiThru) {
++		*doingMidiThru = false;
++	}
++	return consumed;
++}
++
++void PlaybackHandler::considerExternalStepTimeoutDeadline(const InstrumentClip& clip) {
++	if (!clip.hasExternalStepTimeoutDeadline()) {
++		return;
++	}
++	const uint32_t deadline = clip.getExternalStepTimeoutDeadline();
++	if (!externalStepTimeoutScheduled || static_cast<int32_t>(deadline - externalStepTimeoutDeadline) < 0) {
++		externalStepTimeoutDeadline = deadline;
++		externalStepTimeoutScheduled = true;
++	}
++}
++
++void PlaybackHandler::serviceExternalStepTimeouts(uint32_t sampleTime) {
++	if (!externalStepTimeoutScheduled || static_cast<int32_t>(sampleTime - externalStepTimeoutDeadline) < 0) {
++		return;
++	}
++
++	externalStepTimeoutScheduled = false;
++	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)) {
++		return;
++	}
++
++	char modelStackMemory[MODEL_STACK_MAX_SIZE];
++	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		if (instrumentClip->hasExternalStepTimeoutDeadline()) {
++			instrumentClip->serviceExternalStepTimeout(modelStack->addTimelineCounter(instrumentClip), sampleTime);
++			considerExternalStepTimeoutDeadline(*instrumentClip);
++		}
++	}
++}
++
++void PlaybackHandler::midiInputDisconnected(MIDICable& cable) {
++	if (!currentSong || cable.connectionFlags != 0) {
++		return;
++	}
++
++	char modelStackMemory[MODEL_STACK_MAX_SIZE];
++	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
++	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
++		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
++		if (clip->type != ClipType::INSTRUMENT) {
++			continue;
++		}
++		auto* instrumentClip = static_cast<InstrumentClip*>(clip);
++		const bool stepDisconnected = instrumentClip->externalStepInput.cable == &cable;
++		const bool resetDisconnected = instrumentClip->externalResetInput.cable == &cable;
++		if (!stepDisconnected && !resetDisconnected) {
++			continue;
++		}
++		if (stepDisconnected) {
++			instrumentClip->externalStepInput.clearHeldState();
++		}
++		if (resetDisconnected) {
++			instrumentClip->externalResetInput.clearHeldState();
++		}
++		if (instrumentClip->isExternalStepMode()) {
++			instrumentClip->cutExternalStepNotesPreservePhase(modelStack->addTimelineCounter(instrumentClip));
++		}
++	}
++}
++
++void PlaybackHandler::programChangeReceived(MIDICable& cable, int32_t channel, int32_t program, bool* doingMidiThru) {
+ 	// If user assigning MIDI commands, do that
+ 	if (currentUIMode == UI_MODE_MIDI_LEARN) {
+ 		if (getCurrentUI()->pcReceivedForMidiLearn(cable, channel, program)) {}
+ 		else {
+ 			view.pcReceivedForMIDILearn(cable, channel, program);
+ 		}
++		refreshExternalStepMIDIConflicts();
+ 	}
+ 	else {
+ 		// we build ontop of the CC hack
+-		offerNoteToLearnedThings(cable, true, channel + IS_A_PC, program);
++		bool externalStepBindingMatches = false;
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		    && currentPlaybackMode == &session) {
++			externalStepBindingMatches = refreshExternalStepMIDIConflictsForMessage(
++			    cable, channel, ExternalStepMIDIMessageType::PROGRAM_CHANGE, program);
++		}
++		if (!offerNoteToLearnedThings(cable, true, channel + IS_A_PC, program) && externalStepBindingMatches) {
++			processExternalStepMIDIMessage(cable, channel, ExternalStepMIDIMessageType::PROGRAM_CHANGE, program, true,
++			                               doingMidiThru);
++		}
+ 	}
+ }
+ bool PlaybackHandler::offerNoteToLearnedThings(MIDICable& cable, bool on, int32_t channel, int32_t note) {
+@@ -3070,20 +3456,36 @@
+ 	if (currentUIMode == UI_MODE_MIDI_LEARN && on) {
+ 		// Checks velocity to let note-offs pass through,
+ 		// so no risk of stuck note if they pressed learn while holding a note
+-		int32_t channelOrZone = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].channelToZone(channel);
++		int32_t channelOrZone = channel;
++		if (getCurrentUI() != &soundEditor || !soundEditor.midiLearnUsesPhysicalChannel()) {
++			channelOrZone = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].channelToZone(channel);
++		}
+ 
+ 		if (getCurrentUI()->noteOnReceivedForMidiLearn(cable, channelOrZone, note, velocity)) {}
+ 		else {
+ 			view.noteOnReceivedForMidiLearn(cable, channelOrZone, note, velocity);
+ 		}
++		refreshExternalStepMIDIConflicts();
+ 		return;
+ 	}
+ 
+ 	// Otherwise, enact the relevant MIDI command, if it can be found
++	const bool isChannelNote = channel >= 0 && channel < ExternalStepMIDIInput::kChannelCount && note >= 0
++	                           && note < ExternalStepMIDIInput::kNoteCount;
++	bool externalStepBindingMatches = false;
++	if (isChannelNote && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	    && currentPlaybackMode == &session) {
++		externalStepBindingMatches =
++		    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::NOTE, note);
++	}
+ 
+ 	if (offerNoteToLearnedThings(cable, on, channel, note)) {
+ 		return;
+ 	}
++	if (externalStepBindingMatches
++	    && processExternalStepMIDIMessage(cable, channel, ExternalStepMIDIMessageType::NOTE, note, on, doingMidiThru)) {
++		return;
++	}
+ 
+ 	bool shouldRecordNotesNowNow = shouldRecordNotesNow();
+ 
+@@ -3228,26 +3630,57 @@
+ 
+ void PlaybackHandler::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value,
+                                      bool* doingMidiThru) {
++	// External Step controls remain tied to the physical channel even when the cable has an MPE zone.
++	if (getCurrentUI() == &soundEditor && soundEditor.midiLearnUsesPhysicalChannel()
++	    && soundEditor.midiCCReceived(cable, channel, ccNumber, value)) {
++		refreshExternalStepMIDIConflicts();
++		return;
++	}
++
+ 	// true only if it's an MPE member channel, and therefore only used for per note expression
+ 	bool isMPE = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel);
+ 
+ 	if (isMPE) {
++		bool externalStepBindingMatches = false;
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		    && currentPlaybackMode == &session) {
++			externalStepBindingMatches =
++			    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber);
++		}
++		if (externalStepBindingMatches
++		    && processExternalStepMIDIMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber, value >= 64,
++		                                      doingMidiThru)) {
++			return;
++		}
+ 		cable.inputChannels[channel].defaultInputMPEValues[1] = (value - 64) << 9;
+ 	}
+ 	else {
+ 		int32_t channelOrZone = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].channelToZone(channel);
+ 		// If the SoundEditor is the active UI, give it first dibs on the message
+ 		if (getCurrentUI() == &soundEditor && soundEditor.midiCCReceived(cable, channelOrZone, ccNumber, value)) {
++			refreshExternalStepMIDIConflicts();
+ 			return;
+ 		}
+ 		// then midi learn is second priority
+ 		else if (currentUIMode == UI_MODE_MIDI_LEARN) {
+ 			view.ccReceivedForMIDILearn(cable, channelOrZone, ccNumber, value);
++			refreshExternalStepMIDIConflicts();
+ 			// we don't want this learn to immediately trigger the thing it was learnt to so just return
+ 			return;
+ 		}
++		bool externalStepBindingMatches = false;
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		    && currentPlaybackMode == &session) {
++			externalStepBindingMatches =
++			    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber);
++		}
+ 		// check if it was learned to on/off commands (loop, drums, section launch etc.)
+-		else if (offerNoteToLearnedThings(cable, value > 0, channelOrZone + IS_A_CC, ccNumber)) {
++		if (offerNoteToLearnedThings(cable, value > 0, channelOrZone + IS_A_CC, ccNumber)) {
++			return;
++		}
++		if (externalStepBindingMatches
++		    && processExternalStepMIDIMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber, value >= 64,
++		                                      doingMidiThru)) {
+ 			return;
+ 		}
+ 	}
+diff --git a/src/deluge/playback/playback_handler.h b/src/deluge/playback/playback_handler.h
+index 98ff45ddd2..ea67539574 100644
+--- a/src/deluge/playback/playback_handler.h
++++ b/src/deluge/playback/playback_handler.h
+@@ -43,6 +43,11 @@
+ class NoteRow;
+ class Song;
+ 
++namespace deluge::midi {
++class ExternalStepMIDIInput;
++enum class ExternalStepMIDIMessageType : uint8_t;
++} // namespace deluge::midi
++
+ constexpr uint16_t metronomeValuesBPM[16] = {
+     60, 63, 66, 69, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116,
+ };
+@@ -193,7 +198,10 @@
+ 	void setMidiOutClockMode(bool newValue);
+ 	void pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t data1, uint8_t data2, bool* doingMidiThru);
+ 	void midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t ccNumber, uint8_t value, bool* doingMidiThru);
+-	void programChangeReceived(MIDICable& cable, int32_t channel, int32_t program);
++	void programChangeReceived(MIDICable& cable, int32_t channel, int32_t program, bool* doingMidiThru);
++	void refreshExternalStepMIDIConflicts();
++	bool willConsumeExternalStepCC(MIDICable& cable, uint8_t channel, uint8_t ccNumber);
++	void midiInputDisconnected(MIDICable& cable);
+ 	void aftertouchReceived(MIDICable& cable, int32_t channel, int32_t value, int32_t noteCode,
+ 	                        bool* doingMidiThru); // noteCode -1 means channel-wide
+ 	void loopCommand(OverDubType overdubNature);
+@@ -278,6 +286,15 @@
+ 	bool offerNoteToLearnedThings(MIDICable& cable, bool on, int32_t channel, int32_t note);
+ 	bool tryGlobalMIDICommands(MIDICable& cable, int32_t channel, int32_t note);
+ 	bool tryGlobalMIDICommandsOff(MIDICable& cable, int32_t channel, int32_t note);
++	bool processExternalStepMIDIMessage(MIDICable& cable, uint8_t channel,
++	                                    deluge::midi::ExternalStepMIDIMessageType messageType, uint8_t number,
++	                                    bool asserted, bool* doingMidiThru);
++	bool externalStepMIDIInputHasConflict(const deluge::midi::ExternalStepMIDIInput& input) const;
++	bool refreshExternalStepMIDIConflictsForMessage(MIDICable& cable, uint8_t channel,
++	                                                deluge::midi::ExternalStepMIDIMessageType messageType,
++	                                                uint8_t number);
++	void considerExternalStepTimeoutDeadline(const InstrumentClip& clip);
++	void serviceExternalStepTimeouts(uint32_t sampleTime);
+ 	void decideOnCurrentPlaybackMode();
+ 	float getCurrentInternalTickFloatFollowingExternalClock();
+ 	void scheduleTriggerClockOutTickParamsKnown(uint32_t analogOutTicksPer, uint64_t fractionLastTimerTick,
+@@ -286,6 +303,9 @@
+ 	void scheduleMIDIClockOutTickParamsKnown(uint32_t midiClockOutTicksPer, uint64_t fractionLastTimerTick,
+ 	                                         uint64_t fractionNextMIDIClockOutTick);
+ 	void scheduleMIDIClockOutTickFromExternalClock();
++
++	uint32_t externalStepTimeoutDeadline = 0;
++	bool externalStepTimeoutScheduled = false;
+ };
+ 
+ extern PlaybackHandler playbackHandler;

@@ -1,0 +1,147 @@
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+index 04fe2d7bfb968410b55ff3f664630c43d6e5afde..3b9015bda2c4f7ec0906fb4255409b502f4f4044 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+@@ -957,12 +957,24 @@ void KeyboardScreen::displayOrLanguageChanged() {
+ 
+ void KeyboardScreen::openedInBackground() {
+ 	getCurrentInstrumentClip()->onKeyboardScreen = true;
++	refreshScaleMapping();
++}
++
++bool KeyboardScreen::refreshScaleMapping(bool preserveSongScale) {
++	bool changedLayout = false;
++	auto& layout = getCurrentInstrumentClip()->keyboardState.currentLayout;
++	if (preserveSongScale && !layout_list[layout]->supportsScale(currentSong->getCurrentScale())) {
++		// Chord precalculation otherwise changes the Song back to its last supported scale.
++		layout = KeyboardLayoutType::KeyboardLayoutTypeInKey;
++		changedLayout = true;
++	}
+ 
+ 	// Ensure scroll values are calculated in bounds
+ 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads,
+ 	                                                                                              xEncoderActive);
+ 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+ 	requestRendering(); // This one originally also included sidebar, the other ones didn't
++	return changedLayout;
+ }
+ 
+ void KeyboardScreen::checkNewInstrument(Instrument* newInstrument) {
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+index af48e206ee73b1a92b447c803a638e8dcfe5c060..5ad645ac3b3f5ba073fa991f7ede74da5fc26362 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+@@ -38,6 +38,8 @@ public:
+ 	KeyboardScreen();
+ 
+ 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
++	// A Song-key editor must preserve its selected scale even when Chord layout cannot display it.
++	bool refreshScaleMapping(bool preserveSongScale = false);
+ 	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+ 	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
+ 	ActionResult horizontalEncoderAction(int32_t offset) override;
+diff --git a/src/deluge/gui/views/clip_view.h b/src/deluge/gui/views/clip_view.h
+index 3c1667ea4683b299461bef53512f48ca7a2f960f..bb59c97a2a8ec2a6fd53dc4412a939f553d309cc 100644
+--- a/src/deluge/gui/views/clip_view.h
++++ b/src/deluge/gui/views/clip_view.h
+@@ -28,6 +28,7 @@ class UI;
+ class ClipView : public ClipNavigationTimelineView {
+ public:
+ 	ClipView() = default;
++	void stopShortcutOverview();
+ 
+ 	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;
+ 	uint32_t getMaxZoom() override;
+@@ -56,7 +57,6 @@ protected:
+ 	uint32_t changeClipLength(int32_t offset, uint32_t oldLength, Action*& action);
+ 
+ 	void maybeStartShortcutOverview(deluge::hid::Button b, bool on);
+-	void stopShortcutOverview();
+ 	bool shouldRenderShortcutsOverview() const;
+ 	bool maybeRenderShortcutsOverview(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+ 	                                  uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea);
+diff --git a/src/deluge/hid/buttons.cpp b/src/deluge/hid/buttons.cpp
+index 0c2456e36693563d842458a42c3b3b743cae653f..92b93f79dbc5026971a8b8476c01f19ada0a5aba 100644
+--- a/src/deluge/hid/buttons.cpp
++++ b/src/deluge/hid/buttons.cpp
+@@ -22,2 +22,3 @@
+ #include "gui/ui/load/load_song_ui.h"
++#include "gui/ui/scale_menu.h"
+ #include "gui/ui/ui.h"
+@@ -151,2 +152,15 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
+ 	ActionResult result;
++	if (b == SCALE_MODE) {
++		bool otherButtonHeld = false;
++		for (int32_t x = 0; x <= NUM_BUTTON_COLS; ++x) {
++			for (int32_t y = 0; y < NUM_BUTTON_ROWS; ++y) {
++				auto held = fromXY(x, y);
++				otherButtonHeld |= buttonStates[x][y] && held != SCALE_MODE && held != SHIFT;
++			}
++		}
++		result = scaleMenu.handleScaleButton(on, inCardRoutine, otherButtonHeld);
++		if (result != ActionResult::NOT_DEALT_WITH) {
++			return result;
++		}
++	}
+ 
+diff --git a/src/deluge/model/action/action_logger.cpp b/src/deluge/model/action/action_logger.cpp
+index 54e3616a89573b054bb6f6d30667abafe2bae159..1da9f0bd671e4fe53d8b894651c87cbac27ddaf9 100644
+--- a/src/deluge/model/action/action_logger.cpp
++++ b/src/deluge/model/action/action_logger.cpp
+@@ -19,6 +19,7 @@
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/keyboard/keyboard_screen.h"
+ #include "gui/ui/load/load_pattern_ui.h"
++#include "gui/ui/scale_menu.h"
+ #include "gui/ui/ui.h"
+ #include "gui/views/arranger_view.h"
+ #include "gui/views/audio_clip_view.h"
+@@ -103,13 +104,16 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
+ 		return nullptr;
+ 	}
+ 
++	// ScaleMenu forwards native pad/encoder actions unchanged, including their undo navigation and coalescing.
++	bool scaleMenuContext = getCurrentUI() == &scaleMenu;
++	UI* actionView = scaleMenuContext ? static_cast<UI*>(getRootUI()) : getCurrentUI();
+ 	// If not on a View, not allowed!
+ 	// Exception for sound editor note editor UI which can edit notes on the grid
+ 	// Exception for sound editor note row editor UI which can edit note rows on the grid
+ 	// Exception for loadPatternUI which does edit note rows on the grid
+ 	if ((getCurrentUI() != getRootUI())
+ 	    && (!(getCurrentUI() == &soundEditor && (soundEditor.inNoteEditor() || soundEditor.inNoteRowEditor())))
+-	    && (getCurrentUI() != &loadPatternUI)) {
++	    && (getCurrentUI() != &loadPatternUI) && !scaleMenuContext) {
+ 		return nullptr;
+ 	}
+ 
+@@ -139,7 +143,7 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
+ 	// See if we can add to an existing action...
+ 	else if (addToExistingIfPossible != ActionAddition::NOT_ALLOWED && firstAction[BEFORE]
+ 	         && firstAction[BEFORE]->openForAdditions && firstAction[BEFORE]->type == newActionType
+-	         && firstAction[BEFORE]->view == getCurrentUI()
++	         && firstAction[BEFORE]->view == actionView
+ 	         && (!clipRequiredForAddition || firstAction[BEFORE]->currentClip == clipRequiredForAddition)
+ 	         && (addToExistingIfPossible == ActionAddition::ALLOWED
+ 	             || firstAction[BEFORE]->creationTime == AudioEngine::audioSampleTimer)) {
+@@ -194,7 +198,7 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
+ 		// newAction->modKnobModeSongView = currentSong->modKnobMode;
+ 		newAction->affectEntireSongView = currentSong->affectEntire;
+ 
+-		newAction->view = getCurrentUI();
++		newAction->view = actionView;
+ 		newAction->currentClip = getCurrentClip();
+ 		actionNeedsCommit = true;
+ 	}
+diff --git a/src/deluge/model/song/song.h b/src/deluge/model/song/song.h
+index 539fc922faea6a9454efc4d8aa20173310ceb9d9..98f5410f06bf615435feaea6b4cdd16394c6e8b4 100644
+--- a/src/deluge/model/song/song.h
++++ b/src/deluge/model/song/song.h
+@@ -147,6 +147,8 @@ public:
+ 	void learnScaleFromCurrentNotes();
+ 	/// Returns true if the song has a user scale.
+ 	bool hasUserScale();
++	/// Saved User scale, including when a preset is currently selected. Empty means unavailable.
++	const NoteSet& getUserScaleNotes() const { return userScaleNotes; }
+ 	/// Sets root note of key. If the previous scale no longer fits, changes to a new implied scale, which
+ 	/// can result in a new user scale being set.
+ 	void setRootNote(int32_t newRootNote, InstrumentClip* clipToAvoidAdjustingScrollFor = nullptr);

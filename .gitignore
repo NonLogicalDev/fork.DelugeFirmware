@@ -1,3 +1,4 @@
 /.layerctl-worktree
+/build/
 /keybindings/generated/
 /scripts/keybindings/__pycache__/

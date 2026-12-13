@@ -1,0 +1,1006 @@
+diff --git a/src/deluge/gui/context_menu/sample_browser/kit.cpp b/src/deluge/gui/context_menu/sample_browser/kit.cpp
+index 5c013a18cd..6a970d02f4 100644
+--- a/src/deluge/gui/context_menu/sample_browser/kit.cpp
++++ b/src/deluge/gui/context_menu/sample_browser/kit.cpp
+@@ -20,10 +20,7 @@
+ #include "gui/l10n/l10n.h"
+ #include "gui/ui/browser/sample_browser.h"
+ #include "gui/ui/slicer.h"
+-#include "hid/display/display.h"
+-#include "processing/engines/audio_engine.h"
+ #include "storage/file_item.h"
+-#include "util/functions.h"
+ 
+ namespace deluge::gui::context_menu::sample_browser {
+ Kit kit{};
+@@ -46,26 +43,24 @@
+ bool Kit::isCurrentOptionAvailable() {
+ 	switch (currentOption) {
+ 	case 0: // "ALL" option - to import whole folder. Works whether they're currently on a file or a folder.
+-		return true;
+-	default: // Slicer option - only works if currently on a file, not a folder.
+-		return (!sampleBrowser.getCurrentFileItem()->isFolder);
++		return sampleBrowser.canUseKitSampleCreationOnTopEmptyPad();
++	case 1: // Slicer only works on an audio file.
++		return !sampleBrowser.getCurrentFileItem()->isFolder && sampleBrowser.canUseKitSampleCreationOnTopEmptyPad();
++	case 2: // Manual slicer only works on an audio file.
++		return !sampleBrowser.getCurrentFileItem()->isFolder && sampleBrowser.canUseKitSampleCreationOnTopEmptyPad();
++	default:
++		return false;
+ 	}
+ }
+ 
+ bool Kit::acceptCurrentOption() {
+ 	switch (currentOption) {
+ 	case 0: // Import whole folder
+-		return sampleBrowser.importFolderAsKit();
++		return sampleBrowser.canUseKitSampleCreationOnTopEmptyPad() && sampleBrowser.importFolderAsKit();
+ 	case 1: // Slicer
+-		display->setNextTransitionDirection(1);
+-		openUI(&slicer);
+-		return true;
++		return sampleBrowser.openSlicer(SLICER_MODE_REGION);
+ 	case 2: // Manual slicer
+-		AudioEngine::stopAnyPreviewing();
+-		slicer.requestInitialMode(SLICER_MODE_MANUAL);
+-		display->setNextTransitionDirection(1);
+-		openUI(&slicer);
+-		return true;
++		return sampleBrowser.openSlicer(SLICER_MODE_MANUAL);
+ 	default:
+ 		return false;
+ 	}
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+index 6d087ef697..4b260c02ef 100644
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -267,6 +267,7 @@
+     "STRING_FOR_CLIP_IS_RECORDING": "Clip is recording",
+     "STRING_FOR_AUDIO_FILE_IS_USED_IN_CURRENT_SONG": "Audio file is used in current song",
+     "STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT": "Can only use slicer for brand-new kit",
++    "STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD": "Manual slice needs top empty Kit pad",
+     "STRING_FOR_TEMP_FOLDER_CANT_BE_BROWSED": "TEMP folder can't be browsed",
+     "STRING_FOR_UNLOADED_PARTS": "Can't return to current song, as parts have been unloaded",
+     "STRING_FOR_SD_CARD_ERROR": "SD card error",
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+index c55e945b70..7a0557d802 100644
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -280,6 +280,7 @@
+         {STRING_FOR_CLIP_IS_RECORDING, "Clip is recording"},
+         {STRING_FOR_AUDIO_FILE_IS_USED_IN_CURRENT_SONG, "Audio file is used in current song"},
+         {STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT, "Can only use slicer for brand-new kit"},
++        {STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD, "Manual slice needs top empty Kit pad"},
+         {STRING_FOR_TEMP_FOLDER_CANT_BE_BROWSED, "TEMP folder can't be browsed"},
+         {STRING_FOR_UNLOADED_PARTS, "Can't return to current song, as parts have been unloaded"},
+         {STRING_FOR_SD_CARD_ERROR, "SD card error"},
+diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
+index 94b8166991..3c3f563c18 100644
+--- a/src/deluge/gui/l10n/g_seven_segment.cpp
++++ b/src/deluge/gui/l10n/g_seven_segment.cpp
+@@ -178,6 +178,7 @@
+         {STRING_FOR_CLIP_IS_RECORDING, "CANT"},
+         {STRING_FOR_AUDIO_FILE_IS_USED_IN_CURRENT_SONG, "USED"},
+         {STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT, "CANT"},
++        {STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD, "EMPTY"},
+         {STRING_FOR_TEMP_FOLDER_CANT_BE_BROWSED, "CANT"},
+         {STRING_FOR_UNLOADED_PARTS, "CANT"},
+         {STRING_FOR_SD_CARD_ERROR, "CARD"},
+diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
+index 559d013e1c..f16d8eb505 100644
+--- a/src/deluge/gui/l10n/seven_segment.json
++++ b/src/deluge/gui/l10n/seven_segment.json
+@@ -188,6 +188,7 @@
+         "STRING_FOR_CLIP_IS_RECORDING": "CANT",
+         "STRING_FOR_AUDIO_FILE_IS_USED_IN_CURRENT_SONG": "USED",
+         "STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT": "CANT",
++        "STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD": "EMPTY",
+         "STRING_FOR_TEMP_FOLDER_CANT_BE_BROWSED": "CANT",
+         "STRING_FOR_UNLOADED_PARTS": "CANT",
+         "STRING_FOR_SD_CARD_ERROR": "CARD",
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+index 1f6ebe3792..6f21d2a9db 100644
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -300,6 +300,7 @@
+ 	STRING_FOR_CLIP_IS_RECORDING,
+ 	STRING_FOR_AUDIO_FILE_IS_USED_IN_CURRENT_SONG,
+ 	STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT,
++	STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD,
+ 	STRING_FOR_TEMP_FOLDER_CANT_BE_BROWSED,
+ 	STRING_FOR_UNLOADED_PARTS,
+ 	STRING_FOR_SD_CARD_ERROR,
+diff --git a/src/deluge/gui/ui/browser/sample_browser.cpp b/src/deluge/gui/ui/browser/sample_browser.cpp
+index 6469ff2155..cd8f74034f 100644
+--- a/src/deluge/gui/ui/browser/sample_browser.cpp
++++ b/src/deluge/gui/ui/browser/sample_browser.cpp
+@@ -308,13 +308,13 @@
+ 			// Kit
+ 			else if (soundEditor.editingKit()) {
+ 
+-				if (canImportWholeKit()) {
++				if (canUseKitSampleCreationOnTopEmptyPad()) {
+ 					contextMenu = &gui::context_menu::sample_browser::kit;
+ 					goto considerContextMenu;
+ 				}
+ 				else {
+-					display->displayPopup(deluge::l10n::get(
+-					    deluge::l10n::String::STRING_FOR_CAN_ONLY_IMPORT_WHOLE_FOLDER_INTO_BRAND_NEW_KIT));
++					display->displayPopup(
++					    deluge::l10n::get(deluge::l10n::String::STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD));
+ 				}
+ 			}
+ 
+@@ -390,13 +390,13 @@
+ 
+ 			// Can only do this for Kit Clips, and for source 0, not 1, AND there has to be only one drum present, which
+ 			// is assigned to the first NoteRow
+-			if (canImportWholeKit()) {
++			if (canUseKitSampleCreationOnTopEmptyPad()) {
+ 				display->displayPopup("SLICER");
+-				openUI(&slicer);
++				openSlicer(SLICER_MODE_REGION);
+ 			}
+ 			else {
+ 				display->displayPopup(
+-				    deluge::l10n::get(deluge::l10n::String::STRING_FOR_CAN_ONLY_USE_SLICER_FOR_BRAND_NEW_KIT));
++				    deluge::l10n::get(deluge::l10n::String::STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD));
+ 			}
+ 		}
+ 
+@@ -514,6 +514,33 @@
+ 	        && (!getCurrentKit()->firstDrum->next));
+ }
+ 
++bool SampleBrowser::canUseKitSampleCreationOnTopEmptyPad() {
++	if (canImportWholeKit()) {
++		return true;
++	}
++
++	if (!soundEditor.editingKit() || soundEditor.currentSourceIndex != 0 || !soundEditor.currentSound) {
++		return false;
++	}
++
++	InstrumentClip* clip = getCurrentInstrumentClip();
++	int32_t anchorIndex;
++	NoteRow* anchorRow = clip->getNoteRowForDrum((SoundDrum*)soundEditor.currentSound, &anchorIndex);
++	if (!anchorRow || anchorRow->drum->type != DrumType::SOUND) {
++		return false;
++	}
++
++	// The selected drum receives slice one. It may already have a sample; only rows above it determine whether the
++	// complete new batch has a clear path to the top of the Kit.
++	for (int32_t i = anchorIndex + 1; i < clip->noteRows.getNumElements(); i++) {
++		if (clip->noteRows.getElement(i)->drum) {
++			return false;
++		}
++	}
++
++	return true;
++}
++
+ Error SampleBrowser::getCurrentFilePath(String* path) {
+ 	Error error;
+ 
+@@ -838,6 +865,37 @@
+ 	                        CLUSTER_ENQUEUE, nullptr, makeWaveTableWorkAtAllCosts);
+ }
+ 
++bool SampleBrowser::openSlicer(int32_t initialMode) {
++	if (!canUseKitSampleCreationOnTopEmptyPad()) {
++		return false;
++	}
++
++	// A new-Kit Region Slice can continue to use the browser preview. A Manual Slice, and every reuse of an existing
++	// Kit, needs the selected file to belong to the new anchor so a later browser session cannot show an older preview.
++	if (initialMode == SLICER_MODE_MANUAL || !canImportWholeKit()) {
++		soundEditor.currentSource->setOscType(OscType::SAMPLE);
++		Error error = claimAudioFileForInstrument();
++		if (error != Error::NONE) {
++			display->displayError(error);
++			return false;
++		}
++
++		AudioFileHolder* holder = soundEditor.getCurrentAudioFileHolder();
++		if (!holder->audioFile) {
++			display->displayError(Error::FILE_UNREADABLE);
++			return false;
++		}
++
++		waveformBasicNavigator.sample = static_cast<Sample*>(holder->audioFile);
++		waveformBasicNavigator.opened();
++		AudioEngine::stopAnyPreviewing();
++	}
++
++	slicer.requestInitialMode(initialMode);
++	display->setNextTransitionDirection(1);
++	return openUI(&slicer);
++}
++
+ Error SampleBrowser::claimAudioFileForAudioClip() {
+ 	soundEditor.cutSound();
+ 
+@@ -1987,10 +2045,18 @@
+ 
+ 	Kit* kit = getCurrentKit();
+ 	SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
++	InstrumentClip* clip = getCurrentInstrumentClip();
++	bool usesExistingKit = !canImportWholeKit();
++	int32_t firstDrumNoteRowIndex = 0;
++	if (usesExistingKit && !clip->getNoteRowForDrum(firstDrum, &firstDrumNoteRowIndex)) {
++		display->removeWorkingAnimation();
++		return false;
++	}
+ 
+ 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+ 	{
+ 		ModelStackWithThreeMainThings* modelStack = soundEditor.getCurrentModelStack(modelStackMemory);
++		ModelStackWithTimelineCounter* noteRowModelStack = nullptr;
+ 
+ 		for (int32_t s = 0; s < numSamples; s++) {
+ 
+@@ -2065,10 +2131,30 @@
+ 
+ 				Sound::initParams(&paramManager);
+ 
+-				kit->addDrum(drum);
+ 				drum->setupAsSample(&paramManager);
+ 				drum->nameIsDiscardable = true;
+-				currentSong->backUpParamManager(drum, getCurrentClip(), &paramManager, true);
++				if (usesExistingKit) {
++					if (!noteRowModelStack) {
++						noteRowModelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
++					}
++
++					int32_t noteRowIndex = firstDrumNoteRowIndex + s;
++					NoteRow* newNoteRow = clip->noteRows.insertNoteRowAtIndex(noteRowIndex);
++					if (!newNoteRow) {
++						drum->~SoundDrum();
++						delugeDealloc(drum);
++						goto getOut;
++					}
++
++					kit->addDrum(drum);
++					ModelStackWithNoteRow* newNoteRowModelStack = noteRowModelStack->addNoteRow(
++					    clip->getNoteRowId(newNoteRow, noteRowIndex), newNoteRow);
++					newNoteRow->setDrum(drum, kit, newNoteRowModelStack, nullptr, &paramManager);
++				}
++				else {
++					kit->addDrum(drum);
++					currentSong->backUpParamManager(drum, getCurrentClip(), &paramManager, true);
++				}
+ 			}
+ 
+ 			AudioFileHolder* holder = range->getAudioFileHolder();
+@@ -2114,11 +2200,13 @@
+ 		delugeDealloc(sortArea);
+ 	}
+ 
+-	// Make NoteRows for all these new Drums
+-	getCurrentKit()->resetDrumTempValues();
+-	firstDrum->noteRowAssignedTemp = 1;
+-	ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
+-	getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
++	if (!usesExistingKit) {
++		// Make NoteRows for all these new Drums.
++		getCurrentKit()->resetDrumTempValues();
++		firstDrum->noteRowAssignedTemp = 1;
++		ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
++		getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
++	}
+ 
+ 	getCurrentInstrument()->beenEdited();
+ 
+diff --git a/src/deluge/gui/ui/browser/sample_browser.h b/src/deluge/gui/ui/browser/sample_browser.h
+index 039e1203c8..cb0c5b7fef 100644
+--- a/src/deluge/gui/ui/browser/sample_browser.h
++++ b/src/deluge/gui/ui/browser/sample_browser.h
+@@ -62,6 +62,9 @@
+ 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+ 	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
+ 	void exitAndNeverDeleteDrum();
++	bool canImportWholeKit();
++	bool canUseKitSampleCreationOnTopEmptyPad();
++	bool openSlicer(int32_t initialMode);
+ 
+ 	String lastFilePathLoaded;
+ 
+@@ -84,7 +87,6 @@
+ 	void displayCurrentFilename();
+ 	void previewIfPossible(int32_t movementDirection = 1);
+ 	void audioFileIsNowSet();
+-	bool canImportWholeKit();
+ 	bool loadAllSamplesInFolder(bool detectPitch, int32_t* getNumSamples, Sample*** getSortArea,
+ 	                            bool* getDoingSingleCycle = nullptr, int32_t* getNumCharsInPrefix = nullptr);
+ 	Error getCurrentFilePath(String* path) override;
+@@ -97,6 +99,7 @@
+ 	bool currentlyShowingSamplePreview;
+ 
+ 	bool qwertyCurrentlyDrawnOnscreen; // This will linger as true even when qwertyVisible has been set to false
++
+ };
+ 
+ extern SampleBrowser sampleBrowser;
+diff --git a/src/deluge/gui/ui/slicer.cpp b/src/deluge/gui/ui/slicer.cpp
+index b06d988041..85995916a4 100644
+--- a/src/deluge/gui/ui/slicer.cpp
++++ b/src/deluge/gui/ui/slicer.cpp
+@@ -18,6 +18,7 @@
+ #include "gui/ui/slicer.h"
+ #include "definitions_cxx.hpp"
+ #include "gui/colour/colour.h"
++#include "gui/context_menu/slicer_playback_mode.h"
+ #include "gui/l10n/l10n.h"
+ #include "gui/ui/browser/sample_browser.h"
+ #include "gui/ui/sound_editor.h"
+@@ -33,8 +34,11 @@
+ #include "memory/general_memory_allocator.h"
+ #include "model/action/action_logger.h"
+ #include "model/clip/instrument_clip.h"
++#include "model/drum/drum.h"
++#include "model/drum/generated_slice_name.h"
+ #include "model/instrument/kit.h"
+ #include "model/model_stack.h"
++#include "model/note/note_row.h"
+ #include "model/sample/sample.h"
+ #include "model/song/song.h"
+ #include "model/voice/voice.h"
+@@ -56,7 +60,25 @@
+ 
+ namespace params = deluge::modulation::params;
+ 
+-void Slicer::focusRegained() {
++namespace {
++
++int32_t getNextGeneratedSliceSeriesIndex(Kit* kit, SoundDrum* anchorDrum) {
++	int32_t highestSeriesIndex = -1;
++	for (Drum* drum = kit->firstDrum; drum; drum = drum->next) {
++		if (drum->type != DrumType::SOUND || drum == anchorDrum) {
++			continue;
++		}
++
++		int32_t seriesIndex = deluge::generated_slice_name::getSeriesIndex(drum->drumName);
++		highestSeriesIndex = std::max(highestSeriesIndex, seriesIndex);
++	}
++
++	return highestSeriesIndex + 1;
++}
++
++} // namespace
++
++bool Slicer::opened() {
+ 
+ 	actionLogger.deleteAllLogs();
+ 
+@@ -68,11 +90,21 @@
+ 	requestedInitialMode = SLICER_MODE_REGION;
+ 	horizontalEncoderPressed = false;
+ 	horizontalEncoderPressUsed = false;
++	usesExistingKit = !sampleBrowser.canImportWholeKit();
++	batchPlaybackMode = deluge::gui::slicer_playback::BatchMode::AUTO;
++	manualPreviewChangedRepeatMode = false;
+ 	for (int32_t i = 0; i < MAX_MANUAL_SLICES; i++) {
+ 		manualSlicePoints[i].startPos = 0;
+ 		manualSlicePoints[i].transpose = 0;
++		manualSliceDrums[i] = nullptr;
+ 	}
+ 
++	focusRegained();
++	return true;
++}
++
++void Slicer::focusRegained() {
++
+ 	if (display->have7SEG()) {
+ 		redraw();
+ 	}
+@@ -161,6 +193,34 @@
+ 	return true;
+ }
+ 
++bool Slicer::renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
++                           uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) {
++	if (!image) {
++		return true;
++	}
++
++	instrumentClipView.renderSidebar(whichRows, image, occupancyMask);
++
++	// The status column normally belongs to the view underneath. Slicer reserves its top three pads for the pending
++	// batch mode while leaving all other sidebar controls available.
++	constexpr RGB modeColours[] = {
++	    colours::yellow_orange,
++	    colours::red,
++	    colours::magenta,
++	};
++	for (int32_t y = 0; y < 3; y++) {
++		if (whichRows & (1 << y)) {
++			RGB colour = modeColours[y];
++			image[y][kDisplayWidth] = (y == (int32_t)batchPlaybackMode) ? colour : colour.dim(4);
++			if (occupancyMask) {
++				PadLEDs::refreshSidebarOccupancy(image[y], occupancyMask[y]);
++			}
++		}
++	}
++
++	return true;
++}
++
+ const uint8_t zeroes[] = {0, 0, 0, 0, 0, 0, 0, 0};
+ 
+ void Slicer::graphicsRoutine() {
+@@ -168,12 +228,11 @@
+ 	int32_t newTickSquare = 255;
+ 	VoiceSample* voiceSample = nullptr;
+ 	SamplePlaybackGuide* guide = nullptr;
+-	Kit* kit = getCurrentKit();
+-	SoundDrum* drum = deluge::gui::slicer_playhead::getSource(isRegionMode)
++	SoundDrum* drum = deluge::gui::slicer_playhead::getSource(isRegionMode, usesExistingKit)
+ 	                          == deluge::gui::slicer_playhead::Source::BROWSER_PREVIEW
+ 	                      ? AudioEngine::sampleForPreview
+-	                      : (kit ? static_cast<SoundDrum*>(kit->firstDrum) : nullptr);
++	                      : static_cast<SoundDrum*>(soundEditor.currentSound);
+ 	Sample* displayedSample = waveformBasicNavigator.sample;
+ 
+ 	if (displayedSample && drum && drum->hasActiveVoices() && drum->sources[0].ranges.getNumElements() > 0) {
+ 		auto* range = static_cast<MultisampleRange*>(drum->sources[0].ranges.getElement(0));
+@@ -330,7 +389,11 @@
+ 			horizontalEncoderPressUsed = false;
+ 			return ActionResult::DEALT_WITH;
+ 		}
++		if (usesExistingKit) {
++			return ActionResult::DEALT_WITH;
++		}
+ 
++		restoreManualPreviewRepeatMode();
+ 		slicerMode++;
+ 		slicerMode %= 2;
+ 		if (slicerMode == SLICER_MODE_MANUAL)
+@@ -342,7 +405,7 @@
+ 			redraw();
+ 		}
+ 
+-		getCurrentKit()->firstDrum->killAllVoices(); // stop
++		((SoundDrum*)soundEditor.currentSound)->killAllVoices(); // stop
+ 		uiNeedsRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
+ 		return ActionResult::DEALT_WITH;
+ 	}
+@@ -364,7 +427,6 @@
+ 		}
+ 		return ActionResult::DEALT_WITH;
+ 	}
+-
+ 	// pop up Transpose value
+ 	if (b == Y_ENC && on && slicerMode == SLICER_MODE_MANUAL && currentSlice < numManualSlice) {
+ 		if (display->haveOLED()) {
+@@ -421,40 +483,23 @@
+ 		if (inCardRoutine) {
+ 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 		}
+-		if (slicerMode == SLICER_MODE_REGION) {
+-			doSlice();
+-		}
+-		else {
+-			getCurrentKit()->firstDrum->killAllVoices(); // stop
+-			numClips = numManualSlice;
+-			doSlice();
+-			Kit* kit = getCurrentKit();
+-			for (int32_t i = 0; i < numManualSlice; i++) {
+-				Drum* drum = kit->getDrumFromIndex(i);
+-				SoundDrum* soundDrum = (SoundDrum*)drum;
+-				MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
+-				Sample* sample = (Sample*)range->sampleHolder.audioFile;
+-				range->sampleHolder.startPos = manualSlicePoints[i].startPos;
+-				range->sampleHolder.endPos = (i == numManualSlice - 1) ? waveformBasicNavigator.sample->lengthInSamples
+-				                                                       : this->manualSlicePoints[i + 1].startPos;
+-				range->sampleHolder.transpose = manualSlicePoints[i].transpose;
+-			}
+-		}
++		deluge::gui::context_menu::slicerPlaybackMode.setupAndCheckAvailability();
++		display->setNextTransitionDirection(1);
++		openUI(&deluge::gui::context_menu::slicerPlaybackMode);
+ 	}
+ 
+ 	else if (b == BACK) {
+ 		if (inCardRoutine) {
+ 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 		}
++		restoreManualPreviewRepeatMode();
+ 		if (slicerMode == SLICER_MODE_MANUAL) {
+ 			RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
+ 			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+ 			                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+ 			                                  &waveformBasicNavigator.renderData);
+-			getCurrentKit()->firstDrum->killAllVoices(); // stop
+-			Kit* kit = getCurrentKit();
+-			Drum* drum = kit->firstDrum;
+-			SoundDrum* soundDrum = (SoundDrum*)drum;
++			SoundDrum* soundDrum = (SoundDrum*)soundEditor.currentSound;
++			soundDrum->killAllVoices(); // stop
+ 			MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
+ 			Sample* sample = (Sample*)range->sampleHolder.audioFile;
+ 			range->sampleHolder.startPos = 0;
+@@ -473,9 +518,82 @@
+ 	return ActionResult::DEALT_WITH;
+ }
+ 
++int32_t Slicer::getBatchPlaybackModeMenuIndex() const {
++	return deluge::gui::slicer_playback::toMenuIndex(batchPlaybackMode);
++}
++
++bool Slicer::confirmWithBatchPlaybackModeMenuIndex(int32_t menuIndex) {
++	if (!deluge::gui::slicer_playback::setFromMenuIndex(batchPlaybackMode, menuIndex)) {
++		return false;
++	}
++
++	bool confirmed = confirmSlices();
++	if (!confirmed) {
++		uiNeedsRendering(this, 0, 0xFFFFFFFF);
++	}
++	return confirmed;
++}
++
++bool Slicer::confirmSlices() {
++	if (slicerMode == SLICER_MODE_REGION) {
++		return doSlice();
++	}
++
++	SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
++	firstDrum->killAllVoices();
++	numClips = numManualSlice;
++	if (!doSlice()) {
++		return false;
++	}
++
++	for (int32_t i = 0; i < numManualSlice; i++) {
++		SoundDrum* soundDrum = manualSliceDrums[i];
++		MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
++		range->sampleHolder.startPos = manualSlicePoints[i].startPos;
++		range->sampleHolder.endPos = (i == numManualSlice - 1) ? waveformBasicNavigator.sample->lengthInSamples
++		                                                       : manualSlicePoints[i + 1].startPos;
++		range->sampleHolder.transpose = manualSlicePoints[i].transpose;
++	}
++
++	return true;
++}
++
++void Slicer::chooseBatchPlaybackMode(deluge::gui::slicer_playback::BatchMode newMode) {
++	batchPlaybackMode = newMode;
++
++	char const* popupText[2];
++	switch (newMode) {
++	case deluge::gui::slicer_playback::BatchMode::AUTO:
++		popupText[0] = "DEF";
++		popupText[1] = "Slice mode: Default";
++		break;
++	case deluge::gui::slicer_playback::BatchMode::CUT:
++		popupText[0] = "CUT";
++		popupText[1] = "Slice mode: All Cut";
++		break;
++	case deluge::gui::slicer_playback::BatchMode::ONCE:
++		popupText[0] = "ONCE";
++		popupText[1] = "Slice mode: All Once";
++		break;
++	}
++
++	display->displayPopup(popupText);
++	uiNeedsRendering(this, 0, 0xFFFFFFFF);
++}
++
++SampleRepeatMode Slicer::getBatchRepeatMode(uint32_t lengthMSPerSlice) const {
++	return deluge::gui::slicer_playback::resolve(batchPlaybackMode, lengthMSPerSlice, FlashStorage::defaultSliceMode);
++}
++
++void Slicer::restoreManualPreviewRepeatMode() {
++	if (manualPreviewChangedRepeatMode) {
++		((SoundDrum*)soundEditor.currentSound)->sources[0].repeatMode = repeatModeBeforeManualPreview;
++		manualPreviewChangedRepeatMode = false;
++	}
++}
++
+ void Slicer::stopAnyPreviewing() {
+-	Kit* kit = getCurrentKit();
+-	SoundDrum* drum = (SoundDrum*)kit->firstDrum;
++	SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
+ 	drum->killAllVoices();
+ 	if (drum->sources[0].ranges.getNumElements()) {
+ 		MultisampleRange* range = (MultisampleRange*)drum->sources[0].ranges.getElement(0);
+@@ -484,14 +602,17 @@
+ }
+ void Slicer::preview(int64_t startPoint, int64_t endPoint, int32_t transpose, int32_t on) {
+ 	if (on) {
+-		Kit* kit = getCurrentKit();
+-		SoundDrum* drum = (SoundDrum*)kit->firstDrum;
++		SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
+ 
+ 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+ 		ModelStackWithThreeMainThings* modelStack = soundEditor.getCurrentModelStack(modelStackMemory);
+ 
+ 		MultisampleRange* range = (MultisampleRange*)drum->sources[0].getOrCreateFirstRange();
+-		drum->drumName = "1";
++		if (!manualPreviewChangedRepeatMode) {
++			// Preview forces Once, but cancelling Slicer must leave the anchor's stored mode unchanged.
++			repeatModeBeforeManualPreview = drum->sources[0].repeatMode;
++			manualPreviewChangedRepeatMode = true;
++		}
+ 		drum->sources[0].repeatMode = SampleRepeatMode::ONCE;
+ 
+ 		if (!waveformBasicNavigator.sample->filePath.equals(&range->sampleHolder.filePath)) {
+@@ -524,6 +645,15 @@
+ 	if (on && horizontalEncoderPressed) {
+ 		horizontalEncoderPressUsed = true;
+ 	}
++	if (x == kDisplayWidth && y < 3) {
++		if (on) {
++			deluge::gui::slicer_playback::BatchMode mode = batchPlaybackMode;
++			if (deluge::gui::slicer_playback::setFromMenuIndex(mode, y)) {
++				chooseBatchPlaybackMode(mode);
++			}
++		}
++		return ActionResult::DEALT_WITH;
++	}
+ 
+ 	if (on && x < kDisplayWidth && y < kDisplayHeight / 2 && slicerMode == SLICER_MODE_MANUAL) { // pad on
+ 
+@@ -550,17 +680,15 @@
+ 			VoiceSample* voiceSample = nullptr;
+ 			SamplePlaybackGuide* guide = nullptr;
+ 			MultisampleRange* range;
+-			Kit* kit = getCurrentKit();
+-			SoundDrum* drum = (SoundDrum*)kit->firstDrum;
++			SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
+ 
+ 			if (getCurrentClip()->type == ClipType::INSTRUMENT && drum->hasActiveVoices()) {
++				range = (MultisampleRange*)drum->sources[0].getOrCreateFirstRange();
+ 				auto valid_voices_view = drum->voices() | std::views::filter([&](const Sound::ActiveVoice& voice) {
+ 					                         // Ensure correct MultisampleRange.
+ 					                         return voice->guides[0].audioFileHolder == range->getAudioFileHolder();
+ 				                         });
+ 
+-				range = (MultisampleRange*)drum->sources[0].getOrCreateFirstRange();
+-
+ 				if (!valid_voices_view.empty()) {
+ 					const Sound::ActiveVoice& assigned_voice =
+ 					    *std::ranges::max_element(valid_voices_view, {}, &Voice::orderSounded);
+@@ -614,18 +742,40 @@
+ 	return sampleBrowser.padAction(x, y, on);
+ }
+ 
+-void Slicer::doSlice() {
++bool Slicer::doSlice() {
+ 
+ 	AudioEngine::stopAnyPreviewing();
++	bool isManualSlice = slicerMode == SLICER_MODE_MANUAL;
++	int32_t firstDrumNoteRowIndex = 0;
++	if (usesExistingKit
++	    && !getCurrentInstrumentClip()->getNoteRowForDrum((SoundDrum*)soundEditor.currentSound,
++	                                                      &firstDrumNoteRowIndex)) {
++		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_MANUAL_SLICE_NEEDS_TOP_EMPTY_KIT_PAD));
++		return false;
++	}
++
++	Kit* kit = getCurrentKit();
++	SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
++	int32_t generatedSliceSeriesIndex = getNextGeneratedSliceSeriesIndex(kit, firstDrum);
+ 
+ 	Error error = sampleBrowser.claimAudioFileForInstrument();
+ 	if (error != Error::NONE) {
+ getOut:
+ 		display->displayError(error);
+-		return;
+-	}
+-
+-	Kit* kit = getCurrentKit();
++		return false;
++	}
++
++	MultisampleRange* firstRange = (MultisampleRange*)firstDrum->sources[0].getOrCreateFirstRange();
++	if (!firstRange) {
++		display->displayError(Error::INSUFFICIENT_RAM);
++		return false;
++	}
++
++	Sample* sample = (Sample*)firstRange->sampleHolder.audioFile;
++	if (!sample) {
++		display->displayError(Error::FILE_UNREADABLE);
++		return false;
++	}
+ 
+ 	// Do the first Drum
+ 
+@@ -652,15 +802,12 @@
+ 			// getCurrentClip(), false);
+ 		}
+ 
+-		SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
+-
+-		if (firstDrum->nameIsDiscardable) {
+-			firstDrum->drumName = "1";
++		if (isManualSlice) {
++			manualSliceDrums[0] = firstDrum;
+ 		}
+ 
+-		MultisampleRange* firstRange = (MultisampleRange*)firstDrum->sources[0].getOrCreateFirstRange();
+-
+-		Sample* sample = (Sample*)firstRange->sampleHolder.audioFile;
++		firstDrum->drumName = deluge::generated_slice_name::makeName(generatedSliceSeriesIndex, 1);
++		firstDrum->nameIsDiscardable = false;
+ 
+ 		uint32_t lengthInSamples = sample->lengthInSamples;
+ 
+@@ -674,16 +821,10 @@
+ 		uint32_t nextDrumStart = lengthInSamples / numClips;
+ 		firstRange->sampleHolder.endPos = nextDrumStart;
+ 
+-		firstDrum->sources[0].repeatMode =
+-		    (lengthMSPerSlice < 2002) ? SampleRepeatMode::ONCE : FlashStorage::defaultSliceMode;
++		firstDrum->sources[0].repeatMode = getBatchRepeatMode(lengthMSPerSlice);
+ 
+ 		firstDrum->sources[0].sampleControls.reversed = false;
+ 		firstDrum->sources[0].sampleControls.invertReversed = false;
+-
+-		if (!firstRange->sampleHolder.audioFile) {
+-			FREEZE_WITH_ERROR("i032"); // Trying to narrow down E368 that Kevin F got
+-		}
+-
+ 		firstRange->sampleHolder.claimClusterReasons(firstDrum->sources[0].sampleControls.isCurrentlyReversed(),
+ 		                                             CLUSTER_ENQUEUE);
+ 		if (doEnvelopes) {
+@@ -696,7 +837,14 @@
+ 			    modelStackWithAutoParam, getParamFromUserValue(params::LOCAL_ENV_0_RELEASE, 1));
+ 		}
+ 
+-		// Do the rest of the Drums
++		ModelStackWithTimelineCounter* noteRowModelStack = nullptr;
++		if (usesExistingKit) {
++			noteRowModelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
++		}
++
++		// Do the rest of the Drums.
++		// Their rows are placed directly above the selected first drum, rather than using the generic Kit row
++		// allocator.
+ 		for (int32_t i = 1; i < numClips; i++) {
+ 
+ 			// Make the Drum and its ParamManager
+@@ -723,19 +871,17 @@
+ 				goto ramError;
+ 			}
+ 
+-			newDrum->drumName = deluge::string::fromInt(i + 1);
++			newDrum->drumName = deluge::generated_slice_name::makeName(generatedSliceSeriesIndex, i + 1);
+ 
+ 			Sound::initParams(&paramManager);
+ 
+-			kit->addDrum(newDrum);
+ 			newDrum->setupAsSample(&paramManager);
+ 
+ 			range->sampleHolder.startPos = nextDrumStart;
+ 			nextDrumStart = (uint64_t)lengthInSamples * (i + 1) / numClips;
+ 			range->sampleHolder.endPos = nextDrumStart;
+ 
+-			newDrum->sources[0].repeatMode =
+-			    (lengthMSPerSlice < 2002) ? SampleRepeatMode::ONCE : FlashStorage::defaultSliceMode;
++			newDrum->sources[0].repeatMode = getBatchRepeatMode(lengthMSPerSlice);
+ 
+ 			range->sampleHolder.filePath.set(&sample->filePath);
+ 			range->sampleHolder.loadFile(false, false, true);
+@@ -749,18 +895,43 @@
+ 				}
+ 			}
+ 
+-			// I moved this here, from being earlier/above. Is this fine?
+-			currentSong->backUpParamManager(newDrum, getCurrentClip(), &paramManager, true);
+-		}
+-
+-		// Make NoteRows for all these new Drums
+-		getCurrentKit()->resetDrumTempValues();
+-		firstDrum->noteRowAssignedTemp = 1;
+-	}
+-	ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
+-	getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
++			if (usesExistingKit) {
++				int32_t noteRowIndex = firstDrumNoteRowIndex + i;
++				NoteRow* newNoteRow = getCurrentInstrumentClip()->noteRows.insertNoteRowAtIndex(noteRowIndex);
++				if (!newNoteRow) {
++					newDrum->~SoundDrum();
++					delugeDealloc(drumMemory);
++					goto ramError;
++				}
++
++				kit->addDrum(newDrum);
++				ModelStackWithNoteRow* newNoteRowModelStack = noteRowModelStack->addNoteRow(
++				    getCurrentInstrumentClip()->getNoteRowId(newNoteRow, noteRowIndex), newNoteRow);
++				newNoteRow->setDrum(newDrum, kit, newNoteRowModelStack, nullptr, &paramManager);
++			}
++			else {
++				kit->addDrum(newDrum);
++				currentSong->backUpParamManager(newDrum, getCurrentClip(), &paramManager, true);
++			}
++
++			if (isManualSlice) {
++				manualSliceDrums[i] = newDrum;
++			}
++		}
++
++		if (!usesExistingKit) {
++			// Region Slice retains its established generic Kit-row assignment behavior.
++			getCurrentKit()->resetDrumTempValues();
++			firstDrum->noteRowAssignedTemp = 1;
++		}
++	}
++	if (!usesExistingKit) {
++		ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
++		getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
++	}
+ 
+ 	getCurrentInstrument()->beenEdited();
++	manualPreviewChangedRepeatMode = false;
+ 
+ 	// New NoteRows have probably been created, whose colours haven't been grabbed yet.
+ 	instrumentClipView.recalculateColours();
+@@ -769,4 +940,5 @@
+ 	PadLEDs::clearTickSquares(false);
+ 	sampleBrowser.exitAndNeverDeleteDrum();
+ 	uiNeedsRendering(&instrumentClipView);
++	return true;
+ }
+diff --git a/src/deluge/gui/ui/slicer.h b/src/deluge/gui/ui/slicer.h
+index 5028832e1d..4c033a7dd9 100644
+--- a/src/deluge/gui/ui/slicer.h
++++ b/src/deluge/gui/ui/slicer.h
+@@ -17,6 +17,8 @@
+ 
+ #pragma once
+ 
++#include "definitions_cxx.hpp"
++#include "gui/ui/slicer_batch_playback_mode.h"
+ #include "gui/ui/ui.h"
+ #include "hid/button.h"
+ 
+@@ -24,6 +26,8 @@
+ #define SLICER_MODE_MANUAL 1
+ #define MAX_MANUAL_SLICES 64
+ 
++class SoundDrum;
++
+ struct SliceItem {
+ 	int32_t startPos;
+ 	int32_t transpose;
+@@ -33,6 +37,7 @@
+ public:
+ 	Slicer() { oledShowsUIUnderneath = true; }
+ 
++	bool opened() override;
+ 	void focusRegained() override;
+ 	bool canSeeViewUnderneath() override { return false; }
+ 	void selectEncoderAction(int8_t offset) override;
+@@ -41,6 +46,8 @@
+ 
+ 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+ 	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea) override;
++	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
++	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override;
+ 	void graphicsRoutine() override;
+ 	ActionResult horizontalEncoderAction(int32_t offset) override;
+ 	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
+@@ -48,6 +55,8 @@
+ 	void stopAnyPreviewing();
+ 	void preview(int64_t startPoint, int64_t endPoint, int32_t transpose, int32_t on);
+ 	void requestInitialMode(int32_t mode) { requestedInitialMode = mode; }
++	int32_t getBatchPlaybackModeMenuIndex() const;
++	bool confirmWithBatchPlaybackModeMenuIndex(int32_t menuIndex);
+ 
+ 	int32_t numManualSlice;
+ 	int32_t currentSlice;
+@@ -65,11 +74,20 @@
+ 	int32_t requestedInitialMode = SLICER_MODE_REGION;
+ 	bool horizontalEncoderPressed = false;
+ 	bool horizontalEncoderPressUsed = false;
++	bool usesExistingKit = false;
++	deluge::gui::slicer_playback::BatchMode batchPlaybackMode = deluge::gui::slicer_playback::BatchMode::AUTO;
++	SampleRepeatMode repeatModeBeforeManualPreview = SampleRepeatMode::CUT;
++	bool manualPreviewChangedRepeatMode = false;
++	SoundDrum* manualSliceDrums[MAX_MANUAL_SLICES]{};
+ 
+ 	// 7SEG Only
+ 	void redraw();
+ 
+-	void doSlice();
++	bool doSlice();
++	bool confirmSlices();
++	void chooseBatchPlaybackMode(deluge::gui::slicer_playback::BatchMode newMode);
++	SampleRepeatMode getBatchRepeatMode(uint32_t lengthMSPerSlice) const;
++	void restoreManualPreviewRepeatMode();
+ };
+ 
+ extern Slicer slicer;
+diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
+index efe04363ec..30e0e4cfc9 100644
+--- a/src/deluge/gui/views/instrument_clip_view.cpp
++++ b/src/deluge/gui/views/instrument_clip_view.cpp
+@@ -462,7 +462,8 @@
+ 				return ActionResult::DEALT_WITH;
+ 			}
+ 
+-			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowIndex, newNoteRow);
++			int32_t noteRowId = getCurrentInstrumentClip()->getNoteRowId(newNoteRow, noteRowIndex);
++			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowId, newNoteRow);
+ 
+ 			enterDrumCreator(modelStackWithNoteRow, false);
+ 
+diff --git a/src/deluge/model/clip/instrument_clip.cpp b/src/deluge/model/clip/instrument_clip.cpp
+index babfd85411..f667824ce0 100644
+--- a/src/deluge/model/clip/instrument_clip.cpp
++++ b/src/deluge/model/clip/instrument_clip.cpp
+@@ -33,6 +33,7 @@
+ #include "model/consequence/consequence_note_row_mute.h"
+ #include "model/consequence/consequence_scale_add_note.h"
+ #include "model/drum/drum_name.h"
++#include "model/drum/generated_slice_name.h"
+ #include "model/instrument/cv_instrument.h"
+ #include "model/instrument/midi_instrument.h"
+ #include "model/iterance/iterance.h"
+@@ -1980,7 +1981,9 @@
+ 			return false;
+ 		}
+ 
+-		if (onlyIfNonNumeric && drum->type == DrumType::SOUND && stringIsNumericChars(drum->drumName.c_str())) {
++		if (onlyIfNonNumeric && drum->type == DrumType::SOUND
++		    && (stringIsNumericChars(drum->drumName.c_str())
++		        || deluge::generated_slice_name::isGeneratedSliceName(drum->drumName))) {
+ 			return false;
+ 		}
+ 
+diff --git a/src/deluge/model/note/note_row.cpp b/src/deluge/model/note/note_row.cpp
+index accabdcf2d..d6a8fb9148 100644
+--- a/src/deluge/model/note/note_row.cpp
++++ b/src/deluge/model/note/note_row.cpp
+@@ -28,6 +28,7 @@
+ #include "model/consequence/consequence_note_existence.h"
+ #include "model/drum/drum_name.h"
+ #include "model/drum/gate_drum.h"
++#include "model/drum/generated_slice_name.h"
+ #include "model/instrument/kit.h"
+ #include "model/iterance/iterance_migration.h"
+ #include "model/note/copied_note_row.h"
+@@ -3830,8 +3831,9 @@
+ 
+ 		SoundDrum* soundDrum = (SoundDrum*)drum;
+ 
+-		// If it's all numeric (most likely meaning it's a slice), don't store it
+-		if (stringIsNumericChars(soundDrum->drumName)) {
++		// Generated slices are recreated from their Kit position, so don't retain their names as manual assignments.
++		if (stringIsNumericChars(soundDrum->drumName)
++		    || deluge::generated_slice_name::isGeneratedSliceName(soundDrum->drumName)) {
+ 			return;
+ 		}
+ 
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index aca93ea533..e35aa9c4fc 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -74,6 +74,8 @@
+         ../../src/deluge/io/midi/midi_queue.cpp
+         # For FFT magnitude tests
+         ../../src/deluge/util/fast_pythag.cpp
++        # For generated slice-name tests
++        ../../src/deluge/model/drum/generated_slice_name.cpp
+ )
+ 
+ add_executable(UnitTests
+@@ -94,6 +96,7 @@
+         name_compare_tests.cpp
+         default_name_tests.cpp
+         encoder_acceleration_tests.cpp
++        generated_slice_name_tests.cpp
+         rgb_tests.cpp
+         notes_state_tests.cpp
+         iterance_migration_tests.cpp
+@@ -105,6 +108,7 @@
+ add_test(NAME UnitTests
+         COMMAND UnitTests)
+ target_sources(UnitTests PRIVATE ${deluge_SOURCES})
++target_sources(UnitTests PRIVATE slicer_batch_playback_mode_tests.cpp)
+ target_include_directories(UnitTests PRIVATE
+         # include the non test project source
+         mocks

@@ -10,6 +10,8 @@ tags:
 
 # Community firmware
 
+- Active /root develops [drum synthesis engines](active/plan-57%20Drum%20synthesis%20engines.md) locally in layer 0028.
+
 > These records were moved from the Deluge learning owner. The checkout, build, and status details below describe that earlier work; verify the current layer definitions, checkout, and user direction before acting.
 
 ## Goal

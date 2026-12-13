@@ -1,0 +1,25 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: show the Slicer preview playhead
+
+Region mode plays the browser preview, but the Slicer read the Kit's first drum for its
+playhead. The cursor could be missing or follow an incorrect sound. It also used
+only four rows and could remain visible after the Slicer closed.
+
+In Region mode, show the playhead for the browser preview. In Manual mode, show the
+playhead for the Kit drum. Show a playhead only when the voice uses the displayed sample.
+
+Show the Region playhead across all waveform rows. Keep the Manual playhead above the
+slice pads. Remove the Slicer playhead when the view closes.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

@@ -1,0 +1,1177 @@
+diff --git a/src/deluge/gui/views/audio_clip_view.cpp b/src/deluge/gui/views/audio_clip_view.cpp
+index 5d4126cb969ff25e36ea2a70274208fcf7c92e7f..16c6f5be9c81192b6dead315aadbe90608747430 100644
+--- a/src/deluge/gui/views/audio_clip_view.cpp
++++ b/src/deluge/gui/views/audio_clip_view.cpp
+@@ -27,6 +27,7 @@
+ #include "gui/views/arranger_view.h"
+ #include "gui/views/automation_view.h"
+ #include "gui/views/session_view.h"
++#include "gui/views/timeline_view_navigation.h"
+ #include "gui/views/view.h"
+ #include "gui/waveform/waveform_renderer.h"
+ #include "hid/buttons.h"
+@@ -36,6 +37,7 @@
+ #include "hid/matrix/matrix_driver.h"
+ #include "model/action/action_logger.h"
+ #include "model/clip/audio_clip.h"
++#include "model/clip/audio_clip_bound_edit.h"
+ #include "model/clip/clip_minder.h"
+ #include "model/consequence/consequence_clip_length.h"
+ #include "model/model_stack.h"
+@@ -49,6 +51,8 @@
+ #include "playback/playback_handler.h"
+ #include "processing/engines/audio_engine.h"
+ #include "storage/flash_storage.h"
++#include <algorithm>
++#include <limits>
+ 
+ extern "C" {
+ extern uint8_t currentlyAccessingCard;
+@@ -77,9 +81,12 @@ bool AudioClipView::opened() {
+ }
+ 
+ void AudioClipView::focusRegained() {
++	closeMarkerGesture();
+ 	ClipView::focusRegained();
+ 	endMarkerVisible = false;
+ 	startMarkerVisible = false;
++	markerGestureActive = false;
++	markerGestureTickOffset = 0;
+ 	indicator_leds::setLedState(IndicatorLED::BACK, false);
+ 	view.focusRegained();
+ 	view.setActiveModControllableTimelineCounter(getCurrentClip());
+@@ -92,6 +99,23 @@ void AudioClipView::focusRegained() {
+ #endif
+ }
+ 
++void AudioClipView::closeMarkerGesture() {
++	if (markerGestureActive) {
++		actionLogger.closeAction(ActionType::AUDIO_CLIP_MARKER_EDIT);
++	}
++	markerGestureActive = false;
++	markerGestureTickOffset = 0;
++}
++
++void AudioClipView::clearMarkerSelection() {
++	closeMarkerGesture();
++	endMarkerVisible = false;
++	startMarkerVisible = false;
++	if (getCurrentUI() == this) {
++		uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
++	}
++}
++
+ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+ 	view.displayOutputName(getCurrentOutput(), false, getCurrentClip());
+ 	renderClipProgressRuler(canvas, ClipProgressRulerKind::AUDIO);
+@@ -129,6 +153,7 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
+ 
+ 	AudioClip& clip = *clipPtr;
+ 	SampleRecorder* recorder = clip.recorder;
++	const bool startEditingEnabled = runtimeFeatureSettings.get(RuntimeFeatureSettingType::TrimFromStartOfAudioClip);
+ 
+ 	// end marker column
+ 	int32_t endSquareDisplay = divide_round_negative(clip.loopLength - currentSong->xScroll[NAVIGATION_CLIP] - 1,
+@@ -168,15 +193,7 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
+ 			// -------- END marker ----------
+ 			if (endSquareDisplay < kDisplayWidth) {
+ 				if (endSquareDisplay >= 0) {
+-					// If endMarkerVisible, show red (bright vs. dim).
+-					if (endMarkerVisible) {
+-						if (blinkOn) {
+-							image[y][endSquareDisplay] = colours::red;
+-						}
+-						else {
+-							image[y][endSquareDisplay] = colours::red_dull;
+-						}
+-					}
++					image[y][endSquareDisplay] = endMarkerVisible && blinkOn ? colours::red : colours::red_dull;
+ 				}
+ 				int32_t xDisplay = endSquareDisplay + 1;
+ 				if (xDisplay < kDisplayWidth) {
+@@ -190,36 +207,25 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
+ 
+ 			// -------- START marker ----------
+ 
+-			if (startSquareDisplay >= 0) {
+-				if (startSquareDisplay < kDisplayWidth) {
+-					// Fill grey area first
+-					// int32_t fillEnd = startSquareDisplay;
+-					// if (fillEnd > kDisplayWidth) {
+-					//     fillEnd = kDisplayWidth;
+-					// }
+-					// for (int32_t xPos = 0; xPos < fillEnd; ++xPos) {
+-					//     image[y][xPos][0] = colours::grey;
+-					// }
+-
+-					// Then overlay the green start marker if visible
+-					if (startMarkerVisible) {
+-						if (blinkOn) {
+-							// bright green
+-							image[y][startSquareDisplay] = colours::green;
+-						}
+-						else {
+-							// dim green - using a darker version of green
+-							image[y][startSquareDisplay] = colours::green.dim();
+-						}
+-					}
+-					// else {
+-					//     // If not visible, ensure this column is grey
+-					//     image[y][startSquareDisplay] = colours::grey;
+-					// }
++			if (startEditingEnabled && startSquareDisplay > 0) {
++				const int32_t preStartEnd = std::min(startSquareDisplay, kDisplayWidth);
++				for (int32_t xDisplay = 0; xDisplay < preStartEnd; xDisplay++) {
++					image[y][xDisplay] = image[y][xDisplay].dim(2);
++				}
++			}
++			if (startEditingEnabled && startSquareDisplay >= 0 && startSquareDisplay < kDisplayWidth) {
++				image[y][startSquareDisplay] = startMarkerVisible && blinkOn ? colours::green : colours::green.dim(2);
++			}
++			if (startEditingEnabled && startSquareDisplay == endSquareDisplay && startSquareDisplay >= 0
++			    && startSquareDisplay < kDisplayWidth) {
++				if (startMarkerVisible) {
++					image[y][startSquareDisplay] = blinkOn ? colours::green : colours::green.dim(2);
++				}
++				else if (endMarkerVisible) {
++					image[y][startSquareDisplay] = blinkOn ? colours::red : colours::red_dull;
+ 				}
+ 				else {
+-					RGB greyCol = colours::grey;
+-					std::fill(&image[y][0], &image[y][kDisplayWidth], greyCol);
++					image[y][startSquareDisplay] = colours::yellow.dim(2);
+ 				}
+ 			}
+ 		}
+@@ -229,6 +235,9 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
+ }
+ 
+ ActionResult AudioClipView::timerCallback() {
++	if (!startMarkerVisible && !endMarkerVisible) {
++		return ActionResult::DEALT_WITH;
++	}
+ 	blinkOn = !blinkOn;
+ 	uiNeedsRendering(this, 0xFFFFFFFF, 0); // Very inefficient!
+ 
+@@ -335,6 +344,15 @@ ActionResult AudioClipView::buttonAction(deluge::hid::Button b, bool on, bool in
+ 
+ 	maybeStartShortcutOverview(b, on);
+ 	ActionResult result;
++	if (on && (startMarkerVisible || endMarkerVisible)) {
++		if (b == X_ENC || b == SHIFT) {
++			closeMarkerGesture();
++		}
++		else {
++			clearMarkerSelection();
++			uiNeedsRendering(this, 0xFFFFFFFF, 0);
++		}
++	}
+ 
+ 	// Song view button
+ 	if (b == SESSION_VIEW) {
+@@ -397,6 +415,7 @@ dontDeactivateMarker:
+ 				if (inCardRoutine) {
+ 					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 				}
++				clearMarkerSelection();
+ 				setClipLengthEqualToSampleLength();
+ 			}
+ 		}
+@@ -450,8 +469,7 @@ dontDeactivateMarker:
+ 			else {
+ 				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIP_CLEARED));
+ 			}
+-			endMarkerVisible = false;
+-			uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
++			clearMarkerSelection();
+ 			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 		}
+ 	}
+@@ -464,11 +482,8 @@ dontDeactivateMarker:
+ 
+ 		if (result != ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE) {
+ deactivateMarkerIfNecessary:
+-			if (endMarkerVisible) {
+-				endMarkerVisible = false;
+-				if (getCurrentUI() == this) {
+-					uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
+-				}
++			if (endMarkerVisible || startMarkerVisible) {
++				clearMarkerSelection();
+ 				uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 			}
+ 		}
+@@ -495,9 +510,7 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
+ 			ActionResult soundEditorResult = soundEditor.potentialShortcutPadAction(x, y, on);
+ 			if (soundEditorResult != ActionResult::NOT_DEALT_WITH) {
+ 				if (soundEditorResult == ActionResult::DEALT_WITH) {
+-					endMarkerVisible = false;
+-					startMarkerVisible = false;
+-					uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
++					clearMarkerSelection();
+ 					uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 				}
+ 				return soundEditorResult;
+@@ -515,67 +528,60 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
+ 
+ 				int32_t startSquareDisplay = divide_round_negative(0 - currentSong->xScroll[NAVIGATION_CLIP],
+ 				                                                   currentSong->xZoom[NAVIGATION_CLIP]);
++				const bool startEditingEnabled =
++				    runtimeFeatureSettings.get(RuntimeFeatureSettingType::TrimFromStartOfAudioClip);
++				const bool markersCoincide = startEditingEnabled && startSquareDisplay == endSquareDisplay;
+ 
+-				// =========== Handling END marker =============
+-				if (endMarkerVisible) {
+-					// If user taps the same or adjacent end marker column => toggle off
+-					if (x == endSquareDisplay || x == startSquareDisplay) {
+-						endMarkerVisible = false;
+-						uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
+-						uiNeedsRendering(this, 0xFFFFFFFF, 0);
+-					}
+-					else {
+-						Sample* sample = getSample();
+-						if (sample) {
+-							int32_t newLength =
+-							    (x + 1) * currentSong->xZoom[NAVIGATION_CLIP] + currentSong->xScroll[NAVIGATION_CLIP];
+-							int32_t oldLength = clipRef.loopLength;
+-							uint64_t oldLengthSamples = clipRef.sampleHolder.getDurationInSamples(true);
+-							changeUnderlyingSampleLength(clipRef, sample, newLength, oldLength, oldLengthSamples);
+-							uiNeedsRendering(this, 0xFFFFFFFF, 0);
+-						}
+-					}
+-				}
+-				// =========== Handling START marker =============
+-				else if (startMarkerVisible) {
+-					if (x == startSquareDisplay || x == endSquareDisplay) {
+-						startMarkerVisible = false; // Toggle start marker off
+-						uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
+-						uiNeedsRendering(this, 0xFFFFFFFF, 0);
+-					}
+-					else {
+-						Sample* sample = getSample();
+-						if (sample) {
+-							int32_t newStartTicks =
+-							    x * currentSong->xZoom[NAVIGATION_CLIP] + currentSong->xScroll[NAVIGATION_CLIP];
+-							int32_t oldLength = clipRef.loopLength;
+-							uint64_t oldLengthSamples = clipRef.sampleHolder.getDurationInSamples(true);
+-							changeUnderlyingSampleStart(clipRef, sample, newStartTicks, oldLength, oldLengthSamples);
+-							uiNeedsRendering(this, 0xFFFFFFFF, 0);
+-						}
+-					}
+-				}
+-				else {
+-					// No marker is visible. Are we near the end or start?
+-					if (x == endSquareDisplay || x == endSquareDisplay + 1) {
+-						endMarkerVisible = true;
+-						startMarkerVisible = false;
++				auto selectMarker = [this](bool selectStart) {
++					const bool alreadySelected = selectStart ? startMarkerVisible : endMarkerVisible;
++					clearMarkerSelection();
++					if (!alreadySelected) {
++						startMarkerVisible = selectStart;
++						endMarkerVisible = !selectStart;
+ 						blinkOn = true;
+ 						uiTimerManager.setTimer(TimerName::UI_SPECIFIC, kSampleMarkerBlinkTime);
++					}
++					uiNeedsRendering(this, 0xFFFFFFFF, 0);
++				};
++
++				if (markersCoincide && x == startSquareDisplay) {
++					selectMarker(startMarkerVisible ? false : true);
++				}
++				else if (markersCoincide && x == endSquareDisplay + 1 && x < kDisplayWidth) {
++					selectMarker(false);
++				}
++				else if (x == endSquareDisplay || (x == endSquareDisplay + 1 && !endMarkerVisible)) {
++					selectMarker(false);
++				}
++				else if (x == startSquareDisplay) {
++					if (startEditingEnabled) {
++						selectMarker(true);
++					}
++					else if (endMarkerVisible) {
++						clearMarkerSelection();
+ 						uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 					}
+-					else if (x == startSquareDisplay) {
+-
+-						// WIP: Allow the user to trim from the start of the audio clip
+-						if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::TrimFromStartOfAudioClip)) {
+-							startMarkerVisible = true;
+-							endMarkerVisible = false;
+-							blinkOn = true;
+-							uiTimerManager.setTimer(TimerName::UI_SPECIFIC, kSampleMarkerBlinkTime);
+-							uiNeedsRendering(this, 0xFFFFFFFF, 0);
++				}
++				else if (endMarkerVisible) {
++					closeMarkerGesture();
++					if (beginMarkerGesture()) {
++						const int64_t targetLength = static_cast<int64_t>(x + 1) * currentSong->xZoom[NAVIGATION_CLIP]
++						                             + currentSong->xScroll[NAVIGATION_CLIP];
++						const int64_t desiredTickOffset = targetLength - markerGestureLoopLength;
++						if (desiredTickOffset != 0) {
++							const int8_t direction = desiredTickOffset < 0 ? -1 : 1;
++							markerGestureTickOffset =
++							    desiredTickOffset
++							    - static_cast<int64_t>(direction) * currentSong->xZoom[NAVIGATION_CLIP];
++							moveSelectedMarker(direction);
+ 						}
++						closeMarkerGesture();
+ 					}
+ 				}
++				else if (startMarkerVisible) {
++					clearMarkerSelection();
++					uiNeedsRendering(this, 0xFFFFFFFF, 0);
++				}
+ 			}
+ 		}
+ 	}
+@@ -655,61 +661,6 @@ void AudioClipView::changeUnderlyingSampleLength(AudioClip& clip, const Sample*
+ 	}
+ }
+ 
+-// ----------- "Start" pointer logic -----------
+-void AudioClipView::changeUnderlyingSampleStart(AudioClip& clip, const Sample* sample, int32_t newStartTicks,
+-                                                int32_t oldLength, uint64_t oldLengthSamples) const {
+-	int32_t oldEndTick = oldLength;
+-	int32_t newLengthTicks = oldEndTick - newStartTicks;
+-	if (newLengthTicks < 1) {
+-		newLengthTicks = 1;
+-	}
+-	uint64_t newLengthSamples =
+-	    static_cast<uint64_t>(oldLengthSamples * newLengthTicks + (oldLength / 2)) / static_cast<uint32_t>(oldLength);
+-
+-	if (clip.sampleControls.isCurrentlyReversed()) {
+-		uint64_t oldValue = clip.sampleHolder.endPos;
+-		uint64_t newEndPos = clip.sampleHolder.startPos + newLengthSamples;
+-		if (newEndPos > sample->lengthInSamples) {
+-			newEndPos = sample->lengthInSamples;
+-		}
+-		clip.sampleHolder.endPos = newEndPos;
+-
+-		ActionType actionType =
+-		    (newLengthTicks < oldLength) ? ActionType::CLIP_LENGTH_DECREASE : ActionType::CLIP_LENGTH_INCREASE;
+-		Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+-		currentSong->setClipLength(&clip, newLengthTicks, action);
+-		if (action) {
+-			if (action->firstConsequence && action->firstConsequence->type == Consequence::CLIP_LENGTH) {
+-				ConsequenceClipLength* consequence = (ConsequenceClipLength*)action->firstConsequence;
+-				consequence->pointerToMarkerValue = &clip.sampleHolder.endPos;
+-				consequence->markerValueToRevertTo = oldValue;
+-			}
+-			actionLogger.closeAction(actionType);
+-		}
+-	}
+-	else {
+-		uint64_t oldValue = clip.sampleHolder.startPos;
+-		uint64_t newStartPos = clip.sampleHolder.endPos - newLengthSamples;
+-		if ((int64_t)newStartPos < 0) {
+-			newStartPos = 0;
+-		}
+-		clip.sampleHolder.startPos = newStartPos;
+-
+-		ActionType actionType =
+-		    (newLengthTicks < oldLength) ? ActionType::CLIP_LENGTH_DECREASE : ActionType::CLIP_LENGTH_INCREASE;
+-		Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+-		currentSong->setClipLength(&clip, newLengthTicks, action);
+-		if (action) {
+-			if (action->firstConsequence && action->firstConsequence->type == Consequence::CLIP_LENGTH) {
+-				ConsequenceClipLength* consequence = (ConsequenceClipLength*)action->firstConsequence;
+-				consequence->pointerToMarkerValue = &clip.sampleHolder.startPos;
+-				consequence->markerValueToRevertTo = oldValue;
+-			}
+-			actionLogger.closeAction(actionType);
+-		}
+-	}
+-}
+-
+ void AudioClipView::playbackEnded() {
+ 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ }
+@@ -733,14 +684,190 @@ void AudioClipView::sampleNeedsReRendering(Sample* s) {
+ 	}
+ }
+ 
++bool AudioClipView::beginMarkerGesture() {
++	AudioClip* clip = getCurrentAudioClip();
++	if (!clip || clip->getCurrentlyRecordingLinearly() || !clip->sampleHolder.audioFile) {
++		return false;
++	}
++
++	Sample* sample = static_cast<Sample*>(clip->sampleHolder.audioFile);
++	if (sample->lengthInSamples == 0 || clip->sampleHolder.startPos >= clip->sampleHolder.endPos
++	    || clip->sampleHolder.endPos > sample->lengthInSamples || clip->loopLength < 1
++	    || clip->loopLength > kMaxSequenceLength) {
++		return false;
++	}
++
++	markerGestureRawStart = clip->sampleHolder.startPos;
++	markerGestureRawEnd = clip->sampleHolder.endPos;
++	markerGestureSourceLength = sample->lengthInSamples;
++	markerGestureLoopLength = clip->loopLength;
++	markerGestureTickOffset = 0;
++	markerGestureActive = true;
++	return true;
++}
++
++void AudioClipView::moveSelectedMarker(int8_t offset) {
++	if (offset == 0 || (!startMarkerVisible && !endMarkerVisible) || getCurrentUI() != this || sdRoutineLock
++	    || currentlyAccessingCard || playbackHandler.ticksLeftInCountIn
++	    || playbackHandler.recording != RecordingMode::OFF) {
++		return;
++	}
++
++	AudioClip* clip = getCurrentAudioClip();
++	if (!clip || clip->getCurrentlyRecordingLinearly() || !clip->currentlyScrollableAndZoomable()) {
++		return;
++	}
++	if (!markerGestureActive && !beginMarkerGesture()) {
++		return;
++	}
++
++	const int64_t tickDelta = static_cast<int64_t>(offset) * currentSong->xZoom[NAVIGATION_CLIP];
++	const int64_t proposedTickOffset = std::clamp<int64_t>(
++	    markerGestureTickOffset + tickDelta, -static_cast<int64_t>(kMaxSequenceLength), kMaxSequenceLength);
++	const auto selectedBound = startMarkerVisible ? deluge::audio_clip_bound_edit::PlaybackBound::START
++	                                              : deluge::audio_clip_bound_edit::PlaybackBound::END;
++	const bool reversed = clip->sampleControls.isCurrentlyReversed();
++	const deluge::audio_clip_bound_edit::GestureAnchor anchor{
++	    .rawStart = markerGestureRawStart,
++	    .rawEnd = markerGestureRawEnd,
++	    .loopLength = markerGestureLoopLength,
++	    .sourceLength = markerGestureSourceLength,
++	};
++
++	deluge::audio_clip_bound_edit::RawBound rawBound =
++	    (selectedBound == deluge::audio_clip_bound_edit::PlaybackBound::START) == !reversed
++	        ? deluge::audio_clip_bound_edit::RawBound::START
++	        : deluge::audio_clip_bound_edit::RawBound::END;
++	uint64_t rawMarker = rawBound == deluge::audio_clip_bound_edit::RawBound::START ? anchor.rawStart : anchor.rawEnd;
++	int32_t newLength = anchor.loopLength;
++
++	if (proposedTickOffset != 0) {
++		const uint32_t tickDistance =
++		    static_cast<uint32_t>(proposedTickOffset < 0 ? -proposedTickOffset : proposedTickOffset);
++		const auto direction = proposedTickOffset < 0 ? deluge::audio_clip_bound_edit::PlaybackDirection::EARLIER
++		                                              : deluge::audio_clip_bound_edit::PlaybackDirection::LATER;
++		const auto result = deluge::audio_clip_bound_edit::calculate(
++		    anchor, selectedBound, reversed,
++		    {.direction = direction,
++		     .samplesFromAnchor = deluge::audio_clip_bound_edit::samplesForTickDistance(anchor, tickDistance)});
++		if (!result) {
++			if (result.error() != deluge::audio_clip_bound_edit::Rejection::NO_CHANGE) {
++				return;
++			}
++		}
++		else {
++			rawBound = result->rawBound;
++			rawMarker = result->rawMarker;
++			newLength = result->loopLength;
++
++			Sample* sample = static_cast<Sample*>(clip->sampleHolder.audioFile);
++			if (selectedBound == deluge::audio_clip_bound_edit::PlaybackBound::END && !reversed
++			    && rawBound == deluge::audio_clip_bound_edit::RawBound::END && sample->fileLoopStartSamples > 0) {
++				const uint64_t fileEndMarker = static_cast<uint64_t>(sample->fileLoopStartSamples);
++				const uint64_t distanceFromFileEndMarker =
++				    rawMarker > fileEndMarker ? rawMarker - fileEndMarker : fileEndMarker - rawMarker;
++				if (fileEndMarker <= anchor.sourceLength && distanceFromFileEndMarker < 10) {
++					const auto snapDirection = fileEndMarker < anchor.rawEnd
++					                               ? deluge::audio_clip_bound_edit::PlaybackDirection::EARLIER
++					                               : deluge::audio_clip_bound_edit::PlaybackDirection::LATER;
++					const uint64_t snapDistance =
++					    fileEndMarker < anchor.rawEnd ? anchor.rawEnd - fileEndMarker : fileEndMarker - anchor.rawEnd;
++					const auto snapped = deluge::audio_clip_bound_edit::calculate(
++					    anchor, selectedBound, reversed,
++					    {.direction = snapDirection, .samplesFromAnchor = snapDistance});
++					if (snapped) {
++						rawMarker = snapped->rawMarker;
++						newLength = snapped->loopLength;
++					}
++					else if (snapped.error() == deluge::audio_clip_bound_edit::Rejection::NO_CHANGE) {
++						rawMarker = anchor.rawEnd;
++						newLength = anchor.loopLength;
++					}
++				}
++			}
++		}
++	}
++
++	uint64_t* markerValue = rawBound == deluge::audio_clip_bound_edit::RawBound::START ? &clip->sampleHolder.startPos
++	                                                                                   : &clip->sampleHolder.endPos;
++	if (*markerValue == rawMarker && clip->loopLength == newLength) {
++		const bool atRawLimit = rawBound == deluge::audio_clip_bound_edit::RawBound::START
++		                            ? rawMarker == 0 || rawMarker + 1 == anchor.rawEnd
++		                            : rawMarker == anchor.rawStart + 1 || rawMarker == anchor.sourceLength;
++		if (!atRawLimit && newLength != 1 && newLength != kMaxSequenceLength) {
++			markerGestureTickOffset = proposedTickOffset;
++		}
++		return;
++	}
++
++	Action* action = actionLogger.getNewActionForAudioClipMarkerEdit(clip, markerValue);
++	if (!action) {
++		return;
++	}
++
++	const int32_t oldLength = clip->loopLength;
++	const int32_t oldScroll = currentSong->xScroll[NAVIGATION_CLIP];
++	*markerValue = rawMarker;
++	clip->sampleHolder.claimClusterReasons(reversed, CLUSTER_LOAD_IMMEDIATELY_OR_ENQUEUE);
++	currentSong->setClipLength(clip, newLength, action);
++	const bool atRawLimit = rawBound == deluge::audio_clip_bound_edit::RawBound::START
++	                            ? rawMarker == 0 || rawMarker + 1 == anchor.rawEnd
++	                            : rawMarker == anchor.rawStart + 1 || rawMarker == anchor.sourceLength;
++	if (atRawLimit) {
++		// Saturate the gesture accumulator at the boundary actually reached. Otherwise one fast turn can leave a large
++		// overshoot that must be unwound before the first reverse detent moves the marker. Raw position is the source
++		// of truth here because its ratio back to Clip ticks may differ from the separately rounded Clip length.
++		const uint64_t anchorRawMarker =
++		    rawBound == deluge::audio_clip_bound_edit::RawBound::START ? anchor.rawStart : anchor.rawEnd;
++		const uint64_t rawDistance =
++		    rawMarker > anchorRawMarker ? rawMarker - anchorRawMarker : anchorRawMarker - rawMarker;
++		const int64_t tickDistance = deluge::audio_clip_bound_edit::minimumTickDistanceForSamples(anchor, rawDistance);
++		markerGestureTickOffset = proposedTickOffset < 0 ? -tickDistance : tickDistance;
++	}
++	else if (newLength == 1 || newLength == kMaxSequenceLength) {
++		markerGestureTickOffset =
++		    deluge::audio_clip_bound_edit::realizedTickOffset(selectedBound, anchor.loopLength, newLength);
++	}
++	else {
++		markerGestureTickOffset = proposedTickOffset;
++	}
++
++	if (selectedBound == deluge::audio_clip_bound_edit::PlaybackBound::START) {
++		currentSong->xScroll[NAVIGATION_CLIP] = deluge::gui::timeline_view_navigation::reanchorScrollAfterStartEdit(
++		    oldScroll, oldLength, newLength, getMinXScroll());
++	}
++	actionLogger.updateAction(action);
++	clearMarkerSelectionIfOffscreen();
++	uiNeedsRendering(this, 0xFFFFFFFF, 0);
++}
++
++void AudioClipView::clearMarkerSelectionIfOffscreen() {
++	if (!startMarkerVisible && !endMarkerVisible) {
++		return;
++	}
++
++	const int32_t markerSquare =
++	    startMarkerVisible
++	        ? divide_round_negative(-currentSong->xScroll[NAVIGATION_CLIP], currentSong->xZoom[NAVIGATION_CLIP])
++	        : divide_round_negative(getCurrentAudioClip()->loopLength - currentSong->xScroll[NAVIGATION_CLIP] - 1,
++	                                currentSong->xZoom[NAVIGATION_CLIP]);
++	if (markerSquare < 0 || markerSquare >= kDisplayWidth) {
++		clearMarkerSelection();
++	}
++}
++
+ void AudioClipView::selectEncoderAction(int8_t offset) {
+ 	if (currentUIMode) {
+ 		return;
+ 	}
+ 	// allows you to assign an audio clip to a different audio track
+ 	if (Buttons::isShiftButtonPressed()) {
++		clearMarkerSelection();
+ 		view.navigateThroughAudioOutputsForAudioClip(offset, getCurrentAudioClip());
+ 	}
++	else if (startMarkerVisible || endMarkerVisible) {
++		moveSelectedMarker(offset);
++	}
+ 	else {
+ 		auto ao = (AudioOutput*)getCurrentAudioClip()->output;
+ 		ao->scrollAudioOutputMode(offset);
+@@ -796,13 +923,17 @@ doReRender:
+ 
+ ActionResult AudioClipView::horizontalEncoderAction(int32_t offset) {
+ 	stopShortcutOverview();
++	closeMarkerGesture();
+ 	// Shift and x pressed - edit length of clip without timestretching
+ 	if (isNoUIModeActive() && Buttons::isButtonPressed(deluge::hid::button::X_ENC) && Buttons::isShiftButtonPressed()) {
++		clearMarkerSelection();
+ 		return editClipLengthWithoutTimestretching(offset);
+ 	}
+ 	else {
+ 		// Otherwise, let parent do scrolling and zooming
+-		return ClipView::horizontalEncoderAction(offset);
++		ActionResult result = ClipView::horizontalEncoderAction(offset);
++		clearMarkerSelectionIfOffscreen();
++		return result;
+ 	}
+ }
+ 
+@@ -847,6 +978,9 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset)
+ 
+ ActionResult AudioClipView::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
+ 	stopShortcutOverview();
++	if (offset != 0) {
++		clearMarkerSelection();
++	}
+ 	if (!currentUIMode && Buttons::isShiftButtonPressed() && !Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
+ 		if (inCardRoutine && !allowSomeUserActionsEvenWhenInCardRoutine) {
+ 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Allow sometimes.
+@@ -859,13 +993,33 @@ ActionResult AudioClipView::verticalEncoderAction(int32_t offset, bool inCardRou
+ 	return ActionResult::DEALT_WITH;
+ }
+ 
+-bool AudioClipView::setupScroll(uint32_t oldScroll) {
++bool AudioClipView::setupScroll(int32_t oldScroll) {
+ 	if (!getCurrentAudioClip()->currentlyScrollableAndZoomable()) {
+ 		return false;
+ 	}
+ 	return ClipView::setupScroll(oldScroll);
+ }
+ 
++int32_t AudioClipView::getMinXScroll() const {
++	AudioClip* clip = getCurrentAudioClip();
++	if (!runtimeFeatureSettings.get(RuntimeFeatureSettingType::TrimFromStartOfAudioClip) || !clip
++	    || clip->getCurrentlyRecordingLinearly() || !clip->sampleHolder.audioFile || clip->loopLength < 1) {
++		return 0;
++	}
++
++	const Sample* sample = static_cast<Sample*>(clip->sampleHolder.audioFile);
++	const uint64_t rawStart = clip->sampleHolder.startPos;
++	const uint64_t rawEnd = std::min(clip->sampleHolder.endPos, sample->lengthInSamples);
++	if (rawStart >= rawEnd) {
++		return 0;
++	}
++
++	const uint64_t recoverableSamples =
++	    clip->sampleControls.isCurrentlyReversed() ? sample->lengthInSamples - rawEnd : rawStart;
++	return deluge::audio_clip_bound_edit::minimumSourceBackedScroll(recoverableSamples, rawEnd - rawStart,
++	                                                                clip->loopLength);
++}
++
+ uint32_t AudioClipView::getMaxLength() {
+ 	if (endMarkerVisible) {
+ 		return getCurrentClip()->loopLength + 1;
+diff --git a/src/deluge/gui/views/audio_clip_view.h b/src/deluge/gui/views/audio_clip_view.h
+index e50973e0717d91f723851fc2d0d4ff2651b01876..606712a4a09df7274c5caabc6f357c7dae8087df 100644
+--- a/src/deluge/gui/views/audio_clip_view.h
++++ b/src/deluge/gui/views/audio_clip_view.h
+@@ -34,7 +34,8 @@ public:
+ 	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
+ 	bool renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+ 	                   uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]) override;
+-	bool setupScroll(uint32_t oldScroll) override;
++	bool setupScroll(int32_t oldScroll) override;
++	[[nodiscard]] int32_t getMinXScroll() const override;
+ 	[[nodiscard]] bool supportsTriplets() const override { return false; }
+ 	ClipMinder* toClipMinder() override { return this; }
+ 
+@@ -71,11 +72,21 @@ private:
+ 	bool endMarkerVisible;   // True if user is currently adjusting the clip's end
+ 	bool startMarkerVisible; // True if user is currently adjusting the clip's start
+ 	bool blinkOn;
++	bool markerGestureActive;
++	uint64_t markerGestureRawStart;
++	uint64_t markerGestureRawEnd;
++	uint64_t markerGestureSourceLength;
++	int32_t markerGestureLoopLength;
++	int64_t markerGestureTickOffset;
++
++	void closeMarkerGesture();
++	void clearMarkerSelection();
++	void clearMarkerSelectionIfOffscreen();
++	bool beginMarkerGesture();
++	void moveSelectedMarker(int8_t offset);
+ 
+ 	void changeUnderlyingSampleLength(AudioClip& clip, const Sample* sample, int32_t newLength, int32_t oldLength,
+ 	                                  uint64_t oldLengthSamples) const;
+-	void changeUnderlyingSampleStart(AudioClip& clip, const Sample* sample, int32_t newStartTicks, int32_t oldLength,
+-	                                 uint64_t oldLengthSamples) const;
+ };
+ 
+ extern AudioClipView audioClipView;
+diff --git a/src/deluge/gui/views/clip_view.cpp b/src/deluge/gui/views/clip_view.cpp
+index 400840185e98af9d5618b67129c3058d402f4f58..41f6a569d6bb065dba4d05613d9df7c8138e7891 100644
+--- a/src/deluge/gui/views/clip_view.cpp
++++ b/src/deluge/gui/views/clip_view.cpp
+@@ -39,6 +39,7 @@
+ #include "playback/playback_handler.h"
+ #include "processing/engines/audio_engine.h"
+ #include "processing/stem_export/stem_export.h"
++#include <algorithm>
+ 
+ namespace ruler = deluge::gui::views::clip_progress_ruler;
+ 
+@@ -146,6 +147,7 @@ void ClipView::focusRegained() {
+ 	exitedShortcutOverview = false;
+ 	// Browsers can draw directly onto the pad image, even without a waveform preview.
+ 	uiNeedsRendering(this);
++	currentSong->xScroll[NAVIGATION_CLIP] = std::max(currentSong->xScroll[NAVIGATION_CLIP], getMinXScroll());
+ 	invalidateClipProgressRuler();
+ }
+ 
+diff --git a/src/deluge/gui/views/session_view.cpp b/src/deluge/gui/views/session_view.cpp
+index 6b98514cbf0e3c7a0c6e3805a210fe5c7ef064b3..ed472cdc9cd471da3c0de97d6a617f6f8783b11f 100644
+--- a/src/deluge/gui/views/session_view.cpp
++++ b/src/deluge/gui/views/session_view.cpp
+@@ -163,6 +163,7 @@ bool SessionView::opened() {
+ void SessionView::focusRegained() {
+ 	viewingRecordArmingActive = false;
+ 	horizontalEncoderPressed = false;
++	currentSong->xScroll[NAVIGATION_CLIP] = std::max(currentSong->xScroll[NAVIGATION_CLIP], getMinXScroll());
+ 	selectLayout(0); // Make sure we get a valid layout from the loaded file
+ 
+ 	bool doingRender = (currentUIMode != UI_MODE_ANIMATION_FADE);
+@@ -2529,7 +2530,7 @@ void SessionView::rowNeedsRenderingDependingOnSubMode(int32_t yDisplay) {
+ 	}
+ }
+ 
+-bool SessionView::calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom) {
++bool SessionView::calculateZoomPinSquares(int32_t oldScroll, int32_t newScroll, uint32_t newZoom, uint32_t oldZoom) {
+ 
+ 	bool anyToDo = false;
+ 
+@@ -2538,8 +2539,8 @@ bool SessionView::calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll
+ 		Clip* clip = getClipOnScreen(yDisplay);
+ 
+ 		if (clip && clip->currentlyScrollableAndZoomable()) {
+-			int32_t oldLocal = getClipLocalScroll(clip, oldScroll, oldZoom);
+-			int32_t newLocal = getClipLocalScroll(clip, newScroll, newZoom);
++			int32_t oldLocal = getClipLocalScroll(clip, static_cast<uint32_t>(oldScroll), oldZoom);
++			int32_t newLocal = getClipLocalScroll(clip, static_cast<uint32_t>(newScroll), newZoom);
+ 
+ 			PadLEDs::zoomPinSquare[yDisplay] =
+ 			    ((int64_t)(int32_t)(oldLocal - newLocal) << 16) / (int32_t)(newZoom - oldZoom);
+@@ -2562,7 +2563,7 @@ uint32_t SessionView::getMaxLength() {
+ 	return currentSong->getLongestClip(true, false)->loopLength;
+ }
+ 
+-bool SessionView::setupScroll(uint32_t oldScroll) {
++bool SessionView::setupScroll(int32_t oldScroll) {
+ 	if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
+ 		return false;
+ 	}
+@@ -2584,7 +2585,7 @@ bool SessionView::setupScroll(uint32_t oldScroll) {
+ 		if (clip && clip->currentlyScrollableAndZoomable()) {
+ 
+ 			uint32_t newLocalPos = getClipLocalScroll(clip, currentSong->xScroll[NAVIGATION_CLIP], xZoom);
+-			uint32_t oldLocalPos = getClipLocalScroll(clip, oldScroll, xZoom);
++			uint32_t oldLocalPos = getClipLocalScroll(clip, static_cast<uint32_t>(oldScroll), xZoom);
+ 			bool moved = (newLocalPos != oldLocalPos);
+ 			if (moved) {
+ 				ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
+diff --git a/src/deluge/gui/views/session_view.h b/src/deluge/gui/views/session_view.h
+index bec64c015258745d2a8f730a4a029fff4d7b3340..0145e1f2efa31684de480f4fb87039df72edb1ae 100644
+--- a/src/deluge/gui/views/session_view.h
++++ b/src/deluge/gui/views/session_view.h
+@@ -70,9 +70,9 @@ public:
+ 	int32_t getClipPlaceOnScreen(Clip* clip);
+ 	void drawStatusSquare(uint8_t yDisplay, RGB thisImage[]);
+ 	void drawSectionSquare(uint8_t yDisplay, RGB thisImage[]);
+-	bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom) override;
++	bool calculateZoomPinSquares(int32_t oldScroll, int32_t newScroll, uint32_t newZoom, uint32_t oldZoom) override;
+ 	uint32_t getMaxLength() override;
+-	bool setupScroll(uint32_t oldScroll) override;
++	bool setupScroll(int32_t oldScroll) override;
+ 	uint32_t getClipLocalScroll(Clip* loopable, uint32_t overviewScroll, uint32_t xZoom);
+ 	void flashPlayRoutine();
+ 
+diff --git a/src/deluge/gui/views/timeline_view.cpp b/src/deluge/gui/views/timeline_view.cpp
+index 8b6a5969b004d074a130300c10ca8ba8770bd447..fa38de740fe1760785f85c925b9e2aca4fe1f24f 100644
+--- a/src/deluge/gui/views/timeline_view.cpp
++++ b/src/deluge/gui/views/timeline_view.cpp
+@@ -19,6 +19,7 @@
+ #include "definitions_cxx.hpp"
+ #include "extern.h"
+ #include "gui/ui/load/load_pattern_ui.h"
++#include "gui/views/timeline_view_navigation.h"
+ #include "gui/views/view.h"
+ #include "hid/button.h"
+ #include "hid/buttons.h"
+@@ -40,7 +41,7 @@ void TimelineView::scrollFinished() {
+ }
+ 
+ // Virtual function
+-bool TimelineView::setupScroll(uint32_t oldScroll) {
++bool TimelineView::setupScroll(int32_t oldScroll) {
+ 	memset(PadLEDs::transitionTakingPlaceOnRow, 1, sizeof(PadLEDs::transitionTakingPlaceOnRow));
+ 
+ 	renderMainPads(0xFFFFFFFF, PadLEDs::imageStore, &PadLEDs::occupancyMaskStore[kDisplayHeight], true);
+@@ -48,9 +49,10 @@ bool TimelineView::setupScroll(uint32_t oldScroll) {
+ 	return true;
+ }
+ 
+-bool TimelineView::calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom, uint32_t oldZoom) {
++bool TimelineView::calculateZoomPinSquares(int32_t oldScroll, int32_t newScroll, uint32_t newZoom, uint32_t oldZoom) {
+ 
+-	int32_t zoomPinSquareBig = ((int64_t)(int32_t)(oldScroll - newScroll) << 16) / (int32_t)(newZoom - oldZoom);
++	int32_t zoomPinSquareBig =
++	    ((static_cast<int64_t>(oldScroll) - newScroll) << 16) / static_cast<int32_t>(newZoom - oldZoom);
+ 
+ 	for (int32_t i = 0; i < kDisplayHeight; i++) {
+ 		PadLEDs::zoomPinSquare[i] = zoomPinSquareBig;
+@@ -191,7 +193,9 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
+ 			}
+ 
+ 			currentSong->xZoom[navSysId] = newZoom;
+-			int32_t newScroll = currentSong->xScroll[navSysId] / (newZoom * kDisplayWidth) * (newZoom * kDisplayWidth);
++			const uint32_t zoomSpan = newZoom * kDisplayWidth;
++			int32_t newScroll = deluge::gui::timeline_view_navigation::alignScrollForZoom(
++			    currentSong->xScroll[navSysId], zoomSpan, getMinXScroll());
+ 
+ 			initiateXZoom(zoomMagnitude, newScroll, oldXZoom);
+ 			displayZoomLevel();
+@@ -204,12 +208,11 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
+ 		// or it's pressed and you're in note row editor
+ 		if (!Buttons::isShiftButtonPressed() || inNoteRowEditor) {
+ 
+-			int32_t newXScroll = currentSong->xScroll[navSysId] + offset * currentSong->xZoom[navSysId] * kDisplayWidth;
+-
+-			// Make sure we don't scroll too far left
+-			if (newXScroll < 0) {
+-				newXScroll = 0;
+-			}
++			const int64_t requestedScroll =
++			    static_cast<int64_t>(currentSong->xScroll[navSysId])
++			    + static_cast<int64_t>(offset) * currentSong->xZoom[navSysId] * kDisplayWidth;
++			const int32_t newXScroll =
++			    deluge::gui::timeline_view_navigation::clampScroll(requestedScroll, getMinXScroll());
+ 
+ 			// Make sure we don't scroll too far right
+ 			if (newXScroll < getMaxLength() || offset < 0) {
+@@ -234,7 +237,12 @@ void TimelineView::displayScrollPos() {
+ 		quantization *= kDisplayWidth;
+ 	}
+ 
+-	displayNumberOfBarsAndBeats(currentSong->xScroll[navSysId], quantization, true, "FAR");
++	if (currentSong->xScroll[navSysId] < 0) {
++		display->displayPopup("PRE", 3, true);
++	}
++	else {
++		displayNumberOfBarsAndBeats(currentSong->xScroll[navSysId], quantization, true, "FAR");
++	}
+ }
+ 
+ void TimelineView::displayNumberOfBarsAndBeats(uint32_t number, uint32_t quantization, bool countFromOne,
+@@ -307,9 +315,9 @@ putBeatCountOnFarRight:
+ }
+ 
+ // Changes the actual xScroll.
+-void TimelineView::initiateXScroll(uint32_t newXScroll, int32_t numSquaresToScroll) {
++void TimelineView::initiateXScroll(int32_t newXScroll, int32_t numSquaresToScroll) {
+ 
+-	uint32_t oldXScroll = currentSong->xScroll[getNavSysId()];
++	int32_t oldXScroll = currentSong->xScroll[getNavSysId()];
+ 
+ 	int32_t scrollDirection = (newXScroll > currentSong->xScroll[getNavSysId()]) ? 1 : -1;
+ 
+@@ -333,7 +341,9 @@ bool TimelineView::zoomToMax(bool inOnly) {
+ 		// Zoom to view what's new
+ 		currentSong->xZoom[getNavSysId()] = maxZoom;
+ 
+-		int32_t newScroll = currentSong->xScroll[getNavSysId()] / (maxZoom * kDisplayWidth) * (maxZoom * kDisplayWidth);
++		const uint32_t zoomSpan = maxZoom * kDisplayWidth;
++		int32_t newScroll = deluge::gui::timeline_view_navigation::alignScrollForZoom(
++		    currentSong->xScroll[getNavSysId()], zoomSpan, getMinXScroll());
+ 
+ 		initiateXZoom(howMuchMoreMagnitude(maxZoom, oldZoom), newScroll, oldZoom);
+ 		return true;
+@@ -349,7 +359,7 @@ void TimelineView::initiateXZoom(int32_t zoomMagnitude, int32_t newScroll, uint3
+ 	memcpy(PadLEDs::imageStore[(zoomMagnitude < 0) ? kDisplayHeight : 0], PadLEDs::image,
+ 	       (kDisplayWidth + kSideBarWidth) * kDisplayHeight * sizeof(RGB));
+ 
+-	uint32_t oldScroll = currentSong->xScroll[getNavSysId()];
++	int32_t oldScroll = currentSong->xScroll[getNavSysId()];
+ 
+ 	currentSong->xScroll[getNavSysId()] = newScroll;
+ 	bool anyToAnimate = calculateZoomPinSquares(oldScroll, newScroll, currentSong->xZoom[getNavSysId()], oldZoom)
+diff --git a/src/deluge/gui/views/timeline_view.h b/src/deluge/gui/views/timeline_view.h
+index 56b8875a5552f6e6be1290476d199a94049ce749..6426c37f8a22af438285f1b82fbb5bb6c1bc7c15 100644
+--- a/src/deluge/gui/views/timeline_view.h
++++ b/src/deluge/gui/views/timeline_view.h
+@@ -33,10 +33,11 @@ public:
+ 	TimelineView* toTimelineView() final { return this; }
+ 
+ 	virtual uint32_t getMaxZoom() = 0;
+-	virtual bool calculateZoomPinSquares(uint32_t oldScroll, uint32_t newScroll, uint32_t newZoom,
++	virtual bool calculateZoomPinSquares(int32_t oldScroll, int32_t newScroll, uint32_t newZoom,
+ 	                                     uint32_t oldZoom); // Returns false if no animation needed
+ 	virtual uint32_t getMaxLength() = 0;
+-	virtual bool setupScroll(uint32_t oldScroll); // Returns false if no animation needed
++	virtual bool setupScroll(int32_t oldScroll); // Returns false if no animation needed
++	[[nodiscard]] virtual int32_t getMinXScroll() const { return 0; }
+ 	[[nodiscard]] virtual int32_t getNavSysId() const { return NAVIGATION_CLIP; }
+ 
+ 	// By default, animate every row during a zoom transition. A row that renders identically before and after simply
+@@ -51,7 +52,7 @@ public:
+ 	void displayScrollPos();
+ 	void displayNumberOfBarsAndBeats(uint32_t number, uint32_t quantization, bool countFromOne,
+ 	                                 char const* tooLongText);
+-	void initiateXScroll(uint32_t newXScroll, int32_t numSquaresToScroll = kDisplayWidth);
++	void initiateXScroll(int32_t newXScroll, int32_t numSquaresToScroll = kDisplayWidth);
+ 	bool zoomToMax(bool inOnly = false);
+ 	void initiateXZoom(int32_t zoomMagnitude, int32_t newScroll, uint32_t oldZoom);
+ 	void midiLearnFlash() override;
+diff --git a/src/deluge/gui/waveform/waveform_renderer.cpp b/src/deluge/gui/waveform/waveform_renderer.cpp
+index 383446be671bb6c0aedde0a9c9321896cf9f2b71..bb5a9b4f62b7cc2e67522c1b7291a9154138273b 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.cpp
++++ b/src/deluge/gui/waveform/waveform_renderer.cpp
+@@ -92,3 +92,3 @@ static_assert(Cluster::kSizeFAT16Max <= std::numeric_limits<int32_t>::max());
+ // Returns false if had trouble loading some (will often not be all) Clusters, e.g. cos we're in the card routine
+-bool WaveformRenderer::renderFullScreen(Sample* sample, uint64_t xScroll, uint64_t xZoom,
++bool WaveformRenderer::renderFullScreen(Sample* sample, int64_t xScroll, uint64_t xZoom,
+                                         RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
+diff --git a/src/deluge/gui/waveform/waveform_renderer.h b/src/deluge/gui/waveform/waveform_renderer.h
+index d4cd92529a1715ac3e49ea0ea9795ad5c16a14d5..51fe05739fae1e7a32b4a56ad729e801b409ddc1 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.h
++++ b/src/deluge/gui/waveform/waveform_renderer.h
+@@ -43,7 +43,7 @@ class WaveformRenderer {
+ public:
+ 	WaveformRenderer();
+ 
+-	bool renderFullScreen(Sample* sample, uint64_t xScroll, uint64_t xZoom,
++	bool renderFullScreen(Sample* sample, int64_t xScroll, uint64_t xZoom,
+ 	                      RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
+ 	                      SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
+ 	                      bool reversed = false, int32_t xEnd = kDisplayWidth);
+diff --git a/src/deluge/model/action/action.cpp b/src/deluge/model/action/action.cpp
+index befc98336df19cd55e51a2e4a188f25590097262..acbccc471c5e1c3b32e44276c25a80597dc0b587 100644
+--- a/src/deluge/model/action/action.cpp
++++ b/src/deluge/model/action/action.cpp
+@@ -54,7 +54,7 @@ Action::Action(ActionType newActionType) {
+ 	offset = 0;
+ }
+ 
+-EnumStringMap<ActionType, 29> actionTypeMap{
++EnumStringMap<ActionType, 30> actionTypeMap{
+     {{{ActionType::MISC, "misc"},
+       {ActionType::NOTE_EDIT, "note_edit"},
+       {ActionType::NOTE_TAIL_EXTEND, "note_tail_extend"},
+@@ -83,7 +83,8 @@ EnumStringMap<ActionType, 29> actionTypeMap{
+       {ActionType::NOTEROW_ROTATE, "noterow_rotate"},
+       {ActionType::NOTEROW_LENGTH_EDIT, "noterow_length_edit"},
+       {ActionType::NOTEROW_HORIZONTAL_SHIFT, "noterow_horizontal_shift"},
+-      {ActionType::NOTEROW_REORDER, "noterow_reorder"}}}};
++      {ActionType::NOTEROW_REORDER, "noterow_reorder"},
++      {ActionType::AUDIO_CLIP_MARKER_EDIT, "audio_clip_marker_edit"}}}};
+ 
+ // Call this before the destructor!
+ void Action::prepareForDestruction(int32_t whichQueueActionIn, Song* song) {
+@@ -117,6 +118,28 @@ void Action::addConsequence(Consequence* consequence) {
+ 
+ // Returns error code
+ Error Action::revert(TimeType time, ModelStack* modelStack) {
++	if (type == ActionType::AUDIO_CLIP_MARKER_EDIT) {
++		// A shortening snapshots automation after the length consequence is added. Action replay reverses its list
++		// after every pass, so without restoring this order, Redo would shorten first and destructively trim the
++		// automation that its following parameter consequences still need to swap. Keep the length change last on every
++		// pass.
++		Consequence** lengthLink = &firstConsequence;
++		while (*lengthLink && (*lengthLink)->type != Consequence::CLIP_LENGTH) {
++			lengthLink = &(*lengthLink)->next;
++		}
++		if (*lengthLink && (*lengthLink)->next) {
++			Consequence* lengthConsequence = *lengthLink;
++			*lengthLink = lengthConsequence->next;
++
++			Consequence** tail = &firstConsequence;
++			while (*tail) {
++				tail = &(*tail)->next;
++			}
++			lengthConsequence->next = nullptr;
++			*tail = lengthConsequence;
++		}
++	}
++
+ 	Consequence* thisConsequence = firstConsequence;
+ 
+ 	// If we're a record-arrangement-from-session Action, there's a trick - we know that whether we're being undone or
+@@ -290,14 +313,14 @@ void Action::recordClipInstanceExistenceChange(Output* output, ClipInstance* cli
+ 	}
+ }
+ 
+-void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
++ConsequenceClipLength* Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
+ 
+ 	// Check we don't already have a Consequence for this Clip's length
+ 	for (Consequence* cons = firstConsequence; cons; cons = cons->next) {
+ 		if (cons->type == Consequence::CLIP_LENGTH) {
+ 			ConsequenceClipLength* consequenceClipLength = (ConsequenceClipLength*)cons;
+ 			if (consequenceClipLength->clip == clip) {
+-				return;
++				return consequenceClipLength;
+ 			}
+ 		}
+ 	}
+@@ -307,7 +330,10 @@ void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
+ 	if (consMemory) {
+ 		ConsequenceClipLength* consequenceClipLength = new (consMemory) ConsequenceClipLength(clip, oldLength);
+ 		addConsequence(consequenceClipLength);
++		return consequenceClipLength;
+ 	}
++
++	return nullptr;
+ }
+ 
+ bool Action::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* clip, ExistenceChangeType type) {
+diff --git a/src/deluge/model/action/action.h b/src/deluge/model/action/action.h
+index 2099bd3b9cb0c4d99bbe7b8f5b9c02a3b4ed16d3..d84163662c01da2983ff372dadbfafea6d4244e7 100644
+--- a/src/deluge/model/action/action.h
++++ b/src/deluge/model/action/action.h
+@@ -42,6 +42,7 @@ class AudioClip;
+ class NoteVector;
+ class ModelStackWithAutoParam;
+ class ModelStack;
++class ConsequenceClipLength;
+ 
+ enum class ActionType {
+ 	MISC,
+@@ -73,9 +74,10 @@ enum class ActionType {
+ 	NOTEROW_LENGTH_EDIT,
+ 	NOTEROW_HORIZONTAL_SHIFT,
+ 	NOTEROW_REORDER,
++	AUDIO_CLIP_MARKER_EDIT,
+ };
+ 
+-extern EnumStringMap<ActionType, 29> actionTypeMap;
++extern EnumStringMap<ActionType, 30> actionTypeMap;
+ 
+ class Action {
+ public:
+@@ -96,7 +98,7 @@ public:
+ 	void updateYScrollClipViewAfter(InstrumentClip* clip = nullptr);
+ 	void recordClipInstanceExistenceChange(Output* output, ClipInstance* clipInstance, ExistenceChangeType type);
+ 	void prepareForDestruction(int32_t whichQueueActionIn, Song* song);
+-	void recordClipLengthChange(Clip* clip, int32_t oldLength);
++	ConsequenceClipLength* recordClipLengthChange(Clip* clip, int32_t oldLength);
+ 	bool recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* clip, ExistenceChangeType type);
+ 	void recordAudioClipSampleChange(AudioClip* clip);
+ 	void deleteAllConsequences(int32_t whichQueueActionIn, Song* song, bool destructing = false);
+diff --git a/src/deluge/model/action/action_logger.cpp b/src/deluge/model/action/action_logger.cpp
+--- a/src/deluge/model/action/action_logger.cpp
++++ b/src/deluge/model/action/action_logger.cpp
+@@ -36,6 +36,7 @@
+ #include "model/clip/instrument_clip.h"
+ #include "model/clip/instrument_clip_minder.h"
+ #include "model/consequence/consequence_clip_begin_linear_record.h"
++#include "model/consequence/consequence_clip_length.h"
+ #include "model/consequence/consequence_note_array_change.h"
+ #include "model/consequence/consequence_param_change.h"
+ #include "model/consequence/consequence_performance_view_press.h"
+@@ -84,7 +85,20 @@
+ }
+ 
+ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addToExistingIfPossible) {
++	return getNewActionInternal(newActionType, addToExistingIfPossible, nullptr, nullptr);
++}
+ 
++Action* ActionLogger::getNewActionForAudioClipMarkerEdit(Clip* clip, uint64_t* markerValue) {
++	if (!currentSong || !clip || clip->type != ClipType::AUDIO || clip != getCurrentClip() || !markerValue
++	    || getCurrentUI() != &audioClipView) {
++		return nullptr;
++	}
++	return getNewActionInternal(ActionType::AUDIO_CLIP_MARKER_EDIT, ActionAddition::ALLOWED, clip, markerValue);
++}
++
++Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddition addToExistingIfPossible,
++                                           Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange) {
++
+ 	if (!currentSong) {
+ 		return nullptr;
+ 	}
+@@ -126,6 +140,7 @@
+ 	else if (addToExistingIfPossible != ActionAddition::NOT_ALLOWED && firstAction[BEFORE]
+ 	         && firstAction[BEFORE]->openForAdditions && firstAction[BEFORE]->type == newActionType
+ 	         && firstAction[BEFORE]->view == getCurrentUI()
++	         && (!clipRequiredForAddition || firstAction[BEFORE]->currentClip == clipRequiredForAddition)
+ 	         && (addToExistingIfPossible == ActionAddition::ALLOWED
+ 	             || firstAction[BEFORE]->creationTime == AudioEngine::audioSampleTimer)) {
+ 		newAction = firstAction[BEFORE];
+@@ -133,7 +148,6 @@
+ 
+ 	// If we can't do that...
+ 	else {
+-
+ 		// And make a new one
+ 		void* actionMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(Action));
+ 
+@@ -185,6 +199,23 @@
+ 		actionNeedsCommit = true;
+ 	}
+ 
++	// Marker edits are committed to history only after both the action and its exact reversible state exist. This keeps
++	// an allocation failure from consuming Redo or leaving an empty marker-edit action ahead of an unchanged model.
++	if (markerValueForClipLengthChange) {
++		ConsequenceClipLength* consequence =
++		    newAction->recordClipLengthChange(clipRequiredForAddition, clipRequiredForAddition->loopLength);
++		if (!consequence
++		    || !consequence->recordMarkerValueForReversion(markerValueForClipLengthChange,
++		                                                   *markerValueForClipLengthChange)) {
++			if (actionNeedsCommit) {
++				newAction->prepareForDestruction(BEFORE, currentSong);
++				newAction->~Action();
++				delugeDealloc(newAction);
++			}
++			return nullptr;
++		}
++	}
++
+ 	// Preserve history until the new action and all its clip snapshots exist.
+ 	if (actionNeedsCommit) {
+ 		deleteLastActionIfEmpty();
+diff --git a/src/deluge/model/action/action_logger.h b/src/deluge/model/action/action_logger.h
+index 4c8370c7bee2644d44b46956e8a5c48780866393..9dd4995618ede31625cb9f06c90dcf04938a0e76 100644
+--- a/src/deluge/model/action/action_logger.h
++++ b/src/deluge/model/action/action_logger.h
+@@ -25,6 +25,7 @@
+ class ParamCollection;
+ class Sound;
+ class ModelStack;
++class Clip;
+ 
+ enum class ActionAddition {
+ 	NOT_ALLOWED,
+@@ -39,6 +40,9 @@ public:
+ 	// warning - super not thread safe
+ 	Action* getNewAction(ActionType newActionType,
+ 	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);
++	// Call before changing either the raw marker or Clip length. A non-null result already owns their original values;
++	// failure leaves the Undo and Redo queues unchanged.
++	Action* getNewActionForAudioClipMarkerEdit(Clip* clip, uint64_t* markerValue);
+ 	void recordUnautomatedParamChange(ModelStackWithAutoParam const* modelStack,
+ 	                                  ActionType actionType = ActionType::PARAM_UNAUTOMATED_VALUE_CHANGE);
+ 	void recordSwingChange(int8_t swingBefore, int8_t swingAfter);
+@@ -61,6 +65,8 @@ public:
+ 
+ private:
+ 	ActionType getParameterChangeActionType() const;
++	Action* getNewActionInternal(ActionType newActionType, ActionAddition addToExistingIfPossible,
++	                             Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange);
+ 	void revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time);
+ 	void deleteLastActionIfEmpty();
+ 	void deleteLastAction();
+diff --git a/src/deluge/model/consequence/consequence_clip_length.cpp b/src/deluge/model/consequence/consequence_clip_length.cpp
+index 87fdc349c8cb7a55ed3ad62839d90d5da12021dc..b6a145c016a01558e77d2dd5b288f4b67e23c587 100644
+--- a/src/deluge/model/consequence/consequence_clip_length.cpp
++++ b/src/deluge/model/consequence/consequence_clip_length.cpp
+@@ -26,6 +26,17 @@ ConsequenceClipLength::ConsequenceClipLength(Clip* newClip, int32_t oldLength) {
+ 	clip = newClip;
+ 	lengthToRevertTo = oldLength;
+ 	pointerToMarkerValue = nullptr;
++	markerValueToRevertTo = 0;
++}
++
++bool ConsequenceClipLength::recordMarkerValueForReversion(uint64_t* markerValue, uint64_t valueBeforeEdit) {
++	if (pointerToMarkerValue) {
++		return pointerToMarkerValue == markerValue;
++	}
++
++	pointerToMarkerValue = markerValue;
++	markerValueToRevertTo = valueBeforeEdit;
++	return true;
+ }
+ 
+ Error ConsequenceClipLength::revert(TimeType time, ModelStack* modelStack) {
+diff --git a/src/deluge/model/consequence/consequence_clip_length.h b/src/deluge/model/consequence/consequence_clip_length.h
+index 64ce2a66faa7609994978416cdbcfec864b94b86..be3b88603b51a02a89c1f561e20c9ec0f998468d 100644
+--- a/src/deluge/model/consequence/consequence_clip_length.h
++++ b/src/deluge/model/consequence/consequence_clip_length.h
+@@ -26,6 +26,7 @@ class ConsequenceClipLength final : public Consequence {
+ public:
+ 	ConsequenceClipLength(Clip* newClip, int32_t oldLength);
+ 	Error revert(TimeType time, ModelStack* modelStack) override;
++	bool recordMarkerValueForReversion(uint64_t* markerValue, uint64_t valueBeforeEdit);
+ 
+ 	Clip* clip;
+ 	int32_t lengthToRevertTo;

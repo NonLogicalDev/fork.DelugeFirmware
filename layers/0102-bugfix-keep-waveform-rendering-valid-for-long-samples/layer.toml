@@ -1,0 +1,31 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: correct waveform bounds for long and reversed samples
+
+For long samples, waveform column and viewport positions could overflow 32-bit arithmetic.
+At some zoom levels the waveform could disappear, and a saved viewport could wrap. Reversed
+single-row rendering also used incorrect endpoints for its half-open column range.
+
+Correct the rendering and navigation limits:
+
+- Use wider position arithmetic for waveform peaks and viewport navigation. Reject invalid
+  or overflowing positions before indexing.
+- Use the valid length of loaded samples and recordings in progress. For a zero-length
+  sample, use a maximum zoom of one and a scroll limit of zero.
+- Save viewport coordinates only if they are in the limits of the saved fields.
+
+For reversed single-row rendering, map [start, end) to [width - end, width - start).
+This keeps the column count and the bounds of the display. Reject invalid column ranges
+before access to cached peaks. Add tests for boundaries, overflow, and partial ranges.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

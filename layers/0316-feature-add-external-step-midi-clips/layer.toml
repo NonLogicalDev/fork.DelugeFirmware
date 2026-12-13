@@ -1,0 +1,52 @@
+[layer]
+depends-on = [
+  "0307-feature-add-midi-sustain-pedal-feature-flag",
+  "0203-foundation-local-save-schema",
+]
+
+[vcs]
+commit-msg = """
+feat: add external step MIDI Clips
+
+Add an opt-in External Step clock mode for forward Session MIDI-Out Clips. Each Clip can
+learn separate Step and Reset inputs by MIDI device, physical channel, message type, and
+number. Note and CC inputs trigger on rising edges. Each matching Program Change is an
+edge. Clips can share controls or use different controls. Process Reset before Step when
+one event matches both.
+
+- Emit position zero on the first step after launch or reset. Later pulses advance by the
+  selected quarter, eighth, sixteenth, or thirty-second note. Emit notes and MIDI
+  automation at pulse boundaries without changes to stored events.
+- Leave the affected control or Clip inactive for unsupported timing or conflicting input
+  mappings. A qualified clock loss cuts owned notes but keeps the phase for the next pulse.
+- Save the mode, step size, and bindings. Keep transient pulse state separate. Mark Songs
+  with External Step Clips with local save schema 1. Firmware that cannot read this schema
+  refuses the Song and does not use Song timing.
+
+Global Play enables the Clip but the Song clock does not advance it. Reset cuts notes
+owned by the Clip and returns it to the position before step zero, even while transport is
+stopped. Stop, mute, output changes, and feature disable also clean up owned notes and
+held input state.
+
+At a pulse boundary, process due note-offs before note-ons. Events between boundaries
+wait for the next pulse without changing their saved positions. A short note lasts at
+least one pulse. If several starts in one row fall on the same boundary, emit the latest.
+The mode does not provide sub-pulse swing, smooth automation, arpeggiators, or MPE timing.
+
+MIDI Learn and existing mapped controls take priority. A conflicting Step or Reset stays
+saved but inactive; an owned input does not leak into normal audition, recording, MIDI
+Follow, or MIDI Thru. Qualify a stable clock before using a timeout to cut owned notes.
+After a qualified clock loss, keep the Clip phase and continue from it on the next pulse.
+
+Save bindings and mode with the Clip, but not held input, phase, or pending note-offs.
+Only forward Session MIDI-Out Clips with supported timing can use this mode. Non-MIDI
+outputs return to Song clock mode. Preserve normal Song-clocked Clips and MIDI behavior.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

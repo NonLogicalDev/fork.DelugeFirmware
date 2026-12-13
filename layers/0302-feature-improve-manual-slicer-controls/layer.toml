@@ -1,0 +1,25 @@
+[layer]
+depends-on = ["0301-feature-add-manual-slicer-kit-creation-option"]
+
+[vcs]
+commit-msg = """
+feat: add coarse movement and preview stop to Manual Slicer
+
+Move the selected boundary by 100 samples per horizontal encoder detent, as before.
+Move it by 1,000 samples per detent when the encoder is held. Shift alone no longer
+selects the previous 10-sample step. Limit the boundary to its neighbors, including at
+the ends of the slice list.
+
+Use a held encoder with another input as an editing gesture. Consume the matching release
+so it does not also change modes, including when storage activity defers the turn. A bare
+tap changes the slicer mode where that control is available. Pads remain available for
+selection and audition while the encoder is held.
+
+Shift + Back stops the Manual Slicer preview without leaving the editor or discarding
+slice positions. It does not stop unrelated sequenced Kit voices. Plain Back retains its
+usual exit behavior.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

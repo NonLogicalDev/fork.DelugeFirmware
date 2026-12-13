@@ -1,0 +1,31 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add Panic action and five-Shift gesture
+
+Add Panic as the first item in the global Settings menu. The shared audio-engine action:
+
+- Stops playback, notes, auditions, browser preview, recording, and stem export.
+- Clears runtime effects, including delay, stutter, and reverb tails.
+- Resets effect and monitoring state to stop feedback and pending recording.
+
+Abort an unfinished recording or export. The action changes live state, not saved project
+content. Keep saved samples, sequences, settings, and Undo history. Do not clear the raw
+hardware output buffer; already queued audio can finish during normal buffer latency.
+
+Run Panic after five Shift presses, with no more than 500 ms between presses. The first
+four presses retain normal Shift behavior. A different button or grid pad press resets the
+sequence; encoder turns do not. If a card routine is active, wait until it ends. Clear
+sticky Shift and suppress the final release to prevent a latched Shift state. Show the
+existing stopped feedback after Panic runs.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

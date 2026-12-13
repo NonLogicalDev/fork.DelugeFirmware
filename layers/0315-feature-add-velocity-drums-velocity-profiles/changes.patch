@@ -1,0 +1,394 @@
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+index a923d8f058cd247870b8ff17a22f77121aa77465..8fcdb7183b8aa59e819726fbffcc6634c88bc394 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+@@ -81,3 +81,14 @@ KeyboardScreen::KeyboardScreen() {
+ 	lastNotesState = {0};
+ }
++
++bool KeyboardScreen::velocityDrumsOwnsScaleModifier() {
++	return getCurrentOutputType() == OutputType::KIT
++	       && getCurrentInstrumentClip()->keyboardState.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeDrums;
++}
++
++void KeyboardScreen::clearVelocityDrumsScaleGesture() {
++	velocityDrumsScalePressOwned = false;
++	velocityDrumsScaleGestureUsed = false;
++	velocityDrumsScaleBlockedByLoad = false;
++}
+ 
+@@ -506,8 +517,30 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
+ 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 	}
+ 
++	if (b == LOAD && on && velocityDrumsScalePressOwned) {
++		velocityDrumsScaleBlockedByLoad = true;
++	}
++
+ 	// Scale mode button
+ 	if (b == SCALE_MODE) {
++		if (on && velocityDrumsOwnsScaleModifier()) {
++			velocityDrumsScalePressOwned = true;
++			velocityDrumsScaleGestureUsed = false;
++			velocityDrumsScaleBlockedByLoad =
++			    Buttons::isButtonPressed(LOAD) || currentUIMode == UI_MODE_HOLDING_LOAD_BUTTON;
++			return ActionResult::DEALT_WITH;
++		}
++
++		if (!on && velocityDrumsScalePressOwned) {
++			bool shouldReportProfile =
++			    !velocityDrumsScaleGestureUsed && !velocityDrumsScaleBlockedByLoad && velocityDrumsOwnsScaleModifier();
++			clearVelocityDrumsScaleGesture();
++			if (shouldReportProfile) {
++				keyboard_layout_velocity_drums.displayVelocityProfile();
++			}
++			return ActionResult::DEALT_WITH;
++		}
++
+ 		if ((getCurrentOutputType() == OutputType::KIT)) {
+ 			// Kits can't do scales!
+ 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KEYBOARD_VIEW_CANT_ENTER_SCALE));
+@@ -709,6 +742,18 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
+ 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Allow sometimes.
+ 	}
+ 
++	if (velocityDrumsScalePressOwned && !Buttons::isButtonPressed(deluge::hid::button::SCALE_MODE)) {
++		clearVelocityDrumsScaleGesture();
++	}
++
++	if (offset != 0 && velocityDrumsScalePressOwned && Buttons::isButtonPressed(deluge::hid::button::SCALE_MODE)
++	    && !velocityDrumsScaleBlockedByLoad && velocityDrumsOwnsScaleModifier()) {
++		velocityDrumsScaleGestureUsed = true;
++		keyboard_layout_velocity_drums.adjustFixedVelocity(offset);
++		requestRendering();
++		return ActionResult::DEALT_WITH;
++	}
++
+ 	if (Buttons::isShiftButtonPressed() && currentUIMode == UI_MODE_NONE) {
+ 		getCurrentInstrumentClip()->colourOffset += offset;
+ 		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+@@ -726,6 +771,17 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
+ }
+ 
+ ActionResult KeyboardScreen::horizontalEncoderAction(int32_t offset) {
++	if (velocityDrumsScalePressOwned && !Buttons::isButtonPressed(deluge::hid::button::SCALE_MODE)) {
++		clearVelocityDrumsScaleGesture();
++	}
++
++	if (offset != 0 && velocityDrumsScalePressOwned && Buttons::isButtonPressed(deluge::hid::button::SCALE_MODE)
++	    && !velocityDrumsScaleBlockedByLoad && velocityDrumsOwnsScaleModifier()) {
++		velocityDrumsScaleGestureUsed = true;
++		keyboard_layout_velocity_drums.adjustVelocityProfile(offset);
++		requestRendering();
++		return ActionResult::DEALT_WITH;
++	}
+ 
+ 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(
+ 	    offset, (Buttons::isShiftButtonPressed() && isUIModeWithinRange(padActionUIModes)), pressedPads,
+@@ -869,6 +925,9 @@ bool KeyboardScreen::opened() {
+ }
+ 
+ void KeyboardScreen::focusRegained() {
++	if (!Buttons::isButtonPressed(deluge::hid::button::SCALE_MODE)) {
++		clearVelocityDrumsScaleGesture();
++	}
+ 	keyboardButtonUsed = true; // Ensure we don't leave the mode on button up
+ 	InstrumentClipMinder::focusRegained();
+ 	setLedStates();
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+index 680ba2c7b327f220b63aca0f4effdb8de9218421..c7ed92158eecca520e5b38160bac63c5285661df 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+@@ -89,2 +89,4 @@ private:
+ 	void selectLayout(int8_t offset);
++	bool velocityDrumsOwnsScaleModifier();
++	void clearVelocityDrumsScaleGesture();
+ 	void enterScaleMode(int32_t selectedRootNote = kDefaultCalculateRootNote);
+@@ -102,6 +104,9 @@ private:
+ 	bool keyboardButtonUsed = false;
+ 	bool yEncoderActive = false;
+ 	bool xEncoderActive = false;
++	bool velocityDrumsScalePressOwned = false;
++	bool velocityDrumsScaleGestureUsed = false;
++	bool velocityDrumsScaleBlockedByLoad = false;
+ };
+ }; // namespace deluge::gui::ui::keyboard
+ 
+diff --git a/src/deluge/gui/ui/keyboard/layout/velocity_drums.cpp b/src/deluge/gui/ui/keyboard/layout/velocity_drums.cpp
+index 3dc7a3cfbe227ffd65c55de96b551f38937b7ca3..0e880dbf25e09b5c570ccebcd5187f01dbbde72d 100644
+--- a/src/deluge/gui/ui/keyboard/layout/velocity_drums.cpp
++++ b/src/deluge/gui/ui/keyboard/layout/velocity_drums.cpp
+@@ -24,6 +24,25 @@
+ 
+ namespace deluge::gui::ui::keyboard::layout {
+ 
++uint8_t KeyboardLayoutVelocityDrums::velocityFromCoords(int32_t x, int32_t y, uint32_t edge_size_x,
++                                                        uint32_t edge_size_y) {
++	uint8_t fullVelocity = legacyVelocityFromCoords(x, y, edge_size_x, edge_size_y) >> 1;
++	uint32_t blockWidth = edge_size_x;
++	uint32_t localX = x % edge_size_x;
++	if (edge_size_x > 1 && edge_size_x % 2 == 1) {
++		uint32_t xLimit = kDisplayWidth - 2 - edge_size_x;
++		bool widenedFinalBlock = x > xLimit;
++		if (widenedFinalBlock) {
++			blockWidth++;
++			localX = x - xLimit - 1;
++		}
++	}
++
++	KeyboardStateDrums& state = getState().drums;
++	return velocityFromDrumsProfile(state.velocity_profile, localX, y % edge_size_y, blockWidth, edge_size_y,
++	                                state.fixed_velocity, fullVelocity);
++}
++
+ void KeyboardLayoutVelocityDrums::evaluatePads(PressedPad presses[kMaxNumKeyboardPadPresses]) {
+ 	currentNotesState = NotesState{}; // Erase active notes
+ 
+@@ -52,8 +71,7 @@ void KeyboardLayoutVelocityDrums::evaluatePads(PressedPad presses[kMaxNumKeyboar
+ 			continue; // save calculation time if press was on an unlit pad. Is there a way to prevent
+ 			          // re-rendering?
+ 		}
+-		uint32_t velocity =
+-		    (velocityFromCoords(x, y, edge_size_x, edge_size_y) >> 1); // uses bitshift to divide by two, to get 0-127
++		uint32_t velocity = velocityFromCoords(x, y, edge_size_x, edge_size_y);
+ 		// D_PRINTLN("note, velocity: %d, %d", note, velocity);
+ 		auto note_on_idx = currentNotesState.enableNote(note, velocity);
+ 		// enableNote returns `count` (>= the number of tracked notes) when the note could not be added - either
+@@ -90,6 +108,61 @@ void KeyboardLayoutVelocityDrums::evaluatePads(PressedPad presses[kMaxNumKeyboar
+ 	}
+ }
+ 
++void KeyboardLayoutVelocityDrums::displayVelocityProfile() {
++	KeyboardStateDrums& state = getState().drums;
++	VelocityDrumsProfile profile = velocityDrumsProfileFromValue(static_cast<int32_t>(state.velocity_profile));
++
++	DEF_STACK_STRING_BUF(buffer, 24);
++	if (display->haveOLED()) {
++		buffer.append("Velocity: ");
++	}
++	switch (profile) {
++	case VelocityDrumsProfile::Full:
++		buffer.append(display->haveOLED() ? "Full" : "FULL");
++		break;
++	case VelocityDrumsProfile::Four:
++		buffer.append("4");
++		break;
++	case VelocityDrumsProfile::Two:
++		buffer.append("2");
++		break;
++	case VelocityDrumsProfile::Fixed:
++		buffer.append(display->haveOLED() ? "Fixed " : "F");
++		buffer.appendInt(velocityDrumsFixedVelocityFromValue(state.fixed_velocity));
++		break;
++	}
++	display->displayPopup(buffer.c_str());
++}
++
++void KeyboardLayoutVelocityDrums::adjustVelocityProfile(int32_t offset) {
++	if (offset == 0) {
++		return;
++	}
++
++	KeyboardStateDrums& state = getState().drums;
++	constexpr int32_t kProfileCount = static_cast<int32_t>(VelocityDrumsProfile::Fixed) + 1;
++	int32_t nextProfile =
++	    static_cast<int32_t>(velocityDrumsProfileFromValue(static_cast<int32_t>(state.velocity_profile)));
++	nextProfile = (nextProfile + offset) % kProfileCount;
++	if (nextProfile < 0) {
++		nextProfile += kProfileCount;
++	}
++	state.velocity_profile = static_cast<VelocityDrumsProfile>(nextProfile);
++	displayVelocityProfile();
++}
++
++void KeyboardLayoutVelocityDrums::adjustFixedVelocity(int32_t offset) {
++	if (offset == 0) {
++		return;
++	}
++
++	KeyboardStateDrums& state = getState().drums;
++	int32_t fixedVelocity = velocityDrumsFixedVelocityFromValue(state.fixed_velocity);
++	state.fixed_velocity = clampVelocityDrumsFixedVelocity(fixedVelocity + offset);
++	state.velocity_profile = VelocityDrumsProfile::Fixed;
++	displayVelocityProfile();
++}
++
+ void KeyboardLayoutVelocityDrums::handleVerticalEncoder(int32_t offset) {
+ 	PressedPad pressedPad{};
+ 	uint32_t edge_size_x = zoom_arr[getState().drums.zoom_level][0];
+@@ -140,9 +213,10 @@ void KeyboardLayoutVelocityDrums::handleHorizontalEncoder(int32_t offset, bool s
+ void KeyboardLayoutVelocityDrums::renderPads(RGB image[][kDisplayWidth + kSideBarWidth]) {
+ 	// D_PRINTLN("render pads");
+ 	uint32_t highest_clip_note = getHighestClipNote();
+-	uint32_t offset = getState().drums.scroll_offset;
++	KeyboardStateDrums& state = getState().drums;
++	uint32_t offset = state.scroll_offset;
+ 	uint32_t offset2 = getCurrentInstrumentClip()->colourOffset + 60;
+-	uint32_t zoom_level = getState().drums.zoom_level;
++	uint32_t zoom_level = state.zoom_level;
+ 	uint32_t edge_size_x = zoom_arr[zoom_level][0];
+ 	uint32_t edge_size_y = zoom_arr[zoom_level][1];
+ 	uint32_t pad_area_1 = edge_size_x * edge_size_y;
+@@ -175,15 +249,47 @@ void KeyboardLayoutVelocityDrums::renderPads(RGB image[][kDisplayWidth + kSideBa
+ 				uint32_t pad_area = x_adjust ? pad_area_2 : pad_area_1;
+ 				float intensity_increment = x_adjust ? intensity_increment_2 : intensity_increment_1;
+ 				float colour_intensity = initial_intensity;
++				std::array<uint8_t, 4> cachedVelocities{};
++				std::array<float, 4> cachedIntensities{};
++				uint32_t cachedIntensityCount = 0;
++				auto intensityForVelocity = [&](uint8_t mappedVelocity) {
++					for (uint32_t index = 0; index < cachedIntensityCount; ++index) {
++						if (cachedVelocities[index] == mappedVelocity) {
++							return cachedIntensities[index];
++						}
++					}
++
++					uint32_t intensityIndex = velocityDrumsIntensityIndex(mappedVelocity, pad_area);
++					float intensity = 1;
++					if (intensityIndex != pad_area - 1) {
++						intensity = initial_intensity;
++						for (uint32_t step = 0; step < intensityIndex; ++step) {
++							intensity *= intensity_increment;
++						}
++					}
++
++					if (cachedIntensityCount < cachedVelocities.size()) {
++						cachedVelocities[cachedIntensityCount] = mappedVelocity;
++						cachedIntensities[cachedIntensityCount] = intensity;
++						cachedIntensityCount++;
++					}
++					return intensity;
++				};
+ 				uint32_t x2 = 0;
+ 				uint32_t y2 = 0;
+ 				for (int32_t i = 0; i < pad_area; ++i) {
++					float renderedIntensity = colour_intensity;
++					if (state.velocity_profile != VelocityDrumsProfile::Full) {
++						uint8_t mappedVelocity = velocityFromDrumsProfile(state.velocity_profile, x2, y2, edge_size_x2,
++						                                                  edge_size_y, state.fixed_velocity, 0);
++						renderedIntensity = intensityForVelocity(mappedVelocity);
++					}
+ 					if (disabled_pad)
+ 						image[y + y2][x + x2] = colours::black;
+ 					else {
+ 						image[y + y2][x + x2] =
+-						    note_colour.transform([brightness_factor, colour_intensity](uint8_t chan) {
+-							    return (chan * brightness_factor * colour_intensity);
++						    note_colour.transform([brightness_factor, renderedIntensity](uint8_t chan) {
++							    return (chan * brightness_factor * renderedIntensity);
+ 						    });
+ 					}
+ 					x2++;
+@@ -200,11 +306,22 @@ void KeyboardLayoutVelocityDrums::renderPads(RGB image[][kDisplayWidth + kSideBa
+ 			else {
+ 				if (note > highest_clip_note)
+ 					image[y][x] = colours::black;
+-				else if (note_enabled)
+-					image[y][x] =
+-					    note_colour.transform([brightness_factor](uint8_t chan) { return (chan * brightness_factor); });
+-				else
+-					image[y][x] = note_colour;
++				else if (state.velocity_profile == VelocityDrumsProfile::Full) {
++					if (note_enabled)
++						image[y][x] = note_colour.transform(
++						    [brightness_factor](uint8_t chan) { return (chan * brightness_factor); });
++					else
++						image[y][x] = note_colour;
++				}
++				else {
++					float velocityBrightness = 1;
++					uint8_t mappedVelocity =
++					    velocityFromDrumsProfile(state.velocity_profile, 0, 0, 1, 1, state.fixed_velocity, 0);
++					velocityBrightness = static_cast<float>(mappedVelocity) / 127;
++					image[y][x] = note_colour.transform([brightness_factor, velocityBrightness](uint8_t chan) {
++						return chan * brightness_factor * velocityBrightness;
++					});
++				}
+ 			}
+ 			note++;
+ 		}
+diff --git a/src/deluge/gui/ui/keyboard/layout/velocity_drums.h b/src/deluge/gui/ui/keyboard/layout/velocity_drums.h
+index 9eff4b65303edff8c302318b5a21bfffb2d2def0..2d1da1538c06ce467571063e4a38a835665dab2d 100644
+--- a/src/deluge/gui/ui/keyboard/layout/velocity_drums.h
++++ b/src/deluge/gui/ui/keyboard/layout/velocity_drums.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "gui/ui/keyboard/layout.h"
++#include "gui/ui/keyboard/layout/velocity_drums_profile.h"
+ 
+ namespace deluge::gui::ui::keyboard::layout {
+ 
+@@ -38,6 +39,9 @@ public:
+ 	void handleVerticalEncoder(int32_t offset) override;
+ 	void handleHorizontalEncoder(int32_t offset, bool shiftEnabled, PressedPad presses[kMaxNumKeyboardPadPresses],
+ 	                             bool encoderPressed = false) override;
++	void adjustVelocityProfile(int32_t offset);
++	void adjustFixedVelocity(int32_t offset);
++	void displayVelocityProfile();
+ 
+ 	void renderPads(RGB image[][kDisplayWidth + kSideBarWidth]) override;
+ 
+@@ -46,7 +50,9 @@ public:
+ 	bool supportsKit() override { return true; }
+ 
+ private:
+-	inline uint8_t velocityFromCoords(int32_t x, int32_t y, uint32_t edge_size_x, uint32_t edge_size_y) {
++	uint8_t velocityFromCoords(int32_t x, int32_t y, uint32_t edge_size_x, uint32_t edge_size_y);
++
++	inline uint8_t legacyVelocityFromCoords(int32_t x, int32_t y, uint32_t edge_size_x, uint32_t edge_size_y) {
+ 		uint32_t velocity = 0;
+ 		if (edge_size_x == 1) {
+ 			// No need to do a lot of calculations or use max velocity for only one option.
+diff --git a/src/deluge/gui/ui/keyboard/state_data.h b/src/deluge/gui/ui/keyboard/state_data.h
+index d9835ce266fc911c9f76a04f3212ddda841d1268..2751ca883acb774e693b148accb1e2114feffe39 100644
+--- a/src/deluge/gui/ui/keyboard/state_data.h
++++ b/src/deluge/gui/ui/keyboard/state_data.h
+@@ -19,6 +19,7 @@
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/keyboard/chords.h"
+ #include "gui/ui/keyboard/layout/column_control_state.h"
++#include "gui/ui/keyboard/layout/velocity_drums_profile.h"
+ #include "storage/flash_storage.h"
+ 
+ namespace deluge::gui::ui::keyboard {
+@@ -32,6 +33,8 @@ struct KeyboardStateIsomorphic {
+ struct KeyboardStateDrums {
+ 	int32_t scroll_offset = 0;
+ 	int32_t zoom_level = 8;
++	VelocityDrumsProfile velocity_profile = VelocityDrumsProfile::Full;
++	uint8_t fixed_velocity = kDefaultVelocityDrumsFixedVelocity;
+ };
+ 
+ constexpr int32_t kDefaultInKeyRowInterval = 3;
+diff --git a/src/deluge/model/clip/instrument_clip.cpp b/src/deluge/model/clip/instrument_clip.cpp
+index f667824ce0010a1efae282ebfd55834e83d4a599..f0b1b665d29951dfed109b45233da69dbd6b2a9e 100644
+--- a/src/deluge/model/clip/instrument_clip.cpp
++++ b/src/deluge/model/clip/instrument_clip.cpp
+@@ -2393,6 +2393,8 @@ void InstrumentClip::writeDataToFile(Serializer& writer, Song* song) {
+ 	writer.writeAttribute("keyboardRowInterval", keyboardState.isomorphic.rowInterval);
+ 	writer.writeAttribute("drumsScrollOffset", keyboardState.drums.scroll_offset);
+ 	writer.writeAttribute("drumsZoomLevel", keyboardState.drums.zoom_level);
++	writer.writeAttribute("drumsVelocityProfile", static_cast<int32_t>(keyboardState.drums.velocity_profile));
++	writer.writeAttribute("drumsFixedVelocity", keyboardState.drums.fixed_velocity);
+ 	writer.writeAttribute("inKeyScrollOffset", keyboardState.inKey.scrollOffset);
+ 	writer.writeAttribute("inKeyRowInterval", keyboardState.inKey.rowInterval);
+ 
+@@ -2588,6 +2590,17 @@ someError:
+ 			keyboardState.drums.zoom_level = reader.readTagOrAttributeValueInt();
+ 		}
+ 
++		else if (!strcmp(tagName, "drumsVelocityProfile")) {
++			int32_t rawProfile = reader.readTagOrAttributeValueInt();
++			keyboardState.drums.velocity_profile = deluge::gui::ui::keyboard::velocityDrumsProfileFromValue(rawProfile);
++		}
++
++		else if (!strcmp(tagName, "drumsFixedVelocity")) {
++			int32_t rawFixedVelocity = reader.readTagOrAttributeValueInt();
++			keyboardState.drums.fixed_velocity =
++			    deluge::gui::ui::keyboard::velocityDrumsFixedVelocityFromValue(rawFixedVelocity);
++		}
++
+ 		else if (!strcmp(tagName, "inKeyScrollOffset")) {
+ 			keyboardState.inKey.scrollOffset = reader.readTagOrAttributeValueInt();
+ 		}

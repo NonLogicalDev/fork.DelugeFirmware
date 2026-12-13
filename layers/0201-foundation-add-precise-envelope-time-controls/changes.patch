@@ -1,0 +1,76 @@
+diff --git a/src/deluge/gui/menu_item/envelope/envelope_menu.h b/src/deluge/gui/menu_item/envelope/envelope_menu.h
+index 40a2332c412cdf96e053c27ceb81dec953d6fb27..75206135c0f8ae58c74c3ec2cc38289e9d44421f 100644
+--- a/src/deluge/gui/menu_item/envelope/envelope_menu.h
++++ b/src/deluge/gui/menu_item/envelope/envelope_menu.h
+@@ -19,6 +19,7 @@
+ #include "gui/menu_item/horizontal_menu.h"
+ #include "hid/display/oled.h"
+ #include "segment.h"
++#include "time_value.h"
+ 
+ using namespace deluge::hid::display;
+ 
+@@ -32,11 +33,15 @@ public:
+ 	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+ 
+ 	void renderMenuItems(std::span<MenuItem*> items, const MenuItem* currentItem) override {
+-		// Get the values in 0-50 range
+-		const int32_t attack = static_cast<Segment*>(items[0])->getValue();
+-		const int32_t decay = static_cast<Segment*>(items[1])->getValue();
+-		const int32_t sustain = static_cast<Segment*>(items[2])->getValue();
+-		const int32_t release = static_cast<Segment*>(items[3])->getValue();
++		// Time segments use hundredths; Sustain still uses whole units. Keep fine fractions in the graph.
++		const auto valueForGraph = [](MenuItem* item) {
++			auto* segment = static_cast<Segment*>(item);
++			return graphValue(segment->getValue(), segment->getMaxValue());
++		};
++		const float attack = valueForGraph(items[0]);
++		const float decay = valueForGraph(items[1]);
++		const float sustain = valueForGraph(items[2]);
++		const float release = valueForGraph(items[3]);
+ 
+ 		// Constants
+ 		constexpr int32_t padding_x = 4;
+diff --git a/src/deluge/gui/menu_item/envelope/segment.h b/src/deluge/gui/menu_item/envelope/segment.h
+index 800f630027ef1362299fabf07b1fc27460b45f78..8898f2eb1a880bc337f355457b841c51c83e720b 100644
+--- a/src/deluge/gui/menu_item/envelope/segment.h
++++ b/src/deluge/gui/menu_item/envelope/segment.h
+@@ -27,6 +27,9 @@ public:
+ 	    : PatchedParam(newName, title, newP, source_id), FormattedTitle(title, source_id + 1) {}
+ 
+ 	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
++	void selectEncoderAction(int32_t offset) override;
++	void drawValue() override;
++	[[nodiscard]] int32_t getMaxValue() const override { return isTime() ? 5000 : 50; }
+ 
+ 	void getColumnLabel(StringBuf& label) override {
+ 		const auto& shortNameString = getShortEnvelopeParamName(menu_item::PatchedParam::getP());
+@@ -34,6 +37,16 @@ public:
+ 	}
+ 
+ private:
++	bool isTime() const { return timeSegment_; }
++	void readCurrentValue() override;
++	int32_t getFinalValue() override;
++	void drawPixelsForOled() override;
++	void renderInHorizontalMenu(const SlotPosition& slot) override;
++	void getNotificationValue(StringBuf& value) override;
++	void appendTime(StringBuf& value);
++	int32_t rawValue_ = 0;
++	bool timeSegment_ = menu_item::PatchedParam::getP() != modulation::params::LOCAL_ENV_0_SUSTAIN;
++
+ 	static l10n::String getShortEnvelopeParamName(uint8_t param) {
+ 		using namespace deluge::modulation;
+ 		switch (param) {
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 2ac927bc91fe1d884dbd71b8596109ff26bc8a1a..61bc4e0e143613d78099950a27869bc1e6f08206 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -86,6 +86,7 @@ add_executable(UnitTests
+         lfo_tests.cpp
+         scale_tests.cpp
+         value_scaling_tests.cpp
++        envelope_time_tests.cpp
+         clip_iterator_tests.cpp
+         function_tests.cpp
+         volume_param_gain_tests.cpp

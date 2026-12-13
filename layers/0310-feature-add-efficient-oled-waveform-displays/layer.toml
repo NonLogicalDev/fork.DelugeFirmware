@@ -1,0 +1,32 @@
+[layer]
+depends-on = [
+  "0305-feature-reuse-a-kit-from-manual-slice",
+  "0102-bugfix-keep-waveform-rendering-valid-for-long-samples",
+]
+
+[vcs]
+commit-msg = """
+feat: add efficient OLED waveform displays
+
+Show the visible sample outline and marker positions in the Sample Marker Editor. Add
+OLED waveform pages for Region and Manual Slicer modes. Show region or slice boundaries.
+Keep the display aligned with the pad viewport for zoom, scroll, and reversed samples.
+
+Measure 128 peak ranges by default, one per OLED column. A build-time setting can reduce
+the number to 16, 32, or 64. Keep each OLED range aligned with its pad column, including
+when the sample count does not divide evenly. At close zoom, reuse results for ranges that
+cover the same samples instead of inventing extra detail.
+
+Use available cached peaks and leave unavailable ranges blank until a later redraw. OLED
+drawing does not read storage, analyze samples, allocate memory, or render audio. Refresh
+when the viewport, selection, bounds, or other editing state changes; a static waveform
+does not need repeated display updates.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

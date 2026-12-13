@@ -1,0 +1,500 @@
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+index d235e64d70..c959ee2cb8 100644
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -836,6 +836,8 @@
+     "STRING_FOR_MONOPHONIC": "Monophonic",
+     "STRING_FOR_LEGATO": "Legato",
+     "STRING_FOR_CHOKE": "Choke",
++    "STRING_FOR_CHOKE_GROUP": "Choke group",
++    "STRING_FOR_CHOKE_GROUP_SHORT": "CHGP",
+     "STRING_FOR_MODULATE_WITH": "Modulate with",
+     "STRING_FOR_MODULATE_DEPTH": "Modulate depth",
+     "STRING_FOR_FORWARD": "Forward",
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+index 110760f2de..c9dc034a07 100644
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -849,6 +849,8 @@
+         {STRING_FOR_MONOPHONIC, "Monophonic"},
+         {STRING_FOR_LEGATO, "Legato"},
+         {STRING_FOR_CHOKE, "Choke"},
++        {STRING_FOR_CHOKE_GROUP, "Choke group"},
++        {STRING_FOR_CHOKE_GROUP_SHORT, "CHGP"},
+         {STRING_FOR_MODULATE_WITH, "Modulate with"},
+         {STRING_FOR_MODULATE_DEPTH, "Modulate depth"},
+         {STRING_FOR_FORWARD, "Forward"},
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+index 393de3a715..548927ac75 100644
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -912,6 +912,8 @@
+ 	STRING_FOR_MONOPHONIC,
+ 	STRING_FOR_LEGATO,
+ 	STRING_FOR_CHOKE,
++	STRING_FOR_CHOKE_GROUP,
++	STRING_FOR_CHOKE_GROUP_SHORT,
+ 	STRING_FOR_MODULATE_WITH,
+ 	STRING_FOR_MODULATE_DEPTH,
+ 	STRING_FOR_FORWARD,
+diff --git a/src/deluge/gui/menu_item/voice/polyphony.h b/src/deluge/gui/menu_item/voice/polyphony.h
+index ad8072c376..d0cfc663fc 100644
+--- a/src/deluge/gui/menu_item/voice/polyphony.h
++++ b/src/deluge/gui/menu_item/voice/polyphony.h
+@@ -17,7 +17,9 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "gui/menu_item/integer.h"
+ #include "gui/menu_item/selection.h"
++#include "gui/menu_item/voice/polyphony_policy.h"
+ #include "gui/ui/sound_editor.h"
+ #include "model/drum/drum.h"
+ #include "model/instrument/kit.h"
+@@ -28,6 +30,37 @@
+ #include <hid/display/oled.h>
+ 
+ namespace deluge::gui::menu_item::voice {
++class ChokeGroup final : public Integer {
++public:
++	using Integer::Integer;
++	void readCurrentValue() override {
++		auto* soundDrum = static_cast<SoundDrum*>(soundEditor.currentSound);
++		this->setValue(deluge::choke_group::normalize(soundDrum->chokeGroup));
++	}
++	void writeCurrentValue() override {
++		auto* soundDrum = static_cast<SoundDrum*>(soundEditor.currentSound);
++		deluge::choke_group::assignNormalized(soundDrum->chokeGroup, this->getValue());
++	}
++	[[nodiscard]] int32_t getMinValue() const override { return deluge::choke_group::kMinimum; }
++	[[nodiscard]] int32_t getMaxValue() const override { return deluge::choke_group::kMaximum; }
++	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return NUMBER; }
++	[[nodiscard]] std::string_view getName() const override {
++		return l10n::getView(polyphony_policy::chokeGroupTitle(display->haveOLED()));
++	}
++	bool isRelevant(ModControllableAudio*, int32_t) const override {
++		return soundEditor.editingKitRow() && soundEditor.currentSound->polyphonic == PolyphonyMode::CHOKE;
++	}
++
++protected:
++	void drawValue() override {
++		char text[4];
++		deluge::choke_group::formatSevenSegmentValue(this->getValue(), text);
++		display->setText(text);
++	}
++};
++
++extern ChokeGroup chokeGroupMenu;
++
+ class VoiceCount : public IntegerWithOff {
+ public:
+ 	using IntegerWithOff::IntegerWithOff;
+@@ -137,10 +170,15 @@
+ 		return options;
+ 	}
+ 	MenuItem* selectButtonPress() override {
+-		if (this->getValue<PolyphonyMode>() == PolyphonyMode::POLY) {
++		switch (polyphony_policy::detailMenuFor(this->getValue<PolyphonyMode>(), soundEditor.editingKitRow())) {
++		case polyphony_policy::DetailMenu::VOICE_COUNT:
+ 			return &polyphonicVoiceCountMenu;
++		case polyphony_policy::DetailMenu::CHOKE_GROUP:
++			return &chokeGroupMenu;
++		case polyphony_policy::DetailMenu::NONE:
++			return Selection::selectButtonPress();
+ 		}
+-		return Selection::selectButtonPress();
++		__builtin_unreachable();
+ 	}
+ 
+ 	void getColumnLabel(StringBuf& label) override {
+diff --git a/src/deluge/gui/ui/menus.cpp b/src/deluge/gui/ui/menus.cpp
+index 3adfe59372..f63a3a8b6e 100644
+--- a/src/deluge/gui/ui/menus.cpp
++++ b/src/deluge/gui/ui/menus.cpp
+@@ -454,6 +454,7 @@
+ 
+ PLACE_SDRAM_BSS voice::PolyphonyType polyphonyMenu{STRING_FOR_POLYPHONY};
+ PLACE_SDRAM_BSS voice::VoiceCount voice::polyphonicVoiceCountMenu{STRING_FOR_MAX_VOICES};
++PLACE_SDRAM_BSS voice::ChokeGroup voice::chokeGroupMenu{STRING_FOR_CHOKE_GROUP};
+ PLACE_SDRAM_BSS voice::Portamento portaMenu{STRING_FOR_PORTAMENTO};
+ PLACE_SDRAM_BSS voice::Priority priorityMenu{STRING_FOR_PRIORITY};
+ 
+diff --git a/src/deluge/model/drum/drum.h b/src/deluge/model/drum/drum.h
+index 50708ba359..59e2baf36f 100644
+--- a/src/deluge/model/drum/drum.h
++++ b/src/deluge/model/drum/drum.h
+@@ -79,8 +79,6 @@
+ 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) = 0;
+ 	virtual void drumWontBeRenderedForAWhile();
+ 	virtual std::string getDrumName() = 0;
+-	virtual void choke(ModelStackWithSoundFlags* modelStack) {} // modelStack can be NULL if you really insist
+-
+ 	void writeMIDICommandsToFile(Serializer& writer);
+ 	void writeDrumTagsToFile(Serializer& writer);
+ 	bool readDrumTagFromFile(Deserializer& reader, char const* tagName);
+diff --git a/src/deluge/model/instrument/kit.cpp b/src/deluge/model/instrument/kit.cpp
+index 83cc5bdb43..e51ff90f93 100644
+--- a/src/deluge/model/instrument/kit.cpp
++++ b/src/deluge/model/instrument/kit.cpp
+@@ -250,6 +250,17 @@
+ 	return true;
+ }
+ 
++deluge::project_compatibility::LocalSaveSchema Kit::requiredSaveSchema() const {
++	deluge::project_compatibility::LocalSaveSchemaRequirement requirement;
++	for (Drum* drum = firstDrum; drum; drum = drum->next) {
++		if (drum->type == DrumType::SOUND) {
++			auto* soundDrum = static_cast<SoundDrum*>(drum);
++			requirement.include(deluge::project_compatibility::requiredSchemaForChokeGroup(soundDrum->chokeGroup));
++		}
++	}
++	return requirement.value();
++}
++
+ void Kit::writeDrumToFile(Serializer& writer, Drum* thisDrum, ParamManager* paramManagerForDrum, bool savingSong,
+                           int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song) {
+ 	if (thisDrum == selectedDrum) {
+@@ -912,12 +923,6 @@
+ 	return messageUsed;
+ }
+ 
+-void Kit::choke() {
+-	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
+-		thisDrum->choke(nullptr);
+-	}
+-}
+-
+ void Kit::resyncLFOs(bool reset_state) {
+ 	for (Drum* thisDrum = firstDrum; thisDrum; thisDrum = thisDrum->next) {
+ 		if (thisDrum && thisDrum->type == DrumType::SOUND) {
+@@ -1303,29 +1308,46 @@
+ 		endDirectSoundDrumAudition(modelStack->song, static_cast<SoundDrum*>(drum));
+ 	}
+ 
++	auto startImmediately = [&](bool hasResolvedStart, Drum* drumToStart, auto&& start) {
++		return deluge::choke_group::performImmediateStart(
++		    hasResolvedStart,
++		    [&]() {
++			    if (drumToStart->type == DrumType::SOUND) {
++				    releaseChokeGroupBeforeImmediateStart(modelStack, static_cast<SoundDrum*>(drumToStart));
++			    }
++		    },
++		    start);
++	};
++
+ 	ArpeggiatorSettings* arpSettings = getArpSettings();
+ 	ArpReturnInstruction kitInstruction;
+ 	// Run everything by the Kit Arp...
+ 	int32_t drumIndex = -1;
+ 	if (activeClip == nullptr || arpSettings == nullptr) {
+-		drum->noteOn(modelStack, velocity, mpeValues, fromMIDIChannel, sampleSyncLength, ticksLate, samplesLate);
++		startImmediately(true, drum, [&]() {
++			drum->noteOn(modelStack, velocity, mpeValues, fromMIDIChannel, sampleSyncLength, ticksLate, samplesLate);
++		});
+ 		return;
+ 	}
+ 	NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->getNoteRowForDrum(drum, &drumIndex);
+ 	if (drumIndex != -1 && thisNoteRow->drum != nullptr) {
+ 		// Check if kit arp is bypassed
+ 		if (!thisNoteRow->drum->arpSettings.includeInKitArp) {
+-			thisNoteRow->drum->noteOn(modelStack, velocity, mpeValues, fromMIDIChannel, sampleSyncLength, ticksLate,
+-			                          samplesLate);
+-			return;
+-		}
+-		else if (thisNoteRow->drum->type == DrumType::SOUND) {
+-			ModelStackWithSoundFlags* modelStackWithSoundFlags = modelStack->addSoundFlags();
+-			if (!((SoundDrum*)thisNoteRow->drum)->allowNoteTails(modelStackWithSoundFlags, true)) {
+-				// If sound doesn't allow note tails, it cannot be included in the kit arp, as it doesn't produce note
+-				// offs and will get us stuck notes
++			startImmediately(true, thisNoteRow->drum, [&]() {
+ 				thisNoteRow->drum->noteOn(modelStack, velocity, mpeValues, fromMIDIChannel, sampleSyncLength, ticksLate,
+ 				                          samplesLate);
++			});
++			return;
++		}
++		else if (thisNoteRow->drum->type == DrumType::SOUND) {
++			ModelStackWithSoundFlags* modelStackWithSoundFlags = modelStack->addSoundFlags();
++			if (!((SoundDrum*)thisNoteRow->drum)->allowNoteTails(modelStackWithSoundFlags, true)) {
++				// If sound doesn't allow note tails, it cannot be included in the kit arp, as it doesn't produce note
++				// offs and will get us stuck notes
++				startImmediately(true, thisNoteRow->drum, [&]() {
++					thisNoteRow->drum->noteOn(modelStack, velocity, mpeValues, fromMIDIChannel, sampleSyncLength,
++					                          ticksLate, samplesLate);
++				});
+ 				return;
+ 			}
+ 		}
+@@ -1333,17 +1355,63 @@
+ 		// If kit arp not bypassed, execute instruction
+ 		kitInstruction.sampleSyncLengthOn = sampleSyncLength;
+ 		arpeggiator.noteOn(arpSettings, drumIndex, velocity, &kitInstruction, fromMIDIChannel, mpeValues);
+-		if (kitInstruction.arpNoteOn != nullptr && kitInstruction.arpNoteOn->noteCodeOnPostArp[0] != ARP_NOTE_NONE) {
+-			// Set the invertReverse flag for the drum arpeggiator
+-			thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = kitInstruction.invertReversed;
+-			// Do row note on
+-			thisNoteRow->drum->noteOn(modelStack, kitInstruction.arpNoteOn->velocity,
+-			                          kitInstruction.arpNoteOn->mpeValues, 0, sampleSyncLength, ticksLate, samplesLate);
++		bool hasResolvedStart = deluge::choke_group::hasResolvedImmediateStart(kitInstruction);
++		if (startImmediately(hasResolvedStart, thisNoteRow->drum, [&]() {
++			    // Set the invertReverse flag for the drum arpeggiator
++			    thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = kitInstruction.invertReversed;
++			    // Do row note on
++			    thisNoteRow->drum->noteOn(modelStack, kitInstruction.arpNoteOn->velocity,
++			                              kitInstruction.arpNoteOn->mpeValues, 0, sampleSyncLength, ticksLate,
++			                              samplesLate);
++		    })) {
+ 			kitInstruction.arpNoteOn->noteStatus[0] = ArpNoteStatus::PLAYING;
+ 		}
+ 	}
+ }
+ 
++void Kit::releaseChokeGroupBeforeImmediateStart(ModelStackWithThreeMainThings* modelStack, SoundDrum* triggeredDrum) {
++	if (!deluge::choke_group::participates(triggeredDrum->polyphonic)) {
++		return;
++	}
++
++	for (Drum* drum = firstDrum; drum; drum = drum->next) {
++		if (drum->type != DrumType::SOUND) {
++			continue;
++		}
++
++		auto* soundDrum = static_cast<SoundDrum*>(drum);
++		if (soundDrum == directlyAuditionedSoundDrum
++		    || !deluge::choke_group::matches(soundDrum->polyphonic, soundDrum->chokeGroup, triggeredDrum->chokeGroup)) {
++			continue;
++		}
++
++		if (soundDrum == triggeredDrum) {
++			soundDrum->releaseForChokeGroup(modelStack->addSoundFlags());
++			continue;
++		}
++
++		int32_t noteRowIndex = 0;
++		NoteRow* noteRow = activeClip
++		                       ? static_cast<InstrumentClip*>(activeClip)->getNoteRowForDrum(soundDrum, &noteRowIndex)
++		                       : nullptr;
++		ParamManager* paramManager =
++		    noteRow ? &noteRow->paramManager
++		            : modelStack->song->getBackedUpParamManagerPreferablyWithClip(soundDrum, activeClip);
++		if (!paramManager) {
++			paramManager = modelStack->song->findParamManagerForDrum(this, soundDrum);
++		}
++
++		char targetModelStackMemory[MODEL_STACK_MAX_SIZE];
++		ModelStackWithSoundFlags* targetModelStack =
++		    setupModelStackWithSong(targetModelStackMemory, modelStack->song)
++		        ->addTimelineCounter(activeClip)
++		        ->addNoteRow(noteRowIndex, noteRow)
++		        ->addOtherTwoThings(soundDrum, paramManager ? paramManager : modelStack->paramManager)
++		        ->addSoundFlags();
++		soundDrum->releaseForChokeGroup(targetModelStack);
++	}
++}
++
+ void Kit::noteOffPreKitArp(ModelStackWithThreeMainThings* modelStack, Drum* drum, int32_t velocity) {
+ 	ArpeggiatorSettings* arpSettings = getArpSettings();
+ 	ArpReturnInstruction kitInstruction;
+diff --git a/src/deluge/model/instrument/kit.h b/src/deluge/model/instrument/kit.h
+index 33db2414e0..95d9cd2d53 100644
+--- a/src/deluge/model/instrument/kit.h
++++ b/src/deluge/model/instrument/kit.h
+@@ -21,6 +21,8 @@
+ #include "dsp/stereo_sample.h"
+ #include "model/global_effectable/global_effectable_for_clip.h"
+ #include "model/instrument/instrument.h"
++#include "model/song/project_compatibility.h"
++#include "storage/local_schema_choke.h"
+ #include "modulation/arpeggiator.h"
+ class InstrumentClip;
+ class Drum;
+@@ -41,6 +43,7 @@
+ 	Drum* getNextDrum(Drum* fromSoundSource);
+ 	Drum* getPrevDrum(Drum* fromSoundSource);
+ 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
++	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const override;
+ 	void addDrum(Drum* newDrum);
+ 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
+ 	Drum* getFirstUnassignedDrum(InstrumentClip* clip);
+@@ -104,7 +107,6 @@
+ 	                                      ModelStackWithTimelineCounter* modelStack) override {}
+ 
+ 	void beenEdited(bool shouldMoveToEmptySlot = true) override;
+-	void choke();
+ 	void resyncLFOs(bool reset_state = false) override;
+ 	void removeDrumFromKitArpeggiator(int32_t drumIndex);
+ 	void removeDrum(Drum* drum);
+@@ -183,6 +185,7 @@
+ 	void removeDrumFromLinkedList(Drum* drum);
+ 	void drumRemoved(Drum* drum);
+ 	void possiblySetSelectedDrumAndRefreshUI(Drum* thisDrum);
++	void releaseChokeGroupBeforeImmediateStart(ModelStackWithThreeMainThings* modelStack, SoundDrum* triggeredDrum);
+ 
+ 	// Kit Arp
+ 	void setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWithTimelineCounter,
+diff --git a/src/deluge/processing/sound/sound_drum.cpp b/src/deluge/processing/sound/sound_drum.cpp
+index 928e2821a8..fc8dc5ace1 100644
+--- a/src/deluge/processing/sound/sound_drum.cpp
++++ b/src/deluge/processing/sound/sound_drum.cpp
+@@ -17,13 +17,12 @@
+ 
+ #include "processing/sound/sound_drum.h"
+ #include "definitions_cxx.hpp"
+-#include "gui/views/automation_view.h"
+-#include "gui/views/instrument_clip_view.h"
+-#include "gui/views/view.h"
+ #include "mem_functions.h"
+ #include "model/action/action_logger.h"
+ #include "model/clip/clip.h"
+ #include "model/instrument/kit.h"
++#include "model/song/project_compatibility.h"
++#include "storage/local_schema_choke.h"
+ #include "model/song/song.h"
+ #include "model/voice/voice.h"
+ #include "processing/engines/audio_engine.h"
+@@ -36,6 +35,10 @@
+ 		reader.readTagOrAttributeValueString(&path);
+ 		reader.exitTag("path");
+ 	}
++	else if (!strcmp(tagName, "chokeGroup")) {
++		deluge::choke_group::assignNormalized(chokeGroup, reader.readTagOrAttributeValueInt());
++		reader.exitTag("chokeGroup");
++	}
+ 	else if (readDrumTagFromFile(reader, tagName)) {
+ 		// Delegation is also considered a success.
+ 	}
+@@ -62,6 +65,7 @@
+ 	drumName = other.drumName;
+ 	path.set(&other.path);
+ 	nameIsDiscardable = other.nameIsDiscardable;
++	deluge::choke_group::assignNormalized(chokeGroup, other.chokeGroup);
+ 	midiInput = other.midiInput;
+ 	muteMIDICommand = other.muteMIDICommand;
+ 	arpSettings.cloneFrom(&other.arpSettings);
+@@ -72,11 +76,6 @@
+ void SoundDrum::noteOn(ModelStackWithThreeMainThings* modelStack, uint8_t velocity, int16_t const* mpeValues,
+                        int32_t fromMIDIChannel, uint32_t sampleSyncLength, int32_t ticksLate, uint32_t samplesLate) {
+ 
+-	// If part of a Kit, and in choke mode, choke other drums
+-	if (polyphonic == PolyphonyMode::CHOKE && (kit != nullptr)) {
+-		kit->choke();
+-	}
+-
+ 	Sound::noteOn(modelStack, &arpeggiator, kNoteForDrum, mpeValues, sampleSyncLength, ticksLate, samplesLate, velocity,
+ 	              fromMIDIChannel);
+ }
+@@ -136,7 +135,11 @@
+ 	Serializer& writer = GetSerializer();
+ 	writer.writeOpeningTagBeginning("sound", true);
+ 	writer.writeFirmwareVersion();
+-	writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
++	uint8_t savedChokeGroup = deluge::choke_group::normalize(chokeGroup);
++	deluge::project_compatibility::writeCompatibilityMarker(
++	    writer, deluge::project_compatibility::requiredSchemaForChokeGroup(savedChokeGroup));
++	deluge::choke_group::writeIfNonDefault(savedChokeGroup,
++	                                       [&](uint8_t group) { writer.writeAttribute("chokeGroup", group); });
+ 	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, NULL);
+ 
+ 	if (savingSong) {}
+@@ -147,6 +150,8 @@
+ void SoundDrum::writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) {
+ 	writer.writeOpeningTagBeginning("sound", true);
+ 	writeDrumTagsToFile(writer);
++	deluge::choke_group::writeIfNonDefault(chokeGroup,
++	                                       [&](uint8_t group) { writer.writeAttribute("chokeGroup", group); });
+ 
+ 	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, path.get());
+ 
+@@ -165,20 +170,27 @@
+ 	return Sound::readFromFile(reader, modelStack, readAutomationUpToPos, &arpSettings);
+ }
+ 
+-// modelStack may be NULL
+-void SoundDrum::choke(ModelStackWithSoundFlags* modelStack) {
+-	if (polyphonic == PolyphonyMode::CHOKE) {
+-
+-		// Don't choke it if it's auditioned
+-		bool normalRowAudition = (getRootUI() == &instrumentClipView || getRootUI() == &automationView)
+-		                         && instrumentClipView.isDrumAuditioned(this);
+-		if (normalRowAudition || (kit && kit->isDirectSoundDrumAuditionActive(this))) {
+-			return;
+-		}
+-
+-		// Ok, choke it
+-		fastReleaseAllVoices(modelStack); // Accepts NULL
+-	}
++void SoundDrum::releaseForChokeGroup(ModelStackWithSoundFlags* modelStack) {
++	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
++		int16_t noteCode = arpeggiator.glideNoteCodeCurrentlyOnPostArp[n];
++		if (noteCode != ARP_NOTE_NONE) {
++			noteOffPostArpeggiator(modelStack, noteCode);
++		}
++	}
++	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
++		int16_t noteCode = arpeggiator.active_note.noteCodeOnPostArp[n];
++		if (noteCode != ARP_NOTE_NONE) {
++			noteOffPostArpeggiator(modelStack, noteCode);
++		}
++	}
++
++	arpeggiator.glideNoteCodeCurrentlyOnPostArp.fill(ARP_NOTE_NONE);
++	arpeggiator.outputMIDIChannelForGlideNoteCurrentlyOnPostArp.fill(MIDI_CHANNEL_NONE);
++	arpeggiator.reset();
++	arpeggiator.invertReversedFromKitArp = false;
++	invertReversed = false;
++	fastReleaseAllVoices(modelStack);
++	reassessRenderSkippingStatus(modelStack);
+ }
+ 
+ void SoundDrum::setSkippingRendering(bool newSkipping) {
+diff --git a/src/deluge/processing/sound/sound_drum.h b/src/deluge/processing/sound/sound_drum.h
+index 33434f2d13..341e507a56 100644
+--- a/src/deluge/processing/sound/sound_drum.h
++++ b/src/deluge/processing/sound/sound_drum.h
+@@ -20,6 +20,7 @@
+ #include "definitions_cxx.hpp"
+ #include "model/drum/drum.h"
+ #include "modulation/arpeggiator.h"
++#include "processing/sound/choke_group.h"
+ #include "processing/sound/sound.h"
+ #include "util/d_string.h"
+ 
+@@ -29,6 +30,7 @@
+ public:
+ 	String path;
+ 	bool nameIsDiscardable = false;
++	uint8_t chokeGroup = deluge::choke_group::kDefault;
+ 
+ 	SoundDrum() : Drum(DrumType::SOUND) {}
+ 
+@@ -52,7 +54,7 @@
+ 	void writeToFileAsInstrument(bool savingSong, ParamManager* paramManager);
+ 	std::string getDrumName() override;
+ 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
+-	void choke(ModelStackWithSoundFlags* modelStack) override;
++	void releaseForChokeGroup(ModelStackWithSoundFlags* modelStack);
+ 	void setSkippingRendering(bool newSkipping) override;
+ 	uint8_t* getModKnobMode() override;
+ 	void drumWontBeRenderedForAWhile() override;
+diff --git a/tests/spec/CMakeLists.txt b/tests/spec/CMakeLists.txt
+index 534849ccf3..38801dc05a 100644
+--- a/tests/spec/CMakeLists.txt
++++ b/tests/spec/CMakeLists.txt
+@@ -69,10 +69,18 @@
+ create_specs_driver(all_specs ${CMAKE_CURRENT_LIST_DIR})
+ target_link_libraries(all_specs PUBLIC deluge_spec)
+ target_sources(all_specs PRIVATE
++  ../../src/deluge/gui/l10n/g_english.cpp
++  ../../src/deluge/gui/l10n/g_seven_segment.cpp
++  ../../src/deluge/gui/l10n/l10n.cpp
+   ../../src/deluge/storage/JsonDeserializer.cpp
+   ../../src/deluge/util/firmware_version.cpp
+   json_deserializer_test_support.cpp
+ )
++set_source_files_properties(
++  ../../src/deluge/gui/l10n/g_english.cpp
++  ../../src/deluge/gui/l10n/g_seven_segment.cpp
++  PROPERTIES COMPILE_DEFINITIONS IN_UNIT_TESTS
++)
+ target_include_directories(all_specs BEFORE PRIVATE ../32bit_unit_tests/mocks/)
+ 
+ # Visual harness for the OLED starfield. Renders frames as ASCII so the ported

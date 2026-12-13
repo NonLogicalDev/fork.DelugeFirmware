@@ -1,0 +1,358 @@
+diff --git a/src/deluge/gui/ui/load/load_song_ui.cpp b/src/deluge/gui/ui/load/load_song_ui.cpp
+index b7f3a7ed6644baeefdb5b939c3625b7d79e8c1c0..a848107f73659e4e33bcb80876549651cb473008 100644
+--- a/src/deluge/gui/ui/load/load_song_ui.cpp
++++ b/src/deluge/gui/ui/load/load_song_ui.cpp
+@@ -44,6 +44,7 @@
+ #include "storage/audio/audio_file_manager.h"
+ #include "storage/file_item.h"
+ #include "storage/flash_storage.h"
++#include "storage/song_load.h"
+ #include "storage/storage_manager.h"
+ #include "util/try.h"
+ #include <string.h>
+@@ -308,7 +309,6 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
+ 
+ // Before calling this, you must set loadButtonReleased.
+ void LoadSongUI::performLoad() {
+-	performingLoad = true;
+ 	FileItem* currentFileItem = getCurrentFileItem();
+ 
+ 	if (!currentFileItem) {
+@@ -316,19 +316,24 @@ void LoadSongUI::performLoad() {
+ 		                          ? Error::FILE_NOT_FOUND
+ 		                          : Error::NO_FURTHER_FILES_THIS_DIRECTION); // Make it say "NONE" on numeric Deluge,
+ 		                                                                     // for consistency with old times.
+-		performingLoad = false;
+ 		return;
+ 	}
+ 
++	Error error = deluge::song_load::preflightAndReopen(
++	    [&]() { return StorageManager::preflightDelugeFileFirmware(currentFileItem, "song"); },
++	    [&]() { return StorageManager::openDelugeFile(currentFileItem, "song"); });
++	if (error != Error::NONE) {
++		display->displayError(error);
++		return;
++	}
++
++	performingLoad = true;
++
+ 	actionLogger.deleteAllLogs();
+ 
+ 	if (arrangement.hasPlaybackActive()) {
+ 		playbackHandler.switchToSession();
+ 	}
+-	Error error;
+-
+-	error = StorageManager::openDelugeFile(currentFileItem, "song");
+-
+ 	currentUIMode = UI_MODE_LOADING_SONG_ESSENTIAL_SAMPLES;
+ 	indicator_leds::setLedState(IndicatorLED::LOAD, false);
+ 	indicator_leds::setLedState(IndicatorLED::BACK, false);
+diff --git a/src/deluge/model/song/song.cpp b/src/deluge/model/song/song.cpp
+index d935c3c5f8c9ff7d0b1dac336aca47c3e7f692ad..c72fbad820357717dbfd260fe0b587c4ce029d96 100644
+--- a/src/deluge/model/song/song.cpp
++++ b/src/deluge/model/song/song.cpp
+@@ -61,6 +61,7 @@
+ #include "processing/sound/sound_instrument.h"
+ #include "processing/stem_export/stem_export.h"
+ #include "storage/flash_storage.h"
++#include "storage/song_load.h"
+ #include "storage/storage_manager.h"
+ #include "util/lookuptables/lookuptables.h"
+ #include "util/try.h"
+@@ -1627,8 +1628,10 @@ Error Song::readFromFile(Deserializer& reader) {
+ 		default:
+ unknownTag:
+ 			if (!strcmp(tagName, "firmwareVersion") || !strcmp(tagName, "earliestCompatibleFirmware")) {
+-				reader.tryReadingFirmwareTagFromFile(tagName, false);
+-				reader.exitTag(tagName);
++				Error result = deluge::song_load::readFirmwareTag(reader, tagName);
++				if (result != Error::NONE) {
++					return result;
++				}
+ 			}
+ 			else if (!strcmp(tagName, "preview") || !strcmp(tagName, "previewNumPads")) {
+ 				reader.tryReadingFirmwareTagFromFile(tagName, false);
+diff --git a/src/deluge/storage/Deserializer.cpp b/src/deluge/storage/Deserializer.cpp
+index 62f204e91ebc45f561b0a340c1de92e28bae0bcc..28338293eff35b15c41ac930f218d23c50584e56 100644
+--- a/src/deluge/storage/Deserializer.cpp
++++ b/src/deluge/storage/Deserializer.cpp
+@@ -850,7 +850,6 @@ Error XMLDeserializer::openXMLFile(FilePointer* filePointer, char const* firstTa
+ 		exitTag(tagName);
+ 	}
+ 
+-	closeWriter();
+ 	return Error::FILE_CORRUPTED;
+ }
+ 
+@@ -866,7 +865,6 @@ Error XMLDeserializer::tryReadingFirmwareTagFromFile(char const* tagName, bool i
+ 		char const* firmware_version_string = readTagOrAttributeValue();
+ 		auto earliestFirmware = FirmwareVersion::parse(firmware_version_string);
+ 		if (earliestFirmware > FirmwareVersion::current() && !ignoreIncorrectFirmware) {
+-			closeWriter();
+ 			return Error::FILE_FIRMWARE_VERSION_TOO_NEW;
+ 		}
+ 	}
+diff --git a/src/deluge/storage/JsonDeserializer.cpp b/src/deluge/storage/JsonDeserializer.cpp
+index 22c5508b8c0ca4a59ee31acb190fc3d7a383d55b..a0edd52e69dc7be3a8eb0250d7b81260b9cce384 100644
+--- a/src/deluge/storage/JsonDeserializer.cpp
++++ b/src/deluge/storage/JsonDeserializer.cpp
+@@ -21,15 +21,16 @@
+ #include "storage/cluster/cluster.h"
+ #include "storage/storage_manager.h"
+ #include "util/d_string.h"
++#include "util/d_stringbuf.h"
+ #include "util/firmware_version.h"
+ #include "util/functions.h"
+ #include "util/try.h"
+-#include <string.h>
++#include <algorithm>
++#include <cctype>
++#include <cstring>
+ 
+-extern "C" {
+-#include "RZA1/oled/oled_low_level.h"
+-#include "fatfs/diskio.h"
+-#include "fatfs/ff.h"
++namespace AudioEngine {
++void logAudioAction(char const* string, char const* file, int line);
+ }
+ 
+ /*******************************************************************************
+@@ -525,40 +526,90 @@ void JsonDeserializer::exitTag(char const* exitTagName, bool closeObject) {
+ 	// matching closing character. This can involve counting open and close characters until
+ 	// we get a match.
+ 	D_PRINTLN("Unread value detected");
+-	readState = JsonState::ValueRead; // declare victory prematurely.
+-	skipWhiteSpace();
+-	char leadingChar, trailingChar, currentChar, balanceCtr = 1;
+-	readChar(&leadingChar);
+-	// Strings are easy.
+-	if (leadingChar == '"') {
+-		skipUntilChar('"');
++	readState = JsonState::ValueRead;
++	if (!skipWhiteSpace()) {
+ 		return;
+ 	}
+-	if (leadingChar == '[')
+-		trailingChar = ']';
+-	else if (leadingChar == '{')
+-		trailingChar = '}';
+-	else if ((leadingChar == '-') || (leadingChar >= '0' && leadingChar <= '9')) {
+-		// The other possibility is a number
+-		readInt(); // skip the number.
+-		return;
+-	}
+-	else {
+-		D_PRINTLN("Malformed value encountered.");
+-	}
+ 
+-	while ((balanceCtr > 0) && readChar(&currentChar)) {
+-		if (currentChar == leadingChar)
+-			balanceCtr++;
+-		else if (currentChar == trailingChar)
+-			balanceCtr--;
++	char leadingChar;
++	if (!readChar(&leadingChar)) {
++		return;
++	}
++
++	// A string ends at the first unescaped quote.
++	if (leadingChar == '"') {
++		bool escaped = false;
++		char currentChar;
++		while (readChar(&currentChar)) {
++			if (escaped) {
++				escaped = false;
++			}
++			else if (currentChar == '\\') {
++				escaped = true;
++			}
++			else if (currentChar == '"') {
++				break;
++			}
++		}
++		return;
++	}
++
++	// Primitive values end before whitespace or their parent's delimiter. This preserves the
++	// delimiter so the next read can close the parent object or array normally.
++	if (leadingChar != '[' && leadingChar != '{') {
++		char currentChar;
++		while (peekChar(&currentChar) && currentChar != ',' && currentChar != '}' && currentChar != ']'
++		       && !std::isspace(static_cast<unsigned char>(currentChar))) {
++			readChar(&currentChar);
++		}
++		return;
++	}
++
++	int32_t objectBalance = leadingChar == '{' ? 1 : 0;
++	int32_t arrayBalance = leadingChar == '[' ? 1 : 0;
++	bool inString = false;
++	bool escaped = false;
++	char currentChar;
++	while ((objectBalance > 0 || arrayBalance > 0) && readChar(&currentChar)) {
++		if (inString) {
++			if (escaped) {
++				escaped = false;
++			}
++			else if (currentChar == '\\') {
++				escaped = true;
++			}
++			else if (currentChar == '"') {
++				inString = false;
++			}
++			continue;
++		}
++
++		switch (currentChar) {
++		case '"':
++			inString = true;
++			break;
++		case '{':
++			objectBalance++;
++			break;
++		case '}':
++			objectBalance--;
++			break;
++		case '[':
++			arrayBalance++;
++			break;
++		case ']':
++			arrayBalance--;
++			break;
++		default:
++			break;
++		}
+ 	}
+ }
+ 
+ Error JsonDeserializer::openJsonFile(FilePointer* filePointer, char const* firstTagName, char const* altTagName,
+                                      bool ignoreIncorrectFirmware) {
+ 
+-	AudioEngine::logAction("openJsonFile");
++	AudioEngine::logAudioAction("openJsonFile", __FILE__, __LINE__);
+ 
+ 	reset();
+ 
+@@ -579,7 +630,6 @@ Error JsonDeserializer::openJsonFile(FilePointer* filePointer, char const* first
+ 		exitTag(tagName);
+ 	}
+ 
+-	closeWriter();
+ 	return Error::FILE_CORRUPTED;
+ }
+ 
+@@ -595,7 +645,6 @@ Error JsonDeserializer::tryReadingFirmwareTagFromFile(char const* tagName, bool
+ 		char const* firmware_version_string = readTagOrAttributeValue();
+ 		auto earliestFirmware = FirmwareVersion::parse(firmware_version_string);
+ 		if (earliestFirmware > FirmwareVersion::current() && !ignoreIncorrectFirmware) {
+-			closeWriter();
+ 			return Error::FILE_FIRMWARE_VERSION_TOO_NEW;
+ 		}
+ 	}
+@@ -605,4 +654,4 @@ Error JsonDeserializer::tryReadingFirmwareTagFromFile(char const* tagName, bool
+ 	}
+ 
+ 	return Error::NONE;
+-}
+\ No newline at end of file
++}
+diff --git a/src/deluge/storage/storage_manager.cpp b/src/deluge/storage/storage_manager.cpp
+index bac3a5ada20d0e6caf00b97c196bdfaed0f3d801..f21927d214063701d64d6367bab7e05154795c52 100644
+--- a/src/deluge/storage/storage_manager.cpp
++++ b/src/deluge/storage/storage_manager.cpp
+@@ -39,6 +39,7 @@
+ #include "processing/sound/sound_instrument.h"
+ #include "storage/audio/audio_file_manager.h"
+ #include "storage/file_item.h"
++#include "storage/song_load.h"
+ 
+ #include "util/firmware_version.h"
+ #include "util/functions.h"
+@@ -718,7 +719,7 @@ Error StorageManager::openXMLFile(FilePointer* filePointer, XMLDeserializer& rea
+ 		return Error::NONE;
+ 	reader.closeWriter();
+ 
+-	return Error::FILE_CORRUPTED;
++	return err;
+ }
+ 
+ Error StorageManager::openJsonFile(FilePointer* filePointer, JsonDeserializer& reader, char const* firstTagName,
+@@ -734,7 +735,7 @@ Error StorageManager::openJsonFile(FilePointer* filePointer, JsonDeserializer& r
+ 		return Error::NONE;
+ 	reader.closeWriter();
+ 
+-	return Error::FILE_CORRUPTED;
++	return err;
+ }
+ 
+ Error StorageManager::openDelugeFile(FileItem* currentFileItem, char const* firstTagName, char const* altTagName,
+@@ -751,6 +752,23 @@ Error StorageManager::openDelugeFile(FileItem* currentFileItem, char const* firs
+ 	return error;
+ }
+ 
++Error StorageManager::preflightDelugeFileFirmware(FileItem* currentFileItem, char const* firstTagName,
++                                                  char const* altTagName) {
++	Error error = openDelugeFile(currentFileItem, firstTagName, altTagName);
++	if (error != Error::NONE) {
++		return error;
++	}
++
++	error = activeDeserializer == &smJsonDeserializer
++	            ? deluge::song_load::readJsonRootFirmwareCompatibility(*activeDeserializer)
++	            : deluge::song_load::readRootFirmwareCompatibility(*activeDeserializer);
++	FRESULT closeResult = activeDeserializer->closeWriter();
++	if (error != Error::NONE) {
++		return error;
++	}
++	return closeResult == FR_OK ? Error::NONE : Error::SD_CARD;
++}
++
+ bool StorageManager::buildPathToFile(const char* fileName) {
+ 
+ 	FRESULT res;
+diff --git a/src/deluge/storage/storage_manager.h b/src/deluge/storage/storage_manager.h
+index b2e373032e66c95252ee9e2705a90bf08a6ce8c3..233cb435425d3fb80e712048eb212f0bdadec83c 100644
+--- a/src/deluge/storage/storage_manager.h
++++ b/src/deluge/storage/storage_manager.h
+@@ -378,6 +378,7 @@ Error openJsonFile(FilePointer* filePointer, JsonDeserializer& reader, char cons
+                    char const* altTagName = "", bool ignoreIncorrectFirmware = false);
+ Error openDelugeFile(FileItem* currentFileItem, char const* firstTagName, char const* altTagName = "",
+                      bool ignoreIncorrectFirmware = false);
++Error preflightDelugeFileFirmware(FileItem* currentFileItem, char const* firstTagName, char const* altTagName = "");
+ Error initSD();
+ 
+ bool fileExists(char const* pathName);
+diff --git a/src/deluge/util/firmware_version.cpp b/src/deluge/util/firmware_version.cpp
+index f4e57e2fec8528ec9fb81ef0244bec7c8df26354..a4c1bec2e9b73ecaafaf1fcedd11cf0edd09b98f 100644
+--- a/src/deluge/util/firmware_version.cpp
++++ b/src/deluge/util/firmware_version.cpp
+@@ -4,6 +4,10 @@
+ #include <string_view>
+ 
+ FirmwareVersion FirmwareVersion::parse(std::string_view version_string) {
++	if (version_string.empty()) {
++		return {Type::UNKNOWN, {0, 0, 0}};
++	}
++
+ 	Type type;
+ 
+ 	if (version_string[0] == 'c') {
+diff --git a/tests/spec/CMakeLists.txt b/tests/spec/CMakeLists.txt
+index b4661ba39e6505a0105f1af79755318b2ebf183b..534849ccf3f58148aa41c2ce7ca906804ff47b36 100644
+--- a/tests/spec/CMakeLists.txt
++++ b/tests/spec/CMakeLists.txt
+@@ -68,6 +68,12 @@ endfunction()
+ 
+ create_specs_driver(all_specs ${CMAKE_CURRENT_LIST_DIR})
+ target_link_libraries(all_specs PUBLIC deluge_spec)
++target_sources(all_specs PRIVATE
++  ../../src/deluge/storage/JsonDeserializer.cpp
++  ../../src/deluge/util/firmware_version.cpp
++  json_deserializer_test_support.cpp
++)
++target_include_directories(all_specs BEFORE PRIVATE ../32bit_unit_tests/mocks/)
+ 
+ # Visual harness for the OLED starfield. Renders frames as ASCII so the ported
+ # animation can be checked by eye without hardware. Deliberately has no add_test:

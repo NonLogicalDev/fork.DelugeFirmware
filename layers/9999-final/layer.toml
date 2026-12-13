@@ -1,0 +1,19 @@
+[layer]
+depends-on = ["0321-feature-drum-synthesis"]
+
+[vcs]
+commit-msg = """
+docs: add fork deviations and development links
+
+Copy the fork's behavior contracts from the layer definitions into the projected firmware
+source. Link the upstream README to those deviations and to the layerctl branch, which
+contains the layer definitions, feature history, and development plans.
+"""
+
+[[operation]]
+[operation.script]
+file = "copy-deviations.sh"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

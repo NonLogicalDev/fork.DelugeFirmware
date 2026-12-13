@@ -1,0 +1,18 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add Song Grid track column glow
+
+Show a dim neutral-white base in empty main-grid cells of existing track columns. Keep
+columns without a track black. Draw clip colors and state feedback over the base. Active,
+selected, recording, and other visual states stay visible.
+
+The base makes track columns visible before a clip is launched or selected. It does not
+add a setting or change track and clip behavior.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

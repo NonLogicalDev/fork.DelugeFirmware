@@ -1,0 +1,28 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: synchronize Grid and Audio Clip colors
+
+Use the Audio Output's Song Grid color as the shared hue for its Audio Clips. Show their
+waveforms in a pastel form of that color. Set an unassigned Output color before rendering.
+Use the previous per-clip color when a clip has no Output.
+
+Route existing Grid, Audio Clip, and Row-view color gestures through the shared Output
+color. Existing and new Clips on the same track then use the same hue. An in-place
+overdub keeps that Output color; a new Output gets its own Grid color.
+
+Save the shared color through the existing Output format. Continue to read and write the
+legacy per-Clip color and use it as a fallback for a Clip without an Output. Avoid the
+reserved unassigned value while stepping colors. Keep waveform amplitude and shape, and
+the established colors of Instrument Clips, Kit rows, sections, and Arranger instances.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

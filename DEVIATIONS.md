@@ -6,7 +6,7 @@ This document specifies this fork's changes to upstream `main`. It is written fo
 
 Each entry describes the intended behavior, compatibility requirements, exclusions, and checks. The checks are acceptance criteria, not claims that hardware testing is complete. Implementation is open: this document does not prescribe code, algorithms, or source structure.
 
-The fork contains thirty deviations:
+The fork contains thirty-two deviations:
 
 1. Normalize the Korg MIDI-definition directory casing.
 2. Provide a reproducible Apple Silicon Nix build environment.
@@ -38,6 +38,8 @@ The fork contains thirty deviations:
 28. Maintain an incremental, searchable keybinding catalog beside the firmware source.
 29. Open a shared Song Root / Mode menu with Shift + Scale.
 30. Edit envelope times with coarse and fine resolution.
+31. Synthesize drum sounds with the DR1 oscillator.
+32. Edit Pulse Width with coarse and fine resolution.
 
 The following rule applies to every entry: implementing or checking a contract does not authorize flashing, device installation, release publication, or upstream submission. Those actions require separate human direction; flashing and device checks require a person with the Deluge.
 
@@ -1016,6 +1018,24 @@ Make short envelope transients easier to adjust without changing existing patche
 
 - Test coarse/fine increments, endpoint saturation, zero-input preservation, off-grid values, monotonic time conversion, immediate attack and representative short and long durations. Verify that Sustain and non-envelope controls remain unchanged.
 - Check both menu layouts and display types, patching shortcuts, automation and Kit Affect Entire. Run focused tests, the configured host suite, target compilation and an uninterrupted logged Release build. Physical readability and audible transient behavior require operator confirmation.
+
+## 31. Drum synthesis with DR1
+
+DR1 is a sample-free Oscillator 1 type for Synth sounds and Kit Sound Drum rows. Selecting it and pressing Select opens a menu for choosing Kick, Snare, Clap, Closed Hat or Open Hat and adjusting the drum sound. Each note triggers an independent drum voice. The existing oscillator pitch, level, Decay, Punch and Color controls remain available through their established shortcuts and automation. The ordinary voice envelope, filters and effects continue to shape the result.
+
+The horizontal DR1 menu provides model, level, pitch, decay and model-specific names for the remaining controls. Kick has Punch and Drive; Snare has Snap and Noise; Clap has Tone, Burst and Bright; the hats have Attack and Metal. These names describe the existing model controls, not separate new parameters. DR1 Decay uses the full stored parameter range, with the earlier zero value in the middle of the displayed control. This makes shorter decays available while preserving the sound of existing stored values.
+
+Changing the selected model must not overwrite unrelated sound settings. Existing non-drum oscillators, their settings, and their menus remain unchanged. A new DR1 starts with a usable kick sound. This experimental feature requires firmware that understands DR1; the earlier prototype's separate drum oscillator names are not supported.
+
+Verify selecting and editing each model on OLED and 7SEG, the established grid shortcuts, model changes, audition, sequencing, automation, overlapping voices, and saving and reloading drum Kits. Check audible sound and processor use on a Deluge; a host build alone cannot establish either.
+
+## 32. Fine Pulse Width editing
+
+For ordinary oscillator Pulse Width, and for DR1's Decay control that uses the same parameter, display the familiar 0–50 control with two decimal places. Turning Select changes approximately one whole unit; holding Select while turning changes approximately 0.01 unit and consumes the press. Keep the saved parameter value as the source of edits, including values between displayed steps. Opening the menu, zero movement, and turns outward at the endpoints must not change the sound or stored value.
+
+Keep the ordinary oscillator's existing 0–50 range and waveform behavior. Fine adjustment adds precision; the DR1 feature separately extends its Decay range. Preserve ordinary sound parameters, automation, MIDI control, patching and existing Songs and Kits. Render the waveform graphic on horizontal ordinary-oscillator menus at the same scale, and show the decimal value for DR1.
+
+Check coarse and fine steps, both endpoints, off-grid saved values, both display types, horizontal and vertical menus, automation, and oscillator playback. Device readability and sound require hardware testing.
 
 ## Maintaining this document
 

@@ -1,8 +1,10 @@
 # Deluge layer project map
 
+The current 27 layers were composed and published to [layerctl/preview](https://github.com/NonLogicalDev/fork.DelugeFirmware/tree/layerctl/preview) on 2026-11-17. [Publication record](theme-001-community-firmware/active/plan-56%20Publish%20layerctl%20preview.md) contains the verified commit, replay checks and temporary workspace paths. This is a source preview, not a new firmware build. Default `main` and existing firmware workspaces were preserved. This map entry was checked against current definitions, layerctl replay and GitHub refs; older project evidence below was not re-audited.
+
 Read [owner instructions](AGENTS.md) and verify [ownership](OWNERS.md) before owner work. [README](README.md) links the project records. The [conversion execution state](theme-002-deluge-conversion/EXEC_STATE.md) tracks the definitions, retained history, and completed upstream-source and script conversion. The [worktree inventory](_owner/state/worktrees.md) records both the source checkout and definition worktree. [Task zero](theme-000-meta/EXEC_STATE.md) maintains this plan home.
 
-The definitions live in this repository’s `layers/`; original commit and branch metadata are in `provenance.json`, and feature notes are in `DEVIATIONS.md`. Layerctl is developed in the sibling `util.layerctl` checkout: https://github.com/NonLogicalDev/util.layerctl.
+The definitions live in this repository’s `layers/`; original commit and branch metadata are in `provenance.json`, and feature notes are in `DEVIATIONS.md`. Layerctl is at https://github.com/bracesdev/layerctl; the existing local checkout is named `util.layerctl`.
 
 Last audited: 2026-11-11. Evidence: the prior owner plan, current checkout, user direction, and verified upstream refs. Re-audit when the project map or checkout changes.
 

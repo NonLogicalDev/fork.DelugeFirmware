@@ -1,0 +1,24 @@
+[layer]
+depends-on = ["0103-bugfix-reject-unsupported-song-compatibility-versions"]
+
+[vcs]
+commit-msg = """
+foundation: validate local save schemas
+
+Add a local save-schema requirement for features that cannot safely load on older
+firmware. A Song collects requirements from its Clips and Outputs and writes the highest
+required schema in the existing compatibility field. Preset output uses the same marker.
+
+Read the marker in XML and JSON compatibility checks. Reject malformed markers and schemas
+that the current build does not support before loading changes the current Song. Keep the
+ordinary firmware-version comparison for files without a local marker. A feature reports
+its own requirement; a file that does not need a local schema keeps ordinary compatibility.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

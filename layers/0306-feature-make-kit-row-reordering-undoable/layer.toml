@@ -1,0 +1,27 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision", "0202-foundation-action-history-safety"]
+
+[vcs]
+commit-msg = """
+feat: make Kit row reorder undoable
+
+Add a note-row reorder action and a consequence that stores the source and destination
+indices. Undo reverses the move. Redo moves the row forward again. Reject indices outside
+the permitted range before changing the clip row array.
+
+The two-Audition-pad Vertical-encoder gesture records one action before it moves a row.
+If the indices are invalid or an action cannot be recorded, do not move the row. End the
+audition before creating the reorder action, so any recorded note-offs precede the move
+in the Undo history. Earlier Undo actions are retained.
+
+Move row positions, not their contents. Instruments, notes, automation, and row settings
+stay with their rows. See docs/features/kit-row-reorder-undo.md for the gesture.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

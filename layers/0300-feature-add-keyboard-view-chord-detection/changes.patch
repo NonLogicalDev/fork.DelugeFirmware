@@ -1,0 +1,382 @@
+diff --git a/src/deluge/gui/ui/keyboard/chords.cpp b/src/deluge/gui/ui/keyboard/chords.cpp
+index 1a863982dbda36ee9978c3531dff93ea756e8fd2..82f26a2282ee641973499c27336e1816d4beb113 100644
+--- a/src/deluge/gui/ui/keyboard/chords.cpp
++++ b/src/deluge/gui/ui/keyboard/chords.cpp
+@@ -286,6 +286,58 @@ PLACE_SDRAM_DATA const Chord kMinor6 = {"-6",
+                                             {ROOT, MIN3, P5, MAJ6, NONE, NONE, NONE},
+                                         }};
+ 
++namespace {
++
++const std::array<const Chord*, kUniqueChords - 1> kDetectableChords = {
++    &kMajor,  &kMinor,  &k6,         &k2,        &k69,       &kSus2,       &kSus4,       &k7,
++    &k7Sus4,  &k7Sus2,  &kM7,        &kMinor7,   &kMinor2,   &kMinor4,     &kDim,        &kFullDim,
++    &kAug,    &kMinor6, &kMinorMaj7, &kMinor7b5, &kMinor9b5, &kMinor7b5b9, &k9,          &kM9,
++    &kMinor9, &k11,     &kM11,       &kMinor11,  &k13,       &kM13,        &kM13Sharp11, &kMinor13,
++};
++
++ChordMatch findMatchAtRoot(NoteSet heldPitchClasses, uint8_t rootPitchClass) {
++	NoteSet intervals = heldPitchClasses.modulateByOffset(kOctaveSize - rootPitchClass);
++	for (const Chord* chord : kDetectableChords) {
++		if (chord->intervalSet == intervals) {
++			return {.root = static_cast<int8_t>(rootPitchClass), .suffix = chord->name};
++		}
++	}
++	return {};
++}
++
++} // namespace
++
++ChordMatch findExactChord(NoteSet heldPitchClasses, uint8_t bassPitchClass) {
++	if (heldPitchClasses.count() < 3) {
++		return {};
++	}
++
++	bassPitchClass %= kOctaveSize;
++	if (heldPitchClasses.has(bassPitchClass)) {
++		ChordMatch bassMatch = findMatchAtRoot(heldPitchClasses, bassPitchClass);
++		if (bassMatch.found()) {
++			return bassMatch;
++		}
++	}
++
++	ChordMatch inversionMatch;
++	for (uint8_t rootPitchClass = 0; rootPitchClass < kOctaveSize; ++rootPitchClass) {
++		if (rootPitchClass == bassPitchClass || !heldPitchClasses.has(rootPitchClass)) {
++			continue;
++		}
++
++		ChordMatch match = findMatchAtRoot(heldPitchClasses, rootPitchClass);
++		if (!match.found()) {
++			continue;
++		}
++		if (inversionMatch.found()) {
++			return {};
++		}
++		inversionMatch = match;
++	}
++	return inversionMatch;
++}
++
+ PLACE_SDRAM_DATA const std::array<const Chord, 10> majorChords = {kMajor, kM7,  k6,    k2,    k69,
+                                                                   kM9,    kM13, kSus4, kSus2, kM13Sharp11};
+ 
+diff --git a/src/deluge/gui/ui/keyboard/chords.h b/src/deluge/gui/ui/keyboard/chords.h
+index be34ef822d596852789ef19eccb0170c6916d312..f5fe3e02df6140e025ca9f0bd22dec2197fdab1f 100644
+--- a/src/deluge/gui/ui/keyboard/chords.h
++++ b/src/deluge/gui/ui/keyboard/chords.h
+@@ -88,6 +88,17 @@ struct Chord {
+ 	Voicing voicings[kUniqueVoicings] = {0};
+ };
+ 
++struct ChordMatch {
++	int8_t root = -1;
++	const char* suffix = nullptr;
++
++	[[nodiscard]] bool found() const { return root >= 0 && suffix != nullptr; }
++};
++
++/// Identify an exact chord from its held pitch classes. The bass is preferred when it is a valid root; otherwise,
++/// a unique matching inversion is accepted.
++ChordMatch findExactChord(NoteSet heldPitchClasses, uint8_t bassPitchClass);
++
+ // ChordList
+ extern const Chord kEmptyChord;
+ extern const Chord kMajor;
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+index 3b9089ec8b79693980ded564d095da6c8f790de8..71c3398cb06da5ebaf7552d4b3cfaa9ac0ca7ca0 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+@@ -19,6 +19,7 @@
+ #include "extern.h"
+ #include "gui/menu_item/multi_range.h"
+ #include "gui/ui/audio_recorder.h"
++#include "gui/ui/keyboard/chords.h"
+ #include "gui/ui/sound_editor.h"
+ #include "gui/ui_timer_manager.h"
+ #include "gui/views/arranger_view.h"
+@@ -159,6 +160,7 @@ ActionResult KeyboardScreen::padAction(int32_t x, int32_t y, int32_t velocity) {
+ 	}
+ 
+ 	evaluateActiveNotes();
++	updatePhysicalNotePressOrder();
+ 
+ 	if (markDead != -1) {
+ 		pressedPads[markDead].dead = true;
+@@ -185,6 +187,7 @@ ActionResult KeyboardScreen::padAction(int32_t x, int32_t y, int32_t velocity) {
+ 	}
+ 	else {
+ 		updateActiveNotes();
++		displayHeldChord();
+ 	}
+ 
+ 	// The main pad grid only changes when the set of active notes changes, but rendering it re-transmits the whole
+@@ -204,6 +207,26 @@ void KeyboardScreen::evaluateActiveNotes() {
+ 	currentNotesState = layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->getNotesState();
+ }
+ 
++void KeyboardScreen::updatePhysicalNotePressOrder() {
++	for (const NoteState& currentNote : currentNotesState) {
++		if (currentNote.generatedNote) {
++			continue;
++		}
++
++		const NoteState* lastNote = nullptr;
++		for (const NoteState& previousNote : lastNotesState) {
++			if (previousNote.note == currentNote.note) {
++				lastNote = &previousNote;
++				break;
++			}
++		}
++
++		if (lastNote == nullptr || currentNote.activationCount > lastNote->activationCount) {
++			physicalNotePressOrder[currentNote.note] = ++nextPhysicalNotePressOrder;
++		}
++	}
++}
++
+ void KeyboardScreen::updateActiveNotes() {
+ 	Instrument* activeInstrument = getCurrentInstrument();
+ 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+@@ -384,6 +407,65 @@ void KeyboardScreen::updateActiveNotes() {
+ 	}
+ }
+ 
++void KeyboardScreen::displayHeldChord() {
++	KeyboardLayoutType layout = getCurrentInstrumentClip()->keyboardState.currentLayout;
++	if (getCurrentOutputType() == OutputType::KIT || layout == KeyboardLayoutType::KeyboardLayoutTypeChord
++	    || layout == KeyboardLayoutType::KeyboardLayoutTypeChordLibrary) {
++		chordNameDisplayed = false;
++		return;
++	}
++	if (currentNotesState.count == 0) {
++		chordNameDisplayed = false;
++		return;
++	}
++
++	ChordMatch match = findExactChord(currentNotesState.toPitchClasses(), currentNotesState.lowestNote());
++	if (!match.found()) {
++		if (!chordNameDisplayed) {
++			return;
++		}
++
++		chordNameDisplayed = false;
++		if (currentNotesState.count == 1 && !currentNotesState.notes[0].generatedNote) {
++			drawNoteCode(currentNotesState.notes[0].note);
++		}
++		else if (currentNotesState.count > 1) {
++			if (display->haveOLED()) {
++				deluge::hid::display::OLED::removePopup();
++			}
++			else {
++				redrawNumericDisplay();
++			}
++		}
++		return;
++	}
++
++	char rootName[3] = {0};
++	int32_t isNatural = 1;
++	noteCodeToString(match.root, rootName, &isNatural, false);
++
++	char chordName[16];
++	snprintf(chordName, sizeof(chordName), "%s%s", rootName, match.suffix);
++	if (display->haveOLED()) {
++		uint8_t lastPressedNote = currentNotesState.latestPhysicalNote(physicalNotePressOrder);
++		if (lastPressedNote == kHighestKeyboardNote) {
++			display->popupTextTemporary(chordName);
++		}
++		else {
++			char lastPressedName[3] = {0};
++			noteCodeToString(lastPressedNote, lastPressedName, &isNatural, false);
++
++			char chordPopup[20];
++			snprintf(chordPopup, sizeof(chordPopup), "%s\n%s", chordName, lastPressedName);
++			display->popupTextTemporary(chordPopup);
++		}
++	}
++	else {
++		display->setScrollingText(chordName, 0);
++	}
++	chordNameDisplayed = true;
++}
++
+ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument,
+                              int32_t note) {
+ 	NoteRow* noteRow = (static_cast<InstrumentClip*>(activeInstrument.getActiveClip()))->getNoteRowForYNote(note);
+@@ -764,6 +846,8 @@ void KeyboardScreen::selectEncoderAction(int8_t offset) {
+ 
+ void KeyboardScreen::exitAuditionMode() {
+ 	memset(&pressedPads, 0, sizeof(pressedPads));
++	physicalNotePressOrder.fill(0);
++	nextPhysicalNotePressOrder = 0;
+ 	evaluateActiveNotes();
+ 	updateActiveNotes();
+ 
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+index af65d480e2b90f8cec443b2da96c7d82cf77f559..06c1c0aebddc7ff4819c048c46983885c129a710 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+@@ -71,7 +71,9 @@ private:
+ 	void displayOrLanguageChanged() final;
+ 
+ 	void evaluateActiveNotes();
++	void updatePhysicalNotePressOrder();
+ 	void updateActiveNotes();
++	void displayHeldChord();
+ 
+ 	void noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument, int32_t note);
+ 
+@@ -94,6 +96,9 @@ private:
+ 	PressedPad pressedPads[kMaxNumKeyboardPadPresses];
+ 	NotesState lastNotesState;
+ 	NotesState currentNotesState;
++	NotesState::NotePressOrder physicalNotePressOrder = {};
++	uint32_t nextPhysicalNotePressOrder = 0;
++	bool chordNameDisplayed = false;
+ 
+ 	bool keyboardButtonActive = false;
+ 	bool keyboardButtonUsed = false;
+diff --git a/src/deluge/gui/ui/keyboard/notes_state.h b/src/deluge/gui/ui/keyboard/notes_state.h
+index 5ffb037d0e9e7e8e15310e657142d5e8e0c2a7f0..bc3c2f31650ae756d948e96e6233afc4054bc7c0 100644
+--- a/src/deluge/gui/ui/keyboard/notes_state.h
++++ b/src/deluge/gui/ui/keyboard/notes_state.h
+@@ -18,6 +18,8 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "model/scale/note_set.h"
++#include <algorithm>
+ #include <array>
+ #include <bitset>
+ #include <climits>
+@@ -55,6 +57,7 @@ constexpr uint8_t kLowestKeyboardNote = 0;
+ constexpr uint8_t kHighestKeyboardNote = kOctaveSize * 12;
+ struct NotesState {
+ 	using NoteArray = std::array<NoteState, kMaxNumActiveNotes>;
++	using NotePressOrder = std::array<uint32_t, kHighestKeyboardNote>;
+ 
+ 	std::bitset<kHighestKeyboardNote> states;
+ 	NoteArray notes;
+@@ -103,6 +106,34 @@ struct NotesState {
+ 	}
+ 
+ 	[[nodiscard]] constexpr bool noteEnabled(uint8_t note) const { return note < kHighestKeyboardNote && states[note]; }
++
++	[[nodiscard]] NoteSet toPitchClasses() const {
++		NoteSet pitchClasses;
++		for (const NoteState& state : *this) {
++			pitchClasses.add(state.note % kOctaveSize);
++		}
++		return pitchClasses;
++	}
++
++	[[nodiscard]] uint8_t lowestNote() const {
++		uint8_t lowest = kHighestKeyboardNote;
++		for (const NoteState& state : *this) {
++			lowest = std::min(lowest, state.note);
++		}
++		return lowest;
++	}
++
++	[[nodiscard]] uint8_t latestPhysicalNote(const NotePressOrder& pressOrder) const {
++		uint8_t latest = kHighestKeyboardNote;
++		uint32_t latestOrder = 0;
++		for (const NoteState& state : *this) {
++			if (!state.generatedNote && pressOrder[state.note] > latestOrder) {
++				latest = state.note;
++				latestOrder = pressOrder[state.note];
++			}
++		}
++		return latest;
++	}
+ };
+ 
+ }; // namespace deluge::gui::ui::keyboard
+diff --git a/tests/unit/chord_tests.cpp b/tests/unit/chord_tests.cpp
+index 8696ee96a4e3ae7f7fcb837a3398eb36bc0df3c0..35a7bbf34f0e3e258411c3fe65dab52fa841172a 100644
+--- a/tests/unit/chord_tests.cpp
++++ b/tests/unit/chord_tests.cpp
+@@ -1,9 +1,13 @@
+ #include "CppUTest/TestHarness.h"
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/keyboard/chords.h"
++#include "gui/ui/keyboard/notes_state.h"
+ 
+ using deluge::gui::ui::keyboard::ChordList;
++using deluge::gui::ui::keyboard::ChordMatch;
++using deluge::gui::ui::keyboard::findExactChord;
+ using deluge::gui::ui::keyboard::NONE;
++using deluge::gui::ui::keyboard::NotesState;
+ using deluge::gui::ui::keyboard::Voicing;
+ 
+ TEST_GROUP(ChordTests) {
+@@ -90,3 +94,68 @@ TEST(ChordTests, adjustVoicingOffsetBoundsCheck) {
+ 		CHECK_EQUAL(kUniqueVoicings - 2, chordList.voicingOffset[chordNo]);
+ 	}
+ }
++
++TEST(ChordTests, findsMajorChordAcrossInversionAndDuplicateOctaves) {
++	NotesState notes;
++	notes.enableNote(64, 64); // E
++	notes.enableNote(67, 64); // G
++	notes.enableNote(72, 64); // C
++	notes.enableNote(84, 64); // C, one octave higher
++
++	CHECK_EQUAL(64, notes.lowestNote());
++	ChordMatch match = findExactChord(notes.toPitchClasses(), notes.lowestNote());
++	CHECK_TRUE(match.found());
++	CHECK_EQUAL(0, match.root);
++	STRCMP_EQUAL("M", match.suffix);
++}
++
++TEST(ChordTests, prefersTheBassWhenAChordHasMultipleNames) {
++	NoteSet heldPitchClasses({0, 4, 7, 9}); // C6 / Am7
++
++	ChordMatch c6 = findExactChord(heldPitchClasses, 0);
++	CHECK_TRUE(c6.found());
++	CHECK_EQUAL(0, c6.root);
++	STRCMP_EQUAL("6", c6.suffix);
++
++	ChordMatch aMinor7 = findExactChord(heldPitchClasses, 9);
++	CHECK_TRUE(aMinor7.found());
++	CHECK_EQUAL(9, aMinor7.root);
++	STRCMP_EQUAL("-7", aMinor7.suffix);
++
++	CHECK_FALSE(findExactChord(heldPitchClasses, 4).found());
++}
++
++TEST(ChordTests, findsStandardAugmentedChord) {
++	ChordMatch match = findExactChord(NoteSet({0, 4, 8}), 0); // C augmented
++
++	CHECK_TRUE(match.found());
++	CHECK_EQUAL(0, match.root);
++	STRCMP_EQUAL("AUG", match.suffix);
++}
++
++TEST(ChordTests, findsLatestPhysicalHeldNoteByPressOrder) {
++	NotesState notes;
++	notes.enableNote(60, 64);       // C
++	notes.enableNote(64, 64);       // E
++	notes.enableNote(67, 64);       // G
++	notes.enableNote(72, 64, true); // Generated C
++
++	NotesState::NotePressOrder pressOrder = {};
++	pressOrder[60] = 1;
++	pressOrder[64] = 3;
++	pressOrder[67] = 2;
++	pressOrder[72] = 4;
++
++	CHECK_EQUAL(64, notes.latestPhysicalNote(pressOrder));
++
++	NotesState releasedNotes;
++	releasedNotes.enableNote(60, 64);       // C remains held
++	releasedNotes.enableNote(67, 64);       // G remains held
++	releasedNotes.enableNote(72, 64, true); // Generated C remains held
++	CHECK_EQUAL(67, releasedNotes.latestPhysicalNote(pressOrder));
++}
++
++TEST(ChordTests, rejectsIncompleteAndUnknownChordSets) {
++	CHECK_FALSE(findExactChord(NoteSet({0, 4}), 0).found());
++	CHECK_FALSE(findExactChord(NoteSet({0, 1, 7}), 0).found());
++}

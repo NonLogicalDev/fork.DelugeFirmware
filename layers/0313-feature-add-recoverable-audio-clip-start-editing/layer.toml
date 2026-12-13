@@ -1,0 +1,36 @@
+[layer]
+depends-on = ["0306-feature-make-kit-row-reordering-undoable", "0311-feature-add-compact-oled-clip-progress-ruler"]
+
+[vcs]
+commit-msg = """
+feat: add recoverable audio clip start editing
+
+Add playback-relative Start selection and movement to Audio Clip View's End controls.
+This applies when the trim-from-start feature is enabled. The player can scroll into
+source audio before Start and move the boundary back to bring trimmed audio into the
+Clip. This does not change the source file.
+
+- Use the same playback-relative controls for forward and reversed Clips. Shared Start
+  and End columns can still be selected.
+- Keep source bounds and musical Clip length coupled during each encoder gesture. Edge
+  clamping responds immediately to a turn in the opposite direction.
+- Save the original boundary and length together for Undo and Redo. Prevent edits during
+  recording or storage activity. Set correct scroll positions on exit from Audio Clip View.
+
+Calculate movement from the source and musical lengths at the start of the gesture, so
+rounding does not accumulate. Clamp at the available source edge and the minimum Clip
+length. Keep the viewed source position anchored as Start moves; reverse the boundary
+mapping for reversed playback without changing the meaning of Start and End.
+
+Reject an edit before changing the Clip if its state is invalid, recording or storage is
+active, or an Undo action cannot be allocated. A rejected edit does not clear Redo or
+create an empty action. Undo and Redo restore the boundary and musical length together.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

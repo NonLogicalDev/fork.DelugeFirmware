@@ -1,0 +1,85 @@
+diff --git a/src/deluge/model/action/action.cpp b/src/deluge/model/action/action.cpp
+index f9fe6f58863ae486d81fbb59d0a81f3fb66b6baf..befc98336df19cd55e51a2e4a188f25590097262 100644
+--- a/src/deluge/model/action/action.cpp
++++ b/src/deluge/model/action/action.cpp
+@@ -54,7 +54,7 @@ Action::Action(ActionType newActionType) {
+ 	offset = 0;
+ }
+ 
+-EnumStringMap<ActionType, 28> actionTypeMap{
++EnumStringMap<ActionType, 29> actionTypeMap{
+     {{{ActionType::MISC, "misc"},
+       {ActionType::NOTE_EDIT, "note_edit"},
+       {ActionType::NOTE_TAIL_EXTEND, "note_tail_extend"},
+@@ -82,7 +82,8 @@ EnumStringMap<ActionType, 28> actionTypeMap{
+       {ActionType::EUCLIDEAN_NUM_EVENTS_EDIT, "euclidean_num_events_edit"},
+       {ActionType::NOTEROW_ROTATE, "noterow_rotate"},
+       {ActionType::NOTEROW_LENGTH_EDIT, "noterow_length_edit"},
+-      {ActionType::NOTEROW_HORIZONTAL_SHIFT, "noterow_horizontal_shift"}}}};
++      {ActionType::NOTEROW_HORIZONTAL_SHIFT, "noterow_horizontal_shift"},
++      {ActionType::NOTEROW_REORDER, "noterow_reorder"}}}};
+ 
+ // Call this before the destructor!
+ void Action::prepareForDestruction(int32_t whichQueueActionIn, Song* song) {
+diff --git a/src/deluge/model/action/action.h b/src/deluge/model/action/action.h
+index e781b4179e0537da5c44a2fa6d4c55f3f05ef66d..2099bd3b9cb0c4d99bbe7b8f5b9c02a3b4ed16d3 100644
+--- a/src/deluge/model/action/action.h
++++ b/src/deluge/model/action/action.h
+@@ -72,9 +72,10 @@ enum class ActionType {
+ 	NOTEROW_ROTATE,
+ 	NOTEROW_LENGTH_EDIT,
+ 	NOTEROW_HORIZONTAL_SHIFT,
++	NOTEROW_REORDER,
+ };
+ 
+-extern EnumStringMap<ActionType, 28> actionTypeMap;
++extern EnumStringMap<ActionType, 29> actionTypeMap;
+ 
+ class Action {
+ public:
+diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
+--- a/src/deluge/gui/views/instrument_clip_view.cpp
++++ b/src/deluge/gui/views/instrument_clip_view.cpp
+@@ -60,6 +60,7 @@
+ #include "model/consequence/consequence_note_array_change.h"
+ #include "model/consequence/consequence_note_row_horizontal_shift.h"
+ #include "model/consequence/consequence_note_row_length.h"
++#include "model/consequence/consequence_note_row_reorder.h"
+ #include "model/drum/drum.h"
+ #include "model/drum/midi_drum.h"
+ #include "model/instrument/kit.h"
+@@ -876,11 +877,30 @@
+ 								return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 							}
+ 
+-							actionLogger.deleteAllLogs();
+-							cancelAllAuditioning();
+ 							InstrumentClip* clip = getCurrentInstrumentClip();
+-							clip->noteRows.repositionElement(yDisplay + clip->yScroll,
+-							                                 lastAuditionedYDisplay + clip->yScroll);
++							const int32_t from = yDisplay + clip->yScroll;
++							const int32_t to = lastAuditionedYDisplay + clip->yScroll;
++							const int32_t count = clip->noteRows.getNumElements();
++							if (from < 0 || to < 0 || from >= count || to >= count || from == to) {
++								return ActionResult::DEALT_WITH;
++							}
++							// Never change the row order without a matching reversible action.
++							void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
++							if (!memory) {
++								display->displayError(Error::INSUFFICIENT_RAM);
++								return ActionResult::DEALT_WITH;
++							}
++							// Releasing recorded auditions may append note-off actions. Do that first so
++							// the reorder remains the newest action and one Undo reverses the move.
++							cancelAllAuditioning();
++							Action* action = actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
++							if (!action) {
++								delugeDealloc(memory);
++								display->displayPopup("Can't reorder");
++								return ActionResult::DEALT_WITH;
++							}
++							action->addConsequence(new (memory) ConsequenceNoteRowReorder(clip, from, to));
++							clip->noteRows.repositionElement(from, to);
+ 							recalculateColours();
+ 							uiNeedsRendering(this);
+ 							goto passToOthers;

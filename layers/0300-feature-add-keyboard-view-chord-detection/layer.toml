@@ -1,0 +1,27 @@
+[layer]
+depends-on = ["0100-bugfix-augmented-chord"]
+
+[vcs]
+commit-msg = """
+feat: identify held chords and show the latest note
+
+Compare at least three distinct held pitch classes with the existing chord shapes in
+melodic Keyboard View. Require an exact set: missing or extra notes do not match.
+
+- Use a matching bass root first, or show a unique inversion if no bass root matches.
+- Do not name incomplete sets or ambiguous inversions without a matching bass root.
+- Do not change the result for repeated octaves.
+- Exclude Kit and chord-entry layouts.
+
+Show the chord in an OLED popup or on the seven-segment display. On OLED, show below the
+chord the most recently pressed physical note that the player holds. After release,
+show the next most recent held physical note, or only the chord if there is no held note.
+Generated notes do not supply this second line. The seven-segment chord label does not change.
+Use the current sharp or flat preference for note names. When the set has no recognized
+chord, clear its label and return to the usual note feedback. Recognition does not change
+the notes, playback, MIDI output, or recording.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

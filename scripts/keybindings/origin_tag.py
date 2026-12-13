@@ -131,7 +131,7 @@ def load_overrides(base, source_tree):
 
 
 def rebuild():
-    manifest = tomllib.loads((REPOSITORY / 'layers/0001-base/layer.toml').read_text())
+    manifest = tomllib.loads((REPOSITORY / 'layers/0000-init/layer.toml').read_text())
     base = next(op['git-clone']['commit'] for op in manifest['operation'] if 'git-clone' in op)
     git = ['git', '-C', str(WORKTREE)]
     subprocess.run(git + ['cat-file', '-e', base + '^{commit}'], check=True)

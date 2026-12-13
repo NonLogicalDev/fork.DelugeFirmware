@@ -1,0 +1,14 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: correct augmented chord intervals
+
+The augmented chord and its inversions used a minor third with an augmented fifth. This
+produced incorrect intervals when the chord was played. Use a major third in each voicing.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

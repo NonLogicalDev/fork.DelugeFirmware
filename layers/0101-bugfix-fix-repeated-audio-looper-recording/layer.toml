@@ -1,0 +1,27 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: support repeated Audio Looper recording
+
+Starting another take in a Looper/FX Audio Clip with a sample could use tempoless recording.
+When recording stopped, replacing the old sample could clear the active recorder before
+finalization finished using it. The Clip could lose its sample or crash.
+
+Make these changes:
+
+- Use clocked recording for subsequent takes in a Looper/FX Audio Clip that has a sample.
+- Detach the completed recorder from the Clip's recording state before replacing the sample,
+  but keep its pointer for finalization.
+- Keep the previous sample until a usable replacement is available. A canceled or empty
+  take does not remove the sample from the Clip.
+
+An old or rejected recorder could also disconnect a different recorder from the Output.
+Remove a recorder only when it matches the one attached to that Output. Keep the Clip and
+its monitoring available for subsequent takes. Keep the first-take tempo flow for an empty Clip.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

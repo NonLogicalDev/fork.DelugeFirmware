@@ -1,0 +1,25 @@
+[layer]
+depends-on = ["0300-feature-add-keyboard-view-chord-detection"]
+
+[vcs]
+commit-msg = """
+fix: make preview-only note input release-order safe
+
+Notes started with Horizontal held are preview-only in Instrument Clip audition rows
+and Keyboard View. Use the usual sound, MIDI, CV, and audition paths. Do not include
+their note-on, retrigger, or note-off in Clip recording.
+
+Keep the recording decision for each note gesture until its matching release. If the
+player releases Horizontal before the pad, the Clip does not record an unmatched
+note-off. If the player presses Horizontal after a normal note starts, its release is
+not suppressed. Process overlapping notes, chord notes, retriggers, and cleanup when the
+view or playback changes. Add lifecycle tests.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

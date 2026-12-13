@@ -1,0 +1,674 @@
+diff --git a/src/deluge/gui/ui/browser/sample_browser.cpp b/src/deluge/gui/ui/browser/sample_browser.cpp
+index cd8f74034f98b1861ff333590d28ba84dcb41848..d76d271e75400f61258a9473cfbf0ab1a5632efc 100644
+--- a/src/deluge/gui/ui/browser/sample_browser.cpp
++++ b/src/deluge/gui/ui/browser/sample_browser.cpp
+@@ -58,6 +58,8 @@
+ #include "model/model_stack.h"
+ #include "model/note/note_row.h"
+ #include "model/song/song.h"
++#include "model/voice/voice.h"
++#include "model/voice/voice_sample.h"
+ #include "modulation/automation/auto_param.h"
+ #include "modulation/params/param_manager.h"
+ #include "modulation/params/param_set.h"
+@@ -74,6 +76,7 @@
+ #include "storage/storage_manager.h"
+ #include "util/d_string.h"
+ #include "util/functions.h"
++#include <algorithm>
+ #include <cstring>
+ 
+ namespace params = deluge::modulation::params;
+@@ -82,6 +85,10 @@ using namespace gui;
+ 
+ SampleBrowser sampleBrowser{};
+ 
++namespace {
++constexpr uint8_t kNoCursorColours[kDisplayHeight]{};
++}
++
+ char const* allowedFileExtensionsAudio[] = {"WAV", "AIFF", "AIF", NULL};
+ 
+ SampleBrowser::SampleBrowser() {
+@@ -265,6 +272,7 @@ void SampleBrowser::currentFileChanged(int32_t movementDirection) {
+ 
+ void SampleBrowser::exitAndNeverDeleteDrum() {
+ 	display->setNextTransitionDirection(-1);
++	PadLEDs::clearTickSquares(false);
+ 	close();
+ }
+ 
+@@ -273,6 +281,7 @@ void SampleBrowser::exitAction() {
+ 	UI* redrawUI = nullptr;
+ 
+ 	display->setNextTransitionDirection(-1);
++	PadLEDs::clearTickSquares(false);
+ 	if (!isUIOpen(&soundEditor)) {
+ 		// If no file was selected, the user wanted to get out of creating this Drum.
+ 		// Only if some unassigned Drums
+@@ -376,6 +385,7 @@ void SampleBrowser::enterKeyPress() {
+ 
+ 		if (error != Error::NONE) {
+ 			display->displayError(error);
++			PadLEDs::clearTickSquares(false);
+ 			close(); // Don't use goBackToSoundEditor() because that would do a left-scroll
+ 		}
+ 	}
+@@ -740,9 +750,10 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
+ 						drawKeys();
+ 					}
+ 					else if (!qwertyVisible) {
+-						waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-						                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+-						                                  &waveformBasicNavigator.renderData);
++						waveformRenderer.renderFullScreen(
++						    waveformBasicNavigator.sample, waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom,
++						    PadLEDs::image, &waveformBasicNavigator.renderData, nullptr, std::nullopt, false,
++						    kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 						PadLEDs::sendOutMainPadColours();
+ 					}
+ 					qwertyCurrentlyDrawnOnscreen = qwertyVisible;
+@@ -782,6 +793,56 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
+ 
+ void SampleBrowser::scrollFinished() {
+ 	exitUIMode(UI_MODE_HORIZONTAL_SCROLL);
++	if (currentlyShowingSamplePreview && !qwertyVisible && waveformBasicNavigator.sample) {
++		// Keep the established transition frames, then apply the focused intensity to the resting waveform.
++		waveformRenderer.renderFullScreenFromData(
++		    waveformBasicNavigator.sample, PadLEDs::image, &waveformBasicNavigator.renderData, std::nullopt, false,
++		    kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
++		PadLEDs::sendOutMainPadColours();
++	}
++}
++
++void SampleBrowser::graphicsRoutine() {
++	if (!currentlyShowingSamplePreview && !qwertyVisible) {
++		UI::graphicsRoutine();
++		return;
++	}
++	if (PadLEDs::flashCursor == FLASH_CURSOR_OFF) {
++		return;
++	}
++
++	int32_t newTickSquare = 255;
++	Sample* displayedSample = currentlyShowingSamplePreview && !qwertyVisible ? waveformBasicNavigator.sample : nullptr;
++	SoundDrum* previewSound = AudioEngine::sampleForPreview;
++	if (displayedSample && previewSound && previewSound->hasActiveVoices()
++	    && previewSound->sources[0].ranges.getNumElements() > 0) {
++		auto* range = static_cast<MultisampleRange*>(previewSound->sources[0].ranges.getElement(0));
++		AudioFileHolder* holder = range->getAudioFileHolder();
++		if (holder->audioFile == displayedSample) {
++			const int32_t centerPart = previewSound->numUnison >> 1;
++			auto validVoices =
++			    previewSound->voices() | std::views::filter([holder, centerPart](const Sound::ActiveVoice& voice) {
++				    const VoiceUnisonPartSource& part = voice->unisonParts[centerPart].sources[0];
++				    return deluge::gui::waveform::isWaveformPlayheadCandidate(
++				        voice->guides[0].audioFileHolder == holder, part.active, part.voiceSample != nullptr);
++			    });
++			if (!validVoices.empty()) {
++				const Sound::ActiveVoice& voice = *std::ranges::max_element(validVoices, {}, &Voice::orderSounded);
++				VoiceUnisonPartSource* part = &voice->unisonParts[centerPart].sources[0];
++				const int32_t samplePos = part->voiceSample->getPlaySample(displayedSample, &voice->guides[0]);
++				if (samplePos >= waveformBasicNavigator.xScroll) {
++					newTickSquare = (samplePos - waveformBasicNavigator.xScroll) / waveformBasicNavigator.xZoom;
++					if (newTickSquare >= kDisplayWidth) {
++						newTickSquare = 255;
++					}
++				}
++			}
++		}
++	}
++
++	uint8_t tickSquares[kDisplayHeight];
++	memset(tickSquares, newTickSquare, sizeof(tickSquares));
++	PadLEDs::setTickSquares(tickSquares, kNoCursorColours);
+ }
+ 
+ void SampleBrowser::displayCurrentFilename() {
+@@ -2147,8 +2208,8 @@ getOut:
+ 					}
+ 
+ 					kit->addDrum(drum);
+-					ModelStackWithNoteRow* newNoteRowModelStack = noteRowModelStack->addNoteRow(
+-					    clip->getNoteRowId(newNoteRow, noteRowIndex), newNoteRow);
++					ModelStackWithNoteRow* newNoteRowModelStack =
++					    noteRowModelStack->addNoteRow(clip->getNoteRowId(newNoteRow, noteRowIndex), newNoteRow);
+ 					newNoteRow->setDrum(drum, kit, newNoteRowModelStack, nullptr, &paramManager);
+ 				}
+ 				else {
+@@ -2240,9 +2301,10 @@ ActionResult SampleBrowser::horizontalEncoderAction(int32_t offset) {
+ 			bool success = waveformBasicNavigator.scroll(offset);
+ 
+ 			if (success) {
+-				waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-				                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+-				                                  &waveformBasicNavigator.renderData);
++				waveformRenderer.renderFullScreen(
++				    waveformBasicNavigator.sample, waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom,
++				    PadLEDs::image, &waveformBasicNavigator.renderData, nullptr, std::nullopt, false, kDisplayWidth,
++				    deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 				PadLEDs::sendOutMainPadColours();
+ 			}
+ 		}
+diff --git a/src/deluge/gui/ui/browser/sample_browser.h b/src/deluge/gui/ui/browser/sample_browser.h
+index cb0c5b7fef25d8a2cbce054f921585dd25fd424a..53ab1a980faa714be59e91d6c2423189cfa78870 100644
+--- a/src/deluge/gui/ui/browser/sample_browser.h
++++ b/src/deluge/gui/ui/browser/sample_browser.h
+@@ -54,6 +54,7 @@ public:
+ 	Error claimAudioFileForInstrument(bool makeWaveTableWorkAtAllCosts = false);
+ 	Error claimAudioFileForAudioClip();
+ 	void scrollFinished() override;
++	void graphicsRoutine() override;
+ 	bool importFolderAsKit();
+ 	bool importFolderAsMultisamples();
+ 	ActionResult timerCallback() override;
+@@ -99,7 +100,6 @@ private:
+ 	bool currentlyShowingSamplePreview;
+ 
+ 	bool qwertyCurrentlyDrawnOnscreen; // This will linger as true even when qwertyVisible has been set to false
+-
+ };
+ 
+ extern SampleBrowser sampleBrowser;
+diff --git a/src/deluge/gui/ui/sample_marker_editor.cpp b/src/deluge/gui/ui/sample_marker_editor.cpp
+index efa1b6d5d3e027db206e576d18bd23815ecd1814..5da4221196ae495066d09bdaef10155ddc4484ab 100644
+--- a/src/deluge/gui/ui/sample_marker_editor.cpp
++++ b/src/deluge/gui/ui/sample_marker_editor.cpp
+@@ -136,6 +136,7 @@ bool SampleMarkerEditor::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
+ bool SampleMarkerEditor::opened() {
+ 	endKitRowAudition();
+ 	boundSwitchPressActive = false;
++	oledPlayheadState_.reset();
+ 
+ 	if (getRootUI() == &keyboardScreen) {
+ 		PadLEDs::skipGreyoutFade();
+@@ -787,6 +788,7 @@ ActionResult SampleMarkerEditor::buttonAction(deluge::hid::Button b, bool on, bo
+ ActionResult SampleMarkerEditor::exitUI() {
+ 	endKitRowAudition();
+ 	boundSwitchPressActive = false;
++	oledPlayheadState_.reset();
+ 	if (markerType == MarkerType::START || markerType == MarkerType::END) {
+ 		selectedPlaybackBound = reverseRemap(markerType);
+ 	}
+@@ -1013,7 +1015,8 @@ ActionResult SampleMarkerEditor::timerCallback() {
+ 		}
+ 
+ 		waveformRenderer.renderOneCol(waveformBasicNavigator.sample, x, PadLEDs::image,
+-		                              &waveformBasicNavigator.renderData);
++		                              &waveformBasicNavigator.renderData, false, std::nullopt,
++		                              deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		renderMarkerInCol(x, PadLEDs::image, markerType, 0, kDisplayHeight, false);
+ 		PadLEDs::sortLedsForCol(x);
+ 		break;
+@@ -1034,9 +1037,11 @@ ActionResult SampleMarkerEditor::timerCallback() {
+ 			}
+ 
+ 			waveformRenderer.renderOneCol(waveformBasicNavigator.sample, x, PadLEDs::image,
+-			                              &waveformBasicNavigator.renderData);
++			                              &waveformBasicNavigator.renderData, false, std::nullopt,
++			                              deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 			waveformRenderer.renderOneCol(waveformBasicNavigator.sample, otherMarkerX, PadLEDs::image,
+-			                              &waveformBasicNavigator.renderData);
++			                              &waveformBasicNavigator.renderData, false, std::nullopt,
++			                              deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 
+ 			renderColumn(x, PadLEDs::image, cols, supressMask);
+ 			renderColumn(otherMarkerX, PadLEDs::image, cols, supressMask);
+@@ -1051,7 +1056,8 @@ ActionResult SampleMarkerEditor::timerCallback() {
+ 			}
+ 
+ 			waveformRenderer.renderOneCol(waveformBasicNavigator.sample, x, PadLEDs::image,
+-			                              &waveformBasicNavigator.renderData);
++			                              &waveformBasicNavigator.renderData, false, std::nullopt,
++			                              deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 
+ 			// render the selected marker solid, and flash the rest of the column with the color for the other marker
+ 			renderColumn(x, PadLEDs::image, cols, supressMask);
+@@ -1190,46 +1196,49 @@ void SampleMarkerEditor::graphicsRoutine() {
+ 	}
+ #endif
+ 
+-	if (PadLEDs::flashCursor == FLASH_CURSOR_OFF) {
+-		return;
+-	}
+-
+ 	int32_t newTickSquare = 255;
+ 
+ 	VoiceSample* voiceSample = nullptr;
+ 	SamplePlaybackGuide* guide = nullptr;
++	Sample* displayedSample = waveformBasicNavigator.sample;
+ 
+ 	// InstrumentClips / Samples
+-	if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+-		if (soundEditor.currentSound->hasActiveVoices()) {
+-			auto valid_voices_view =
+-			    soundEditor.currentSound->voices() | std::views::filter([](const Sound::ActiveVoice& voice) {
+-				    // Ensure correct MultisampleRange.
+-				    return voice->guides[soundEditor.currentSourceIndex].audioFileHolder
+-				           == soundEditor.currentMultiRange->getAudioFileHolder();
+-			    });
++	if (displayedSample && getCurrentClip()->type == ClipType::INSTRUMENT) {
++		AudioFileHolder* holder =
++		    soundEditor.currentMultiRange ? soundEditor.currentMultiRange->getAudioFileHolder() : nullptr;
++		if (holder && holder->audioFile == displayedSample && soundEditor.currentSound
++		    && soundEditor.currentSound->hasActiveVoices()) {
++			const int32_t sourceIndex = soundEditor.currentSourceIndex;
++			const int32_t centerPart = soundEditor.currentSound->numUnison >> 1;
++			auto isPlayableVoice = [holder, sourceIndex, centerPart](const Sound::ActiveVoice& voice) {
++				const VoiceUnisonPartSource& part = voice->unisonParts[centerPart].sources[sourceIndex];
++				return deluge::gui::waveform::isWaveformPlayheadCandidate(
++				    voice->guides[sourceIndex].audioFileHolder == holder, part.active, part.voiceSample != nullptr);
++			};
++			auto valid_voices_view = soundEditor.currentSound->voices() | std::views::filter(isPlayableVoice);
+ 
+ 			if (!valid_voices_view.empty()) {
+ 				auto& assigned_voice = *std::ranges::max_element(valid_voices_view, {}, &Voice::orderSounded);
+ 
+-				VoiceUnisonPartSource* part = &assigned_voice->unisonParts[soundEditor.currentSound->numUnison >> 1]
+-				                                   .sources[soundEditor.currentSourceIndex];
+-				if (part != nullptr && part->active) {
+-					voiceSample = part->voiceSample;
+-					guide = &assigned_voice->guides[soundEditor.currentSourceIndex];
+-				}
++				VoiceUnisonPartSource* part = &assigned_voice->unisonParts[centerPart].sources[sourceIndex];
++				voiceSample = part->voiceSample;
++				guide = &assigned_voice->guides[sourceIndex];
+ 			}
+ 		}
+ 	}
+ 
+ 	// AudioClips
+-	else {
+-		voiceSample = getCurrentAudioClip()->voiceSample;
+-		guide = &getCurrentAudioClip()->guide;
++	else if (displayedSample) {
++		AudioClip* clip = getCurrentAudioClip();
++		if (clip && clip->sampleHolder.audioFile == displayedSample) {
++			voiceSample = clip->voiceSample;
++			guide = &clip->guide;
++		}
+ 	}
+ 
++	int32_t samplePos = 0;
+ 	if (voiceSample) {
+-		int32_t samplePos = voiceSample->getPlaySample(waveformBasicNavigator.sample, guide);
++		samplePos = voiceSample->getPlaySample(displayedSample, guide);
+ 		if (samplePos >= waveformBasicNavigator.xScroll) {
+ 			newTickSquare = (samplePos - waveformBasicNavigator.xScroll) / waveformBasicNavigator.xZoom;
+ 			if (newTickSquare >= kDisplayWidth) {
+@@ -1237,6 +1246,22 @@ void SampleMarkerEditor::graphicsRoutine() {
+ 			}
+ 		}
+ 	}
++	if (display->haveOLED()
++	    && oledPlayheadState_.update(
++	        {
++	            .displayedSample = displayedSample,
++	            .playingSample = voiceSample ? displayedSample : nullptr,
++	            .samplePosition = samplePos,
++	            .xScroll = waveformBasicNavigator.xScroll,
++	            .xZoom = waveformBasicNavigator.xZoom,
++	        },
++	        AudioEngine::audioSampleTimer)) {
++		renderUIsForOled();
++	}
++
++	if (PadLEDs::flashCursor == FLASH_CURSOR_OFF) {
++		return;
++	}
+ 
+ 	uint8_t tickSquares[kDisplayHeight];
+ 	memset(tickSquares, newTickSquare, kDisplayHeight);
+@@ -1366,6 +1391,9 @@ void SampleMarkerEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
+ 		int32_t x = viewport.samplePositionToX(cols[marker].pos, endBoundary);
+ 		drawOledMarker(canvas, x, type == markerType);
+ 	}
++	deluge::gui::waveform::renderOledWaveformPlayhead(canvas, oledPlayheadState_, sample,
++	                                                  waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom,
++	                                                  kOledWaveformTop, kOledWaveformBottom);
+ }
+ 
+ void SampleMarkerEditor::loopUnlock() {
+@@ -1516,8 +1544,9 @@ bool SampleMarkerEditor::renderMainPads(uint32_t whichRows, RGB image[][kDisplay
+ 
+ 	if (display->haveOLED() && image == PadLEDs::image) {
+ 		const auto oledWaveform = waveformBasicNavigator.prepareOledWaveformForPadRendering();
+-		waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, image,
+-		                                          &waveformBasicNavigator.renderData);
++		waveformRenderer.renderFullScreenFromData(
++		    waveformBasicNavigator.sample, image, &waveformBasicNavigator.renderData, std::nullopt, false,
++		    kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		if (!oledWaveform.complete) {
+ 			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 		}
+@@ -1530,7 +1559,9 @@ bool SampleMarkerEditor::renderMainPads(uint32_t whichRows, RGB image[][kDisplay
+ 			waveformBasicNavigator.invalidateOledPadRenderData();
+ 		}
+ 		waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-		                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++		                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData,
++		                                  nullptr, std::nullopt, false, kDisplayWidth,
++		                                  deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 	}
+ 
+ 	if (markerType != MarkerType::NONE) {
+diff --git a/src/deluge/gui/ui/sample_marker_editor.h b/src/deluge/gui/ui/sample_marker_editor.h
+index 36ca7897f92cd332105924c81b1d7cd10fe815c9..bf41345769e4b54592a3229aa924d981153b506a 100644
+--- a/src/deluge/gui/ui/sample_marker_editor.h
++++ b/src/deluge/gui/ui/sample_marker_editor.h
+@@ -19,6 +19,7 @@
+ 
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/ui.h"
++#include "gui/waveform/waveform_playhead.h"
+ #include "hid/button.h"
+ #include <cstdint>
+ 
+@@ -107,6 +108,7 @@ private:
+ 	SoundDrum* auditionedKitDrum = nullptr;
+ 	Kit* auditionedKit = nullptr;
+ 	bool kitRowAuditionStarted = false;
++	deluge::gui::waveform::OledWaveformPlayheadState oledPlayheadState_{};
+ };
+ 
+ extern SampleMarkerEditor sampleMarkerEditor;
+diff --git a/src/deluge/gui/ui/slicer.cpp b/src/deluge/gui/ui/slicer.cpp
+index fa4d4de81b686adadb8c1717ae85e4e9dd83ab4e..401dd8be297c2d65b3e408c3849facbf1a482a0b 100644
+--- a/src/deluge/gui/ui/slicer.cpp
++++ b/src/deluge/gui/ui/slicer.cpp
+@@ -114,6 +114,7 @@ bool Slicer::opened() {
+ 	requestedInitialMode = SLICER_MODE_REGION;
+ 	horizontalEncoderPressed = false;
+ 	horizontalEncoderPressUsed = false;
++	oledPlayheadState_.reset();
+ 	usesExistingKit = !sampleBrowser.canImportWholeKit();
+ 	batchPlaybackMode = deluge::gui::slicer_playback::BatchMode::AUTO;
+ 	manualPreviewChangedRepeatMode = false;
+@@ -222,6 +220,9 @@ void Slicer::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+ 		int32_t endX = viewport.samplePositionToX(currentEnd, true);
+ 		drawOledBoundary(canvas, endX, true);
+ 	}
++	deluge::gui::waveform::renderOledWaveformPlayhead(canvas, oledPlayheadState_, sample,
++	                                                  waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom,
++	                                                  kOledWaveformTop, kOledWaveformBottom);
+ }
+ 
+ void Slicer::redraw() {
+@@ -238,31 +239,36 @@ bool Slicer::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSid
+ 
+ 	if (slicerMode == SLICER_MODE_REGION) {
+ 		if (useOledWaveformData) {
+-			waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, image,
+-			                                          &waveformBasicNavigator.renderData);
++			waveformRenderer.renderFullScreenFromData(
++			    waveformBasicNavigator.sample, image, &waveformBasicNavigator.renderData, std::nullopt, false,
++			    kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		}
+ 		else {
+ 			if (display->haveOLED()) {
+ 				waveformBasicNavigator.invalidateOledPadRenderData();
+ 			}
+ 			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-			                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++			                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData,
++			                                  nullptr, std::nullopt, false, kDisplayWidth,
++			                                  deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		}
+ 	}
+ 	else if (slicerMode == SLICER_MODE_MANUAL) {
+ 
+ 		RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
+ 		if (useOledWaveformData) {
+-			waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, myImage,
+-			                                          &waveformBasicNavigator.renderData);
++			waveformRenderer.renderFullScreenFromData(
++			    waveformBasicNavigator.sample, myImage, &waveformBasicNavigator.renderData, std::nullopt, false,
++			    kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		}
+ 		else {
+ 			if (display->haveOLED()) {
+ 				waveformBasicNavigator.invalidateOledPadRenderData();
+ 			}
+ 			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-			                                  waveformBasicNavigator.xZoom, myImage,
+-			                                  &waveformBasicNavigator.renderData);
++			                                  waveformBasicNavigator.xZoom, myImage, &waveformBasicNavigator.renderData,
++			                                  nullptr, std::nullopt, false, kDisplayWidth,
++			                                  deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 		}
+ 
+ 		for (int32_t xx = 0; xx < kDisplayWidth; xx++) {
+@@ -343,6 +349,7 @@ void Slicer::graphicsRoutine() {
+ 	int32_t newTickSquare = 255;
+ 	VoiceSample* voiceSample = nullptr;
+ 	SamplePlaybackGuide* guide = nullptr;
++	int32_t samplePos = 0;
+ 	SoundDrum* drum = deluge::gui::slicer_playhead::getSource(isRegionMode, usesExistingKit)
+ 	                          == deluge::gui::slicer_playhead::Source::BROWSER_PREVIEW
+ 	                      ? AudioEngine::sampleForPreview
+@@ -356,23 +363,25 @@ void Slicer::graphicsRoutine() {
+ 		// Slicer can leave both the browser preview and a selected Kit row sounding. Only the source owned by this
+ 		// Slicer mode may move the cursor, and only while it is playing the waveform currently on screen.
+ 		if (holder->audioFile == displayedSample) {
+-			auto validVoices = drum->voices() | std::views::filter([holder](const Sound::ActiveVoice& voice) {
+-				                   return voice->guides[0].audioFileHolder == holder;
+-			                   });
++			const int32_t centerPart = drum->numUnison >> 1;
++			auto isPlayableVoice = [holder, centerPart](const Sound::ActiveVoice& voice) {
++				const VoiceUnisonPartSource& part = voice->unisonParts[centerPart].sources[0];
++				return deluge::gui::waveform::isWaveformPlayheadCandidate(voice->guides[0].audioFileHolder == holder,
++				                                                          part.active, part.voiceSample != nullptr);
++			};
++			auto validVoices = drum->voices() | std::views::filter(isPlayableVoice);
+ 
+ 			if (!validVoices.empty()) {
+ 				const Sound::ActiveVoice& voice = *std::ranges::max_element(validVoices, {}, &Voice::orderSounded);
+-				VoiceUnisonPartSource* part = &voice->unisonParts[drum->numUnison >> 1].sources[0];
+-				if (part->active) {
+-					voiceSample = part->voiceSample;
+-					guide = &voice->guides[0];
+-				}
++				VoiceUnisonPartSource* part = &voice->unisonParts[centerPart].sources[0];
++				voiceSample = part->voiceSample;
++				guide = &voice->guides[0];
+ 			}
+ 		}
+ 	}
+ 
+ 	if (voiceSample) {
+-		int32_t samplePos = voiceSample->getPlaySample(displayedSample, guide);
++		samplePos = voiceSample->getPlaySample(displayedSample, guide);
+ 		if (samplePos >= waveformBasicNavigator.xScroll) {
+ 			newTickSquare = (samplePos - waveformBasicNavigator.xScroll) / waveformBasicNavigator.xZoom;
+ 			if (newTickSquare >= kDisplayWidth) {
+@@ -380,6 +389,18 @@ void Slicer::graphicsRoutine() {
+ 			}
+ 		}
+ 	}
++	if (display->haveOLED()
++	    && oledPlayheadState_.update(
++	        {
++	            .displayedSample = displayedSample,
++	            .playingSample = voiceSample ? displayedSample : nullptr,
++	            .samplePosition = samplePos,
++	            .xScroll = waveformBasicNavigator.xScroll,
++	            .xZoom = waveformBasicNavigator.xZoom,
++	        },
++	        AudioEngine::audioSampleTimer)) {
++		renderUIsForOled();
++	}
+ 
+ 	uint8_t tickSquares[kDisplayHeight];
+ 	for (int32_t row = 0; row < kDisplayHeight; row++) {
+@@ -631,13 +652,15 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
+ 		if (slicerMode == SLICER_MODE_MANUAL) {
+ 			if (display->haveOLED()) {
+ 				waveformBasicNavigator.prepareOledWaveformForPadRendering();
+-				waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, PadLEDs::image,
+-				                                          &waveformBasicNavigator.renderData);
++				waveformRenderer.renderFullScreenFromData(
++				    waveformBasicNavigator.sample, PadLEDs::image, &waveformBasicNavigator.renderData, std::nullopt,
++				    false, kDisplayWidth, deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 			}
+ 			else {
+-				waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-				                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+-				                                  &waveformBasicNavigator.renderData);
++				waveformRenderer.renderFullScreen(
++				    waveformBasicNavigator.sample, waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom,
++				    PadLEDs::image, &waveformBasicNavigator.renderData, nullptr, std::nullopt, false, kDisplayWidth,
++				    deluge::gui::waveform::PadWaveformIntensity::PLAYHEAD_FOCUSED);
+ 			}
+ 			SoundDrum* soundDrum = (SoundDrum*)soundEditor.currentSound;
+ 			soundDrum->killAllVoices(); // stop
+@@ -651,6 +674,7 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
+ 		display->setNextTransitionDirection(-1);
+ 		// Forget Slicer's cursor before the browser redraws its own pads; that redraw supplies the next LED send.
+ 		PadLEDs::clearTickSquares(false);
++		oledPlayheadState_.reset();
+ 		close();
+ 	}
+ 	else {
+@@ -1086,6 +1110,7 @@ ramError2:
+ 	display->setNextTransitionDirection(-1);
+ 	// This closes both Browser and Slicer, so clear Slicer's cursor before Instrument Clip View redraws.
+ 	PadLEDs::clearTickSquares(false);
++	oledPlayheadState_.reset();
+ 	sampleBrowser.exitAndNeverDeleteDrum();
+ 	uiNeedsRendering(&instrumentClipView);
+ 	return true;
+diff --git a/src/deluge/gui/ui/slicer.h b/src/deluge/gui/ui/slicer.h
+index b563f79cfdd64f9cd3ce1df36acef1024d0ce0e9..6354f79dc19b1fb7a2b6f27897996414850f1e92 100644
+--- a/src/deluge/gui/ui/slicer.h
++++ b/src/deluge/gui/ui/slicer.h
+@@ -20,6 +20,7 @@
+ #include "definitions_cxx.hpp"
+ #include "gui/ui/slicer_batch_playback_mode.h"
+ #include "gui/ui/ui.h"
++#include "gui/waveform/waveform_playhead.h"
+ #include "hid/button.h"
+ 
+ #define SLICER_MODE_REGION 0
+@@ -79,6 +80,7 @@ private:
+ 	SampleRepeatMode repeatModeBeforeManualPreview = SampleRepeatMode::CUT;
+ 	bool manualPreviewChangedRepeatMode = false;
+ 	SoundDrum* manualSliceDrums[MAX_MANUAL_SLICES]{};
++	deluge::gui::waveform::OledWaveformPlayheadState oledPlayheadState_{};
+ 
+ 	// 7SEG Only
+ 	void redraw();
+diff --git a/src/deluge/gui/views/audio_clip_view.cpp b/src/deluge/gui/views/audio_clip_view.cpp
+index 16c6f5be9c81192b6dead315aadbe90608747430..2d3ecd907dfa1ae7c17bb253a71c8be8073f6059 100644
+--- a/src/deluge/gui/views/audio_clip_view.cpp
++++ b/src/deluge/gui/views/audio_clip_view.cpp
+@@ -177,8 +177,10 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
+ 	}
+ 	int32_t xEnd = std::min(kDisplayWidth, visibleWaveformXEnd);
+ 
+-	bool success = waveformRenderer.renderFullScreen(getSample(), xScrollSamples, xZoomSamples, image, &clip.renderData,
+-	                                                 recorder, rgb, clip.sampleControls.isCurrentlyReversed(), xEnd);
++	bool success = waveformRenderer.renderFullScreen(
++	    getSample(), xScrollSamples, xZoomSamples, image, &clip.renderData, recorder, rgb,
++	    clip.sampleControls.isCurrentlyReversed(), xEnd,
++	    deluge::gui::waveform::padWaveformIntensityForRenderTarget(image == PadLEDs::image));
+ 
+ 	// If card being accessed and waveform would have to be re-examined, come back later
+ 	if (!success && image == PadLEDs::image) {
+diff --git a/src/deluge/gui/waveform/waveform_renderer.cpp b/src/deluge/gui/waveform/waveform_renderer.cpp
+index bb5a9b4f62b7cc2e67522c1b7291a9154138273b..56b520161cda33a9f43ba1367505d9969162fff0 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.cpp
++++ b/src/deluge/gui/waveform/waveform_renderer.cpp
+@@ -92,19 +92,20 @@ static_assert(Cluster::kSizeFAT16Max <= std::numeric_limits<int32_t>::max());
+ // Returns false if had trouble loading some (will often not be all) Clusters, e.g. cos we're in the card routine
+ bool WaveformRenderer::renderFullScreen(Sample* sample, int64_t xScroll, uint64_t xZoom,
+                                         RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
+-                                        SampleRecorder* recorder, std::optional<RGB> rgb, bool reversed, int32_t xEnd) {
++                                        SampleRecorder* recorder, std::optional<RGB> rgb, bool reversed, int32_t xEnd,
++                                        deluge::gui::waveform::PadWaveformIntensity intensity) {
+ 
+ 	bool completeSuccess = findPeaksPerCol(sample, xScroll, xZoom, data, recorder);
+ 	if (!completeSuccess) {
+ 		return false;
+ 	}
+-	renderFullScreenFromData(sample, thisImage, data, rgb, reversed, xEnd);
++	renderFullScreenFromData(sample, thisImage, data, rgb, reversed, xEnd, intensity);
+ 	return true;
+ }
+ 
+ void WaveformRenderer::renderFullScreenFromData(Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+                                                 WaveformRenderData* data, std::optional<RGB> rgb, bool reversed,
+-                                                int32_t xEnd) {
++                                                int32_t xEnd, deluge::gui::waveform::PadWaveformIntensity intensity) {
+ 
+ 	// Clear display
+ 	for (int32_t y = 0; y < kDisplayHeight; y++) {
+@@ -112,7 +113,7 @@ void WaveformRenderer::renderFullScreenFromData(Sample* sample, RGB thisImage[][
+ 	}
+ 
+ 	for (int32_t xDisplay = 0; xDisplay < xEnd; xDisplay++) {
+-		renderOneCol(sample, xDisplay, thisImage, data, reversed, rgb);
++		renderOneCol(sample, xDisplay, thisImage, data, reversed, rgb, intensity);
+ 	}
+ }
+ 
+@@ -840,9 +841,10 @@ void WaveformRenderer::drawColBar(int32_t xDisplay, int32_t min24, int32_t max24
+ }
+ 
+ void WaveformRenderer::renderOneCol(Sample* sample, int32_t xDisplay, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+-                                    WaveformRenderData* data, bool reversed, std::optional<RGB> rgb) {
++                                    WaveformRenderData* data, bool reversed, std::optional<RGB> rgb,
++                                    deluge::gui::waveform::PadWaveformIntensity intensity) {
+ 	int32_t min24, max24;
+-	int32_t brightness = rgb ? 256 : 128;
++	int32_t brightness = deluge::gui::waveform::padWaveformBrightness(rgb.has_value(), intensity);
+ 
+ 	int32_t xDisplaySource = reversed ? (kDisplayWidth - 1 - xDisplay) : xDisplay;
+ 
+diff --git a/src/deluge/gui/waveform/waveform_renderer.h b/src/deluge/gui/waveform/waveform_renderer.h
+index 51fe05739fae1e7a32b4a56ad729e801b409ddc1..785c5c8893481e97c193b895a38a9c60ea4cf419 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.h
++++ b/src/deluge/gui/waveform/waveform_renderer.h
+@@ -19,6 +19,7 @@
+ 
+ #include "definitions_cxx.hpp"
+ #include "gui/colour/colour.h"
++#include "gui/waveform/waveform_playhead.h"
+ #include <cstdint>
+ #include <etl/vector.h>
+ #include <optional>
+@@ -43,13 +44,15 @@ class WaveformRenderer {
+ public:
+ 	WaveformRenderer();
+ 
+-	bool renderFullScreen(Sample* sample, int64_t xScroll, uint64_t xZoom,
+-	                      RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
+-	                      SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
+-	                      bool reversed = false, int32_t xEnd = kDisplayWidth);
+-	void renderFullScreenFromData(Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+-	                              WaveformRenderData* data, std::optional<RGB> rgb = std::nullopt,
+-	                              bool reversed = false, int32_t xEnd = kDisplayWidth);
++	bool renderFullScreen(
++	    Sample* sample, int64_t xScroll, uint64_t xZoom, RGB thisImage[][kDisplayWidth + kSideBarWidth],
++	    WaveformRenderData* data, SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
++	    bool reversed = false, int32_t xEnd = kDisplayWidth,
++	    deluge::gui::waveform::PadWaveformIntensity intensity = deluge::gui::waveform::PadWaveformIntensity::FULL);
++	void renderFullScreenFromData(
++	    Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
++	    std::optional<RGB> rgb = std::nullopt, bool reversed = false, int32_t xEnd = kDisplayWidth,
++	    deluge::gui::waveform::PadWaveformIntensity intensity = deluge::gui::waveform::PadWaveformIntensity::FULL);
+ 	/// @brief Renders a Sample's waveform as one row of brightness, as song row view shows it.
+ 	///
+ 	/// Doesn't wait on the SD card unless @p recorder is set: Clusters not in memory are enqueued, and until they've
+@@ -59,8 +62,10 @@ public:
+ 	/// @returns false if some columns are still waiting on the card, so the caller should render the row again later.
+ 	bool renderAsSingleRow(Sample* sample, int64_t xScroll, uint64_t xZoom, RGB* thisImage, WaveformRenderData* data,
+ 	                       SampleRecorder* recorder, RGB rgb, bool reversed, int32_t xStart, int32_t xEnd);
+-	void renderOneCol(Sample* sample, int32_t xDisplay, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+-	                  WaveformRenderData* data, bool reversed = false, std::optional<RGB> rgb = std::nullopt);
++	void renderOneCol(
++	    Sample* sample, int32_t xDisplay, RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
++	    bool reversed = false, std::optional<RGB> rgb = std::nullopt,
++	    deluge::gui::waveform::PadWaveformIntensity intensity = deluge::gui::waveform::PadWaveformIntensity::FULL);
+ 	void renderOneColForCollapseAnimation(int32_t xDisplay, int32_t xDisplayOutput, int32_t maxPeakFromZero,
+ 	                                      int32_t progress, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+ 	                                      WaveformRenderData* data, std::optional<RGB> rgb, bool reversed,

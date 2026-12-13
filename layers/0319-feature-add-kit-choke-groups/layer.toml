@@ -1,0 +1,44 @@
+[layer]
+depends-on = [
+  "0304-feature-copy-and-paste-kit-rows",
+  "0312-feature-audition-current-waveform-editor-kit-row",
+  "0316-feature-add-external-step-midi-clips",
+]
+
+[vcs]
+commit-msg = """
+feat: add Kit choke groups
+
+Add 16 choke groups for audio Sound Drums in a Kit. Each group operates independently.
+Polyphony CHOKE lets a row participate. A group selector chooses which CHOKE rows release
+each other when a sound starts. Non-CHOKE rows keep their assigned group but do not
+participate. Group 1 is the default for missing or invalid values.
+
+- Apply choke when a start is resolved to occur immediately, including self-retriggers.
+  Release only the matching rows' tracked sound and MIDI state.
+- Keep group identity through Sound Drum copy, reorder, presets, and Song save/load.
+- Use local save schema 2 for non-default groups. This prevents older firmware from
+  discarding the grouping without an error.
+
+Press Select on CHOKE to choose a group from 1 through 16. Starting an eligible Sound
+Drum fast-releases sounding CHOKE rows in the same group, including its own earlier
+voice. Other groups and non-CHOKE rows remain independent. MIDI and Gate rows are not
+group members. Delay and reverb tails continue through the normal release path.
+
+Run the cross-row scan only for an immediate ordinary start, not from an audio render or
+internal arpeggiator callback. Clear the matching row's tracked note and arpeggiator
+state without sending channel-wide All Notes Off. The dedicated held-Select Waveform
+Editor preview remains protected; ordinary held Audition pads participate in choking.
+
+Group 1 needs no stronger compatibility marker. A stored group from 2 through 16 needs
+schema 2 even while that row is not in CHOKE mode. Song, Kit, and row preset saves keep
+the group; unsupported firmware must refuse protected data instead of merging groups.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

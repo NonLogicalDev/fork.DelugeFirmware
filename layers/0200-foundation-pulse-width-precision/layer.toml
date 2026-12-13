@@ -1,0 +1,23 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+feat: add fine pulse width editing
+
+Show Pulse Width values from 0.00 to 50.00. A Select turn changes whole units. Hold
+Select while turning for steps of 0.01. Use the stored parameter as the source for each
+edit, so opening the menu or changing a value does not discard precision between displayed
+steps. Consume the held Select press after a fine adjustment.
+
+Keep the ordinary Pulse Width range, waveform behavior, automation, modulation, and saved
+parameter format unchanged. See docs/features/pulse-width-precision.md for the controls.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

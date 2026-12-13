@@ -1,0 +1,134 @@
+diff --git a/src/deluge/model/clip/clip.h b/src/deluge/model/clip/clip.h
+index 17ad816a35..1e9079e60e 100644
+--- a/src/deluge/model/clip/clip.h
++++ b/src/deluge/model/clip/clip.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "model/song/project_compatibility.h"
+ #include "gui/colour/colour.h"
+ #include "gui/views/audio_clip_view.h"
+ #include "gui/waveform/waveform_render_data.h"
+@@ -48,6 +49,9 @@
+ public:
+ 	Clip(ClipType newType);
+ 	~Clip() override;
++	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
++		return deluge::project_compatibility::LocalSaveSchema::NONE;
++	}
+ 	bool cancelAnyArming();
+ 	int32_t getMaxZoom();
+ 	virtual int32_t getMaxLength();
+diff --git a/src/deluge/model/output.cpp b/src/deluge/model/output.cpp
+index dc45129585..dee86b0be8 100644
+--- a/src/deluge/model/output.cpp
++++ b/src/deluge/model/output.cpp
+@@ -268,7 +268,7 @@
+ 
+ 	if (clipForSavingOutputOnly) {
+ 		writer.writeFirmwareVersion();
+-		writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
++		deluge::project_compatibility::writeCompatibilityMarker(writer, requiredSaveSchema());
+ 	}
+ 
+ 	bool endedOpeningTag = writeDataToFile(writer, clipForSavingOutputOnly, song);
+diff --git a/src/deluge/model/output.h b/src/deluge/model/output.h
+index c5f7928d37..08ec0403d6 100644
+--- a/src/deluge/model/output.h
++++ b/src/deluge/model/output.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "model/song/project_compatibility.h"
+ #include "hid/button.h"
+ #include "model/clip/clip_instance_vector.h"
+ #include "model/sample/sample_recorder.h"
+@@ -82,6 +83,9 @@
+ public:
+ 	Output(OutputType newType);
+ 	virtual ~Output();
++	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
++		return deluge::project_compatibility::LocalSaveSchema::NONE;
++	}
+ 	virtual bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
+ 	                           char const* dirPath) = 0;
+ 
+diff --git a/src/deluge/model/song/song.cpp b/src/deluge/model/song/song.cpp
+index c72fbad820..e8238559ff 100644
+--- a/src/deluge/model/song/song.cpp
++++ b/src/deluge/model/song/song.cpp
+@@ -1167,7 +1167,14 @@
+ 	writer.writeOpeningTagBeginning("song", true, false);
+ 
+ 	writer.writeFirmwareVersion();
+-	writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
++	deluge::project_compatibility::LocalSaveSchemaRequirement requirement;
++	for (InstrumentClip* clip : InstrumentClips::everywhere(this)) {
++		requirement.include(clip->requiredSaveSchema());
++	}
++	for (Output* output = firstOutput; output; output = output->next) {
++		requirement.include(output->requiredSaveSchema());
++	}
++	deluge::project_compatibility::writeCompatibilityMarker(writer, requirement.value());
+ 
+ 	writer.writeAttribute("previewNumPads", 144);
+ 	writer.insertCommaIfNeeded();
+diff --git a/src/deluge/storage/Deserializer.cpp b/src/deluge/storage/Deserializer.cpp
+index 28338293ef..8688b9c763 100644
+--- a/src/deluge/storage/Deserializer.cpp
++++ b/src/deluge/storage/Deserializer.cpp
+@@ -19,6 +19,7 @@
+ #include "io/debug/log.h"
+ #include "model/song/song.h"
+ #include "processing/engines/audio_engine.h"
++#include "storage/firmware_compatibility.h"
+ #include "storage/cluster/cluster.h"
+ #include "storage/storage_manager.h"
+ #include "util/d_string.h"
+@@ -863,10 +864,8 @@
+ 	// If this tag doesn't exist, it's from old firmware so is ok
+ 	else if (!strcmp(tagName, "earliestCompatibleFirmware")) {
+ 		char const* firmware_version_string = readTagOrAttributeValue();
+-		auto earliestFirmware = FirmwareVersion::parse(firmware_version_string);
+-		if (earliestFirmware > FirmwareVersion::current() && !ignoreIncorrectFirmware) {
+-			return Error::FILE_FIRMWARE_VERSION_TOO_NEW;
+-		}
++		return deluge::firmware_compatibility::evaluateEarliestCompatibleFirmware(
++		    firmware_version_string, FirmwareVersion::current(), ignoreIncorrectFirmware);
+ 	}
+ 
+ 	else {
+@@ -874,4 +873,4 @@
+ 	}
+ 
+ 	return Error::NONE;
+-}
+\ No newline at end of file
++}
+diff --git a/src/deluge/storage/JsonDeserializer.cpp b/src/deluge/storage/JsonDeserializer.cpp
+index a0edd52e69..a40c9abdd4 100644
+--- a/src/deluge/storage/JsonDeserializer.cpp
++++ b/src/deluge/storage/JsonDeserializer.cpp
+@@ -18,6 +18,7 @@
+ #include "definitions_cxx.hpp"
+ #include "io/debug/log.h"
+ #include "processing/engines/audio_engine.h"
++#include "storage/firmware_compatibility.h"
+ #include "storage/cluster/cluster.h"
+ #include "storage/storage_manager.h"
+ #include "util/d_string.h"
+@@ -643,10 +644,8 @@
+ 	// If this tag doesn't exist, it's from old firmware so is ok
+ 	else if (!strcmp(tagName, "earliestCompatibleFirmware")) {
+ 		char const* firmware_version_string = readTagOrAttributeValue();
+-		auto earliestFirmware = FirmwareVersion::parse(firmware_version_string);
+-		if (earliestFirmware > FirmwareVersion::current() && !ignoreIncorrectFirmware) {
+-			return Error::FILE_FIRMWARE_VERSION_TOO_NEW;
+-		}
++		return deluge::firmware_compatibility::evaluateEarliestCompatibleFirmware(
++		    firmware_version_string, FirmwareVersion::current(), ignoreIncorrectFirmware);
+ 	}
+ 
+ 	else {

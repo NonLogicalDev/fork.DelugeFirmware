@@ -1,0 +1,62 @@
+# Drum synthesis engines
+
+Latest result: The renumbered layer stack replays successfully. The Release build completed as
+`build/drum-synthesis-2026-12-12/deluge-r33.bin`, SHA-256
+`ceaa34c66fb633502369111751cf9fc99b2c5061c2933b98926c38d76b19ebe9`. Host tests for Pulse Width precision and all
+five DR1 models passed. The linker reported a LOAD segment with RWX permissions. Hardware testing remains pending.
+The DR1 guide describes the controls, synthesis algorithms, and source lineage. The repository `AGENTS.md` records
+the operator's Markdown and commit-message instructions. Earlier entries below are historical work notes.
+
+Operator asks for high-quality layer commit messages that conform to ASD-STE100. /root/classification_audit is reviewing init, bugfix and foundation messages, /root/layer_overlap_audit features 0300–0310, and /root/row_reorder_undo features 0311–0321. Preserve the facts and scope of each layer, use the current official writing rules and controlled dictionary, and verify each message without changing layer operations.
+
+Commit messages must retain specific technical meaning and useful original subjects. Exclude conversation and verification-status commentary. For bugfixes, explain why the fault happens, what it affects, and how the fix changes it. Prefer bullets when they make distinct effects or behaviors easier to read.
+
+Current layer naming: `0000-init`, then `01xx-bugfix-*`, `02xx-foundation-*`, and `03xx-feature-*`. Preserve dependency order in each group. Follow-up work is in progress to split upstream Slicer fixes from our existing-Kit behavior and extract shared save-schema infrastructure. Renumber once both workers finish.
+
+/root/row_reorder_undo is checking and, if confirmed missing, fixing gesture integration in the Kit-row reorder undo feature layer. User directed that defects in our own features must be repaired at their source. This work is distinct from the Slicer and saved-schema splits.
+
+Reorder undo gesture was confirmed disconnected. /root/row_reorder_undo is implementing it in its own layer and extracting shared ActionLogger allocation/redo ordering from Audio Clip Start into a foundation, so failed allocation does not clear redo. Preserve exact Audio Clip behavior and validate both callers.
+
+Before final replay, migrate files added by existing layer patches into their owning layers' overlays where the conversion is mechanically verifiable. A dry run found 59 files across 18 layers before the current splits; the count will be rechecked after workers finish. Preserve each file's exact content and executable bit. Compare the composed firmware tree before and after conversion.
+
+The source-import layer is now `0000-init`. Shared save-schema work must fail closed for schema versions whose features are disabled. The augmented-chord fix was extracted from chord detection into its own upstream bugfix. Reordering and final replay are pending. An audit found that the Kit-row reorder undo layer defined infrastructure without connecting the gesture; the repair is awaiting validation.
+
+Shared save-schema infrastructure was extracted into a foundation and validated with isolated replay, Release build and a four-way compatibility matrix. Choke retains its dependency on External Step because the existing schema-2 marker is cumulative. The reorder gesture fix and action-history foundation are integrated and awaiting targeted replay. Device checks remain pending.
+
+Latest direction: work in the `fork.DelugeFirmware-layerctl` checkout. Classify each layer as foundation, bugfix or feature. Layerctl rejects underscores in layer IDs, so use its compatible numbered `foundation-`, `bugfix-` and `feature-` prefixes while retaining order. Update dependencies, current graph, provenance and scripts. Preserve historical plans and existing projections. Restore and finish the in-progress DR1 Decay range after classification; the Pulse Width prequel is already captured in this checkout.
+
+Operator requested foundation and bugfix layers first. Move the base, Pulse Width precision, envelope precision, and independent Audio Looper, waveform and Song-loader fixes before feature layers. Keep the Slicer playhead fix after its waveform feature prerequisite. Renumber sequentially and update layer references, then replay the full stack and resolve any real patch dependencies. Preserve the original source and generated firmware behavior.
+
+Further direction: keep layers independent where practical. Move shared groundwork and prerequisite work into separate foundation or upstream-bugfix layers. Fold fixes to our own features into the feature that introduced them; do not classify them as upstream bugfixes. /root/classification_audit is tracing Slicer playhead provenance; /root/layer_overlap_audit is reviewing cross-layer interactions. The initial reordered stack replay passed, but the Slicer layer classification is not yet resolved.
+
+Verified against upstream v1.3.0: Region Slicer follows the Kit's first drum while displaying the browser preview and draws only four of its eight waveform rows. Existing-Kit mode is our feature and must follow its selected row. /root/classification_audit owns splitting the pre-existing Region repair into a frontloaded bugfix and folding the selected-row behavior into the existing-Kit feature. /root owns DR1 Decay and integration. Preserve the later waveform playhead feature and replay the stack.
+
+The Slicer split is integrated and replayed through the existing-Kit feature. /root/classification_audit is now evaluating whether the later waveform-playhead layer's preparatory change to the earlier OLED waveform renderer can live in its originating layer without changing the final rendering behavior.
+
+Operator requested local build artifacts under ignored `build/`. Moved the previous `build/` directory to `build/` without removing files and added `/build/` to `.gitignore`.
+
+Latest direction: implement finer Pulse Width adjustment first and fold it into the existing envelope precision layer. Hold the DR1 range expansion until this is verified. Keep the ordinary oscillator's stored values and coarse behavior; offer held-Select fine adjustment and decimal readout.
+
+Updated direction: put Pulse Width precision in a prequel immediately after the base, ahead of all feature layers. New files belong in overlays. `0001-pulse-width-precision` adds a 0.00–50.00 readout and held-Select hundredth steps while preserving raw values. Existing direct base dependencies now point to this prequel, and drum layer 0028 was rebased with its new files in an overlay. The host arithmetic test, integrated Release build and complete layer replay passed. Build `r32` is `build/drum-synthesis-2026-12-12/deluge-r32.bin`, SHA-256 `f02dd8eb6d70e156e0f1a498d50179161fd5e154df0a4bd3825eb4c32f860ce0`. The shorter DR1 decay range is not implemented yet. Hardware checks remain pending.
+
+The shortest DR1 Snare decay is still too long. Its current Decay reuses Pulse Width's nonnegative range, and the default value is already at its minimum. Extend DR1 Decay into the signed half of the stored parameter range, preserving the existing sound at zero and keeping ordinary Pulse Width behavior. Check menu and automation mapping, host envelope durations, the layer replay and Release build r32. Hardware listening remains pending.
+
+Local only, 2026-12-12. [Owner register](../../OWNERS.md) and [research](page://page_b277262d8ea08191872709806b699a0f).
+
+Add one layer for distinct sample-free drum voices. Start with kick and extend to snare, clap and hats per follow-up. Use existing Sound Drum synthesis, voice ownership, automation and save paths. Preserve existing patches. Check source candidates and integration before editing, verify offline renders, layer replay and Release. Hardware timing and listening remain separate.
+
+Active /root integrates voice lifecycle, layer and build. Separate audio, menu and persistence assignments follow after reconnaissance.
+
+Prototype on 2026-12-12: Kick, Snare, Clap, Closed Hat and Open Hat are available on Oscillator 1. Existing controls map to Level, Transpose, Decay, Color and Punch. Guide is `docs/drums.md` in the projection. `layers/0028-drum-synthesis` holds the local patch. The standalone host render test passed, the Release firmware build linked, and layerctl check replayed all layers. Host test is not device timing or listening evidence. Source audit and demo are in `/private/tmp/delugekick.9W2xnL/`. The test workspace is `/private/tmp/delugekick.9W2xnL/dev`. Verify project save/reload, kit-row creation, sequencing, automation, choke behavior, amplitude and CPU on hardware before treating this as complete. Older firmware does not understand the new oscillator names.
+
+The installed utility reports an older build, while the current source module is `github.com/bracesdev/layerctl`. Check replay compatibility and update references when finishing this work. No publication requested.
+
+Firmware build revisions start at `r30` by operator direction. The 2026-12-12 drum prototype is `deluge-r30.bin`, SHA-256 `f90626b4e788f8174c16921691ee012311e7c2f59d184d9394385c4fd762be42`, in `build/drum-synthesis-2026-12-12/`. Assign the next build revision sequentially. The unnumbered original is an identical copy.
+
+User tested r30 and reports the sounds are good. Rework its interface so oscillator type has a single DR1 entry, with Select opening a DX7-style menu for the drum model and relevant sound controls. Earlier prototype compatibility is not needed; update the existing 000-ENGINE Kit to the new format. Retain existing grid controls. Fold this work into layer 0028. /root/dr1_menu owns menu implementation; /root owns review, guide, layer capture and build. Build revision r31 after verification.
+
+Each drum model must have an appropriate horizontal menu with the controls that actually shape that model. /root/dr1_menu is assessing the DSP and existing menu renderer before implementing this. The current r31 build was already running when this direction arrived; preserve it through completion and rebuild after the horizontal-menu changes.
+
+Final verification: layerctl replay passed with revised layer 0028. Updated `/Volumes/DELUGE/KITS/000-ENGINE.XML` to DR1, preserving all eight model assignments and other Kit settings. Its SHA-256 is `371d7d23a9e7875a2e615029322a8cac26bea98e8b1061e6ebef22685388a247`. The prior r30 Kit remains backed up locally. The updated Kit requires r31; physical testing remains pending. No firmware was copied to the SD card or flashed.
+
+DR1 implementation and final Release build passed. The model is stored separately and copied with Sound state; values outside 0–4 read as Kick. The horizontal menu uses the Oscillator 1 controls and model-specific labels. The five-model offline render test passed. Final `r31` BIN is `build/drum-synthesis-2026-12-12/deluge-r31.bin`, SHA-256 `78343b693dba19fc5f8fcb6691cab5188f05e5814048f94c399f3b8fbd385f52`. The old Kit is saved in the same directory as `000-ENGINE-r30.XML`; new-format Kit is prepared at `/private/tmp/000-ENGINE-r31.XML`. Layer replay is underway. Device testing, including save/reload and menu behavior, remains pending.

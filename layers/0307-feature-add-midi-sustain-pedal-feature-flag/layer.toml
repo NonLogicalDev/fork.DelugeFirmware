@@ -1,0 +1,29 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add MIDI sustain pedal feature flag
+
+Add a saved Community Features setting for incoming MIDI sustain. The default is off.
+When enabled for an internal Synth, CC64 delays note release while the pedal is down.
+Pedal release releases the delayed notes. Monitor held and retriggered notes separately so
+pedal release does not stop the wrong note.
+
+Values 64 through 127 hold released keys; values 0 through 63 release deferred notes.
+Keep physically held keys sounding after pedal release, and distinguish a retrigger from
+the earlier sustained note. Track all 128 MIDI pitches without allocation in live input.
+
+Keep MIDI Learn and usual CC handling in the input path. Clear sustained state when the
+setting is disabled or the receiving Synth stops or changes. The feature applies to live
+external MIDI input, including DX7 sounds. Clip recording keeps physical note-off timing;
+the feature does not record pedal events or change external MIDI-output tracks.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

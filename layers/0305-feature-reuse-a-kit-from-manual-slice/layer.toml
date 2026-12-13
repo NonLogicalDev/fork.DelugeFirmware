@@ -1,0 +1,41 @@
+[layer]
+depends-on = ["0104-bugfix-slicer-playhead", "0302-feature-improve-manual-slicer-controls", "0301-feature-add-manual-slicer-kit-creation-option"]
+
+[vcs]
+commit-msg = """
+feat: use an existing Kit from Manual Slice
+
+Let Kit creation in the sample browser use an existing Kit when no assigned rows
+are above the selected Sound Drum. Use that drum as the first row. Add more folder samples
+or slices above it and keep the lower rows. Bind the selected sample to the anchor before
+the slicer opens, so the waveform and audition use the selected file.
+
+Extend Manual and Region slicing:
+
+- Add Default, All Cut, and All Once playback choices for each batch.
+- Give generated slices series names such as A-01 and A-02.
+- Set the anchor's playback mode to its previous value if a manual preview is cancelled.
+- Do not let the slicer mode change during an existing-Kit session.
+
+The selected row can already contain a sound; only rows above it must be unassigned.
+Load all, Slice, and Manual slice use the same anchor and preserve rows below it. Before
+the Slicer opens, bind the selected file to the anchor so preview and audition cannot use
+the previous sample.
+
+The three right-side pads choose the pending playback mode. Select opens the same Auto,
+Cut, and Once choices for confirmation; Back closes the menu without applying a change.
+The default retains the existing duration rule, while the other choices apply Cut or Once
+to the complete batch without changing the device default.
+
+Assign names only when the batch is confirmed. Choose the series after the highest
+existing generated series, including AA after Z, so later batches do not overwrite names.
+Cancellation does not rename rows or commit a temporary preview mode.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

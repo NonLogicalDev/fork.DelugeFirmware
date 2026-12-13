@@ -1,0 +1,38 @@
+[layer]
+depends-on = ["0313-feature-add-recoverable-audio-clip-start-editing"]
+
+[vcs]
+commit-msg = """
+feat: add shared Song scale menu
+
+Open a shared Song Root and Mode menu with Shift+Scale in supported idle Clip, Keyboard,
+Automation, Session, Arranger, and Performance views. Root uses the existing Song root
+selection behavior, which can infer a different mode. Mode uses the existing preset and
+saved User scale rules. The display shows the actual Song state. It does not silently
+change an unsupported mode.
+
+- Keep ownership of the opening gesture through release, even if Shift is released first.
+- Wait to apply key edits while pads or native editing gestures are held. This keeps the
+  original mapping for their releases.
+- Forward native pad and Vertical controls. Keep existing Kit and Velocity Drums Scale
+  behavior, Song saved state, and undo semantics.
+
+Rotate Select to choose Root or Mode, press it to edit the value, and press Back to leave
+the value or menu. Root uses the existing Song behavior and may infer a different mode;
+it does not transpose notes. Mode uses the existing preset and saved User scale rules.
+Read both values from the Song after an edit, including when the current mode is custom.
+
+Keep the OLED menu compact near the top of the display. Forward pads and Vertical turns
+to the underlying view, so Keyboard playing and other native controls continue to work.
+Reject a key edit while pads or another native edit gesture are held, rather than changing
+the mapping between a press and its release. Opening or closing the menu does not change
+the Song, saved data, or Undo history.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

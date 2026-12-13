@@ -1,0 +1,17 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add Manual Slicer Kit creation and stop previews
+
+Add Manual Slice to the sample-browser menu for Kit creation. Open the slicer in Manual
+mode so the player can place boundaries immediately. Stop the browser preview before entry.
+
+Reset the requested mode after entry. A later Slice starts in Region mode as before.
+Request an initial display redraw and add localized text for the new menu item.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

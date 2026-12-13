@@ -1,0 +1,22 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: audition current Waveform Editor Kit row
+
+Hold Select in a Kit Sound Drum's Waveform Editor to audition the edited drum. Release
+Select to end the audition. Use the drum's normal sound path and sample settings, but
+bypass the clip-level Kit arpeggiator. The audition stays with the edited sound, not a
+screen row number.
+
+Clear preview ownership when the active clip changes, another audition replaces it,
+the editor closes, or playback stops. Do not start a competing preview if the drum is
+already sounding. Prevent choke of the held preview and keep normal row audition and
+marker controls. This lets the player hear the bounds and prevents an old release from
+cutting a later note.
+"""
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

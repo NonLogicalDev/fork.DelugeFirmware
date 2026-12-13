@@ -1,0 +1,582 @@
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+index 71c3398cb06da5ebaf7552d4b3cfaa9ac0ca7ca0..a923d8f058cd247870b8ff17a22f77121aa77465 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+@@ -81,6 +81,11 @@ KeyboardScreen::KeyboardScreen() {
+ 	lastNotesState = {0};
+ }
+ 
++void KeyboardScreen::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
++	InstrumentClipMinder::renderOLED(canvas);
++	instrumentClipView.renderKeyboardClipProgressRuler(canvas, *this);
++}
++
+ static const uint32_t padActionUIModes[] = {UI_MODE_AUDITIONING, UI_MODE_RECORD_COUNT_IN,
+                                             0}; // Careful - this is referenced in two places // I'm always careful ;)
+ 
+@@ -1011,6 +1016,8 @@ const uint8_t keyboardTickColoursBasicRecording[kDisplayHeight] = {0, 0, 0, 0, 0
+ const uint8_t keyboardTickColoursLinearRecording[kDisplayHeight] = {0, 0, 0, 0, 0, 0, 0, 2};
+ 
+ void KeyboardScreen::graphicsRoutine() {
++	instrumentClipView.refreshKeyboardClipProgressRuler(*this);
++
+ 	int32_t newTickSquare;
+ 
+ 	const uint8_t* colours = keyboardTickColoursBasicRecording;
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+index 06c1c0aebddc7ff4819c048c46983885c129a710..680ba2c7b327f220b63aca0f4effdb8de9218421 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+@@ -84,9 +84,7 @@ private:
+ 
+ 	void unscrolledPadAudition(int32_t velocity, int32_t note, bool shiftButtonDown);
+ 
+-	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override {
+-		InstrumentClipMinder::renderOLED(canvas);
+-	}
++	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
+ 
+ 	void selectLayout(int8_t offset);
+ 	void enterScaleMode(int32_t selectedRootNote = kDefaultCalculateRootNote);
+diff --git a/src/deluge/gui/views/audio_clip_view.cpp b/src/deluge/gui/views/audio_clip_view.cpp
+index 7f3e5865181efdce01f453d050c4623ad268c494..5d4126cb969ff25e36ea2a70274208fcf7c92e7f 100644
+--- a/src/deluge/gui/views/audio_clip_view.cpp
++++ b/src/deluge/gui/views/audio_clip_view.cpp
+@@ -94,6 +94,7 @@ void AudioClipView::focusRegained() {
+ 
+ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+ 	view.displayOutputName(getCurrentOutput(), false, getCurrentClip());
++	renderClipProgressRuler(canvas, ClipProgressRulerKind::AUDIO);
+ }
+ 
+ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+@@ -267,6 +268,7 @@ bool AudioClipView::renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth
+ }
+ 
+ void AudioClipView::graphicsRoutine() {
++	refreshClipProgressRuler(ClipProgressRulerKind::AUDIO);
+ 	if (isUIModeActive(UI_MODE_AUDIO_CLIP_COLLAPSING)) {
+ 		return;
+ 	}
+diff --git a/src/deluge/gui/views/automation_view.cpp b/src/deluge/gui/views/automation_view.cpp
+index a9c9d56c3fb4a06c59b6de46af0752c71b75008a..2967ceb9620bf30f5f24e0db1b6f177e17032d8a 100644
+--- a/src/deluge/gui/views/automation_view.cpp
++++ b/src/deluge/gui/views/automation_view.cpp
+@@ -584,12 +584,14 @@ void AutomationView::graphicsRoutine() {
+ 		arrangerView.graphicsRoutine();
+ 	}
+ 	else {
+-		if (getCurrentClip()->type == ClipType::AUDIO) {
++		const bool isAudioClip = getCurrentClip()->type == ClipType::AUDIO;
++		if (isAudioClip) {
+ 			audioClipView.graphicsRoutine();
+ 		}
+ 		else {
+ 			instrumentClipView.graphicsRoutine();
+ 		}
++		refreshClipProgressRuler(isAudioClip ? ClipProgressRulerKind::AUDIO : ClipProgressRulerKind::INSTRUMENT);
+ 	}
+ 	// if we changed probability, then a pop-up may be currently stuck on display
+ 	// if more than half a second has past since last knob turn, cancel the pop-up
+@@ -1022,6 +1024,11 @@ void AutomationView::renderDisplayOLED(Clip* clip, Output* output, OutputType ou
+ 		}
+ 	}
+ 
++	if (!onArrangerView) {
++		renderClipProgressRuler(canvas, clip->type == ClipType::AUDIO ? ClipProgressRulerKind::AUDIO
++		                                                              : ClipProgressRulerKind::INSTRUMENT);
++	}
++
+ 	deluge::hid::display::OLED::markChanged();
+ }
+ 
+diff --git a/src/deluge/gui/views/clip_view.cpp b/src/deluge/gui/views/clip_view.cpp
+index ab76e213459124544ab17a148afb87c0bc7102ea..400840185e98af9d5618b67129c3058d402f4f58 100644
+--- a/src/deluge/gui/views/clip_view.cpp
++++ b/src/deluge/gui/views/clip_view.cpp
+@@ -19,19 +19,118 @@
+ #include "definitions_cxx.hpp"
+ #include "extern.h"
+ #include "gui/l10n/l10n.h"
++#include "gui/ui/ui.h"
+ #include "gui/views/automation_view.h"
++#include "gui/views/clip_progress_ruler.h"
+ #include "gui/views/view.h"
+ #include "hid/buttons.h"
+ #include "hid/display/display.h"
+ #include "hid/led/pad_leds.h"
++#include "hid/display/oled.h"
++#include "hid/display/screensaver.h"
+ #include "memory/general_memory_allocator.h"
+ #include "model/action/action_logger.h"
+ #include "model/clip/clip.h"
+ #include "model/consequence/consequence_clip_horizontal_shift.h"
+ #include "model/song/song.h"
++#include "playback/mode/arrangement.h"
+ #include "playback/mode/playback_mode.h"
+ #include "playback/mode/session.h"
+ #include "playback/playback_handler.h"
++#include "processing/engines/audio_engine.h"
++#include "processing/stem_export/stem_export.h"
++
++namespace ruler = deluge::gui::views::clip_progress_ruler;
++
++enum class ClipProgressRulerDomain : uint8_t {
++	LOOP,
++	GROWING_RECORDING,
++	INDETERMINATE_RECORDING,
++};
++
++struct ClipView::ClipProgressRulerCache {
++	ClipView const* owner{};
++	// KeyboardScreen projects the Instrument Clip through instrumentClipView, so the visible surface and its
++	// viewport policy must remain separate from the data/render owner.
++	UI const* activeSurface{};
++	Clip const* clip{};
++	int32_t xScroll{};
++	uint32_t xZoom{};
++	uint32_t tripletsLevel{};
++	uint32_t loopLength{};
++	uint32_t quarterNoteLength{};
++	uint32_t barLength{};
++	ClipProgressRulerDomain domain{};
++	ruler::ViewportPolicy viewportPolicy{};
++	ruler::Viewport viewport{};
++	ruler::StaticGeometry staticGeometry{};
++	uint32_t staticGeometryRevision{};
++	ruler::RefreshState displayed{};
++};
++
++struct ClipView::ClipProgressRulerInput {
++	Clip* clip{};
++	Clip* recordTarget{};
++	UI const* activeSurface{};
++	int32_t xScroll{};
++	uint32_t xZoom{};
++	uint32_t tripletsLevel{};
++	uint32_t loopLength{};
++	uint32_t quarterNoteLength{};
++	uint32_t barLength{};
++	ClipProgressRulerDomain domain{};
++	ruler::ViewportPolicy viewportPolicy{};
++	bool transportMoving{};
++	bool pinToRightEdge{};
++	bool recordingLinearly{};
++};
++
++struct ClipView::ClipProgressRulerChanges {
++	bool structural{};
++	bool length{};
++};
++
++struct ClipView::ClipProgressRulerUpdate {
++	ruler::MovingGeometry movingGeometry{};
++	bool transportMoving{};
++	bool pinToRightEdge{};
++};
++
++PLACE_SDRAM_BSS ClipView::ClipProgressRulerCache ClipView::clipProgressRulerCache_{};
++
++namespace {
++
++constexpr uint32_t kClipProgressRulerRefreshInterval = kSampleRate / 20;
++
++bool clipProgressRulerTransitionActive() {
++	return isUIModeActive(UI_MODE_INSTRUMENT_CLIP_COLLAPSING) || isUIModeActive(UI_MODE_INSTRUMENT_CLIP_EXPANDING)
++	       || isUIModeActive(UI_MODE_AUDIO_CLIP_COLLAPSING) || isUIModeActive(UI_MODE_AUDIO_CLIP_EXPANDING)
++	       || isUIModeActive(UI_MODE_EXPLODE_ANIMATION) || isUIModeActive(UI_MODE_IMPLODE_ANIMATION)
++	       || isUIModeActive(UI_MODE_ANIMATION_FADE) || isUIModeActive(UI_MODE_STEM_EXPORT);
++}
++
++bool clipProgressRulerSuppressed() {
++	using deluge::hid::display::OLED;
++	using deluge::hid::display::Screensaver;
++
++	return stemExport.processStarted || clipProgressRulerTransitionActive() || OLED::isPermanentPopupPresent()
++	       || OLED::isWorkingAnimationPresent() || Screensaver::isActive();
++}
++
++ruler::RepeatedDirection repeatedDirectionForClip(Clip const& clip) {
++	switch (clip.sequenceDirectionMode) {
++	case SequenceDirection::REVERSE:
++		return ruler::RepeatedDirection::REVERSE;
++	case SequenceDirection::PINGPONG:
++		return ruler::RepeatedDirection::PINGPONG;
++	case SequenceDirection::FORWARD:
++	case SequenceDirection::OBEY_PARENT:
++		return ruler::RepeatedDirection::FORWARD;
++	}
++	return ruler::RepeatedDirection::FORWARD;
++}
++
++} // namespace
+ 
+ uint32_t ClipView::getMaxZoom() {
+ 	return getCurrentClip()->getMaxZoom();
+@@ -47,6 +146,256 @@ void ClipView::focusRegained() {
+ 	exitedShortcutOverview = false;
+ 	// Browsers can draw directly onto the pad image, even without a waveform preview.
+ 	uiNeedsRendering(this);
++	invalidateClipProgressRuler();
++}
++
++void ClipView::invalidateClipProgressRuler() {
++	clipProgressRulerCache_.displayed.valid = false;
++}
++
++void ClipView::collectClipProgressRulerInput(ClipProgressRulerKind kind, UI const* activeSurface,
++                                             ruler::ViewportPolicy viewportPolicy, ClipProgressRulerInput& input) {
++	input = {};
++	input.activeSurface = activeSurface ? activeSurface : this;
++	input.viewportPolicy = viewportPolicy;
++	if (!currentSong) {
++		return;
++	}
++
++	Clip* clip = getCurrentClip();
++	if (!clip || clip->loopLength <= 0) {
++		return;
++	}
++
++	input.clip = clip;
++	input.xScroll = currentSong->xScroll[NAVIGATION_CLIP];
++	input.xZoom = currentSong->xZoom[NAVIGATION_CLIP];
++	input.tripletsLevel = inTripletsView() ? currentSong->tripletsLevel : 0;
++	input.loopLength = static_cast<uint32_t>(clip->loopLength);
++	input.quarterNoteLength = currentSong->getQuarterNoteLength();
++	input.barLength = currentSong->getBarLength();
++	input.recordingLinearly = clip->getCurrentlyRecordingLinearly();
++
++	const bool clipActive = currentSong->isClipActive(clip);
++	const bool countInActive = playbackHandler.ticksLeftInCountIn != 0;
++	const bool clockActive = playbackHandler.isEitherClockActive();
++	if (kind == ClipProgressRulerKind::AUDIO) {
++		input.transportMoving = playbackHandler.playbackState && clipActive && !countInActive;
++		input.pinToRightEdge =
++		    input.transportMoving && (!clockActive || (currentPlaybackMode == &arrangement && input.recordingLinearly));
++	}
++	else {
++		input.transportMoving = playbackHandler.isEitherClockActive() && clipActive && !countInActive;
++	}
++
++	if (input.transportMoving) {
++		input.recordTarget = clip->getClipToRecordTo();
++		if (!input.recordTarget) {
++			input.transportMoving = false;
++			input.pinToRightEdge = false;
++		}
++	}
++
++	if (kind == ClipProgressRulerKind::AUDIO && input.transportMoving && input.recordingLinearly) {
++		if (!clockActive) {
++			input.domain = ClipProgressRulerDomain::INDETERMINATE_RECORDING;
++			input.quarterNoteLength = 0;
++			input.barLength = 0;
++		}
++		else if (currentPlaybackMode == &arrangement) {
++			input.domain = ClipProgressRulerDomain::GROWING_RECORDING;
++		}
++	}
++}
++
++ClipView::ClipProgressRulerChanges ClipView::getClipProgressRulerChanges(ClipProgressRulerInput const& input) const {
++	ClipProgressRulerCache const& cache = clipProgressRulerCache_;
++	if (!input.clip) {
++		return {.structural = cache.owner != nullptr};
++	}
++
++	return {
++	    .structural = cache.owner != this || cache.activeSurface != input.activeSurface || cache.clip != input.clip
++	                  || cache.xScroll != input.xScroll || cache.xZoom != input.xZoom
++	                  || cache.tripletsLevel != input.tripletsLevel
++	                  || cache.quarterNoteLength != input.quarterNoteLength || cache.barLength != input.barLength
++	                  || cache.domain != input.domain || cache.viewportPolicy != input.viewportPolicy,
++	    .length = cache.owner != this || cache.loopLength != input.loopLength
++	              || input.domain == ClipProgressRulerDomain::GROWING_RECORDING,
++	};
++}
++
++ClipView::ClipProgressRulerUpdate ClipView::prepareClipProgressRuler(ClipProgressRulerInput const& input,
++                                                                     ClipProgressRulerChanges changes) {
++	ClipProgressRulerUpdate update{
++	    .transportMoving = input.transportMoving,
++	    .pinToRightEdge = input.pinToRightEdge,
++	};
++	ClipProgressRulerCache& cache = clipProgressRulerCache_;
++	if (!input.clip) {
++		if (cache.owner) {
++			cache.owner = nullptr;
++			cache.clip = nullptr;
++			cache.staticGeometry = {};
++			++cache.staticGeometryRevision;
++		}
++		return update;
++	}
++
++	uint32_t playPosition = 0;
++	if (input.transportMoving && input.domain != ClipProgressRulerDomain::INDETERMINATE_RECORDING) {
++		playPosition = input.recordTarget->getLivePos();
++		if (!input.pinToRightEdge && input.recordTarget != input.clip) {
++			playPosition =
++			    ruler::mapRepeatedPosition(playPosition, input.loopLength, repeatedDirectionForClip(*input.clip));
++		}
++	}
++	const uint32_t effectiveLoopLength = input.domain == ClipProgressRulerDomain::GROWING_RECORDING
++	                                         ? ruler::growingLoopLength(playPosition)
++	                                         : input.loopLength;
++	const bool effectiveLengthChanged = cache.owner != this || cache.loopLength != effectiveLoopLength;
++
++	if (changes.structural) {
++		// Keyboard columns represent notes and controls rather than Clip time, so they must not inherit the timeline
++		// view's selection span.
++		const ruler::Viewport timelineViewport =
++		    input.domain == ClipProgressRulerDomain::INDETERMINATE_RECORDING
++		        ? ruler::Viewport{}
++		        : ruler::Viewport{
++		              .start = getPosFromSquare(0, input.xScroll, input.xZoom),
++		              .end = getPosFromSquare(kDisplayWidth, input.xScroll, input.xZoom),
++		          };
++		cache.viewport = ruler::viewportForPolicy(input.viewportPolicy, timelineViewport);
++	}
++	if (changes.structural || effectiveLengthChanged) {
++		const ruler::StaticGeometry geometry = ruler::calculateStaticGeometry(cache.viewport, effectiveLoopLength,
++		                                                                      input.quarterNoteLength, input.barLength);
++		if (cache.staticGeometry != geometry) {
++			cache.staticGeometry = geometry;
++			++cache.staticGeometryRevision;
++		}
++	}
++
++	cache.owner = this;
++	cache.activeSurface = input.activeSurface;
++	cache.clip = input.clip;
++	cache.xScroll = input.xScroll;
++	cache.xZoom = input.xZoom;
++	cache.tripletsLevel = input.tripletsLevel;
++	cache.loopLength = effectiveLoopLength;
++	cache.quarterNoteLength = input.quarterNoteLength;
++	cache.barLength = input.barLength;
++	cache.domain = input.domain;
++	cache.viewportPolicy = input.viewportPolicy;
++
++	update.movingGeometry = ruler::calculateMovingGeometry(cache.staticGeometry, effectiveLoopLength,
++	                                                       input.transportMoving, playPosition, input.pinToRightEdge);
++	return update;
++}
++
++void ClipView::recordClipProgressRulerDisplay(ClipProgressRulerUpdate const& update, uint32_t mainImageGeneration,
++                                              uint32_t now) {
++	ClipProgressRulerCache& cache = clipProgressRulerCache_;
++	cache.displayed.frame = {
++	    .movingGeometry = update.movingGeometry,
++	    .staticGeometryRevision = cache.staticGeometryRevision,
++	    .mainImageGeneration = mainImageGeneration,
++	};
++	cache.displayed.lastRefreshTime = now;
++	cache.displayed.valid = true;
++	cache.displayed.transportMoving = update.transportMoving;
++	cache.displayed.pinToRightEdge = update.pinToRightEdge;
++}
++
++void ClipView::renderClipProgressRuler(deluge::hid::display::oled_canvas::Canvas& canvas, ClipProgressRulerKind kind,
++                                       UI const* activeSurface, ruler::ViewportPolicy viewportPolicy) {
++	using deluge::hid::display::OLED;
++
++	if (clipProgressRulerSuppressed()) {
++		invalidateClipProgressRuler();
++		return;
++	}
++
++	ClipProgressRulerInput input{};
++	collectClipProgressRulerInput(kind, activeSurface, viewportPolicy, input);
++	ClipProgressRulerCache& cache = clipProgressRulerCache_;
++	const ClipProgressRulerChanges changes = getClipProgressRulerChanges(input);
++	const bool transportChange = !cache.displayed.valid || cache.displayed.transportMoving != input.transportMoving
++	                             || cache.displayed.pinToRightEdge != input.pinToRightEdge;
++	const bool urgent = changes.structural || transportChange || (changes.length && !input.recordingLinearly);
++	const uint32_t now = AudioEngine::audioSampleTimer;
++	const uint32_t mainImageGeneration = OLED::getMainImageGeneration();
++	if (!ruler::fullRenderProjectionDue(cache.displayed, now, kClipProgressRulerRefreshInterval, urgent)) {
++		ruler::render(canvas, cache.staticGeometry, cache.displayed.frame.movingGeometry);
++		cache.displayed.frame.mainImageGeneration = mainImageGeneration;
++		return;
++	}
++
++	ClipProgressRulerUpdate update = prepareClipProgressRuler(input, changes);
++	ruler::render(canvas, cache.staticGeometry, update.movingGeometry);
++	recordClipProgressRulerDisplay(update, mainImageGeneration, now);
++}
++
++void ClipView::refreshClipProgressRuler(ClipProgressRulerKind kind, UI const* activeSurface,
++                                        ruler::ViewportPolicy viewportPolicy) {
++	using deluge::hid::display::OLED;
++
++	if (!display->haveOLED() || clipProgressRulerSuppressed()) {
++		invalidateClipProgressRuler();
++		return;
++	}
++	UI const* expectedSurface = activeSurface ? activeSurface : this;
++	if (getCurrentUI() != expectedSurface) {
++		// Automation delegates its pad-playhead work to the underlying Clip view. That inactive view must not
++		// invalidate the ruler frame owned and refreshed by Automation itself.
++		if (expectedSurface == this && getCurrentUI() == &automationView) {
++			return;
++		}
++		invalidateClipProgressRuler();
++		return;
++	}
++
++	ClipProgressRulerCache& cache = clipProgressRulerCache_;
++	ClipProgressRulerInput input{};
++	collectClipProgressRulerInput(kind, expectedSurface, viewportPolicy, input);
++	const ClipProgressRulerChanges changes = getClipProgressRulerChanges(input);
++	const bool transportChange = !cache.displayed.valid || cache.displayed.transportMoving != input.transportMoving
++	                             || cache.displayed.pinToRightEdge != input.pinToRightEdge;
++	const bool urgent = changes.structural || transportChange || (changes.length && !input.recordingLinearly);
++	const uint32_t now = AudioEngine::audioSampleTimer;
++	const uint32_t mainImageGeneration = OLED::getMainImageGeneration();
++	const bool mainImageReplaced =
++	    cache.displayed.valid && cache.displayed.frame.mainImageGeneration != mainImageGeneration;
++	if (!urgent && !mainImageReplaced
++	    && !ruler::refreshDue(now, cache.displayed.lastRefreshTime, kClipProgressRulerRefreshInterval, false)) {
++		return;
++	}
++
++	ClipProgressRulerUpdate update = prepareClipProgressRuler(input, changes);
++	const ruler::RefreshFrame frame{
++	    .movingGeometry = update.movingGeometry,
++	    .staticGeometryRevision = cache.staticGeometryRevision,
++	    .mainImageGeneration = mainImageGeneration,
++	};
++	const bool topStripCovered = OLED::isPopupPresentOfType(PopupType::NOTIFICATION);
++	const ruler::RefreshDecision decision =
++	    ruler::decideRefresh(cache.displayed, frame, now, kClipProgressRulerRefreshInterval, urgent, topStripCovered);
++	if (decision.checkpointCadence) {
++		cache.displayed.lastRefreshTime = now;
++	}
++	cache.displayed.transportMoving = update.transportMoving;
++	cache.displayed.pinToRightEdge = update.pinToRightEdge;
++	if (!decision.draw) {
++		return;
++	}
++
++	constexpr int32_t top = OLED_MAIN_TOPMOST_PIXEL;
++	OLED::main.clearAreaExact(0, top, OLED_MAIN_WIDTH_PIXELS - 1, top + ruler::kStripHeight - 1);
++	ruler::render(OLED::main, cache.staticGeometry, update.movingGeometry, top);
++	if (decision.markDirty) {
++		OLED::markChanged();
++	}
++	recordClipProgressRulerDisplay(update, mainImageGeneration, now);
+ }
+ 
+ ActionResult ClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
+diff --git a/src/deluge/gui/views/clip_view.h b/src/deluge/gui/views/clip_view.h
+index cbf7e910253fd041dbf146f298c7092abfe546f4..3c1667ea4683b299461bef53512f48ca7a2f960f 100644
+--- a/src/deluge/gui/views/clip_view.h
++++ b/src/deluge/gui/views/clip_view.h
+@@ -18,10 +18,12 @@
+ #pragma once
+ 
+ #include "gui/views/clip_navigation_timeline_view.h"
++#include "gui/views/clip_progress_ruler.h"
+ #include "hid/button.h"
+ 
+ class Action;
+ class ModControllableAudio;
++class UI;
+ 
+ class ClipView : public ClipNavigationTimelineView {
+ public:
+@@ -37,8 +39,17 @@ public:
+ 	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+ 
+ protected:
++	enum class ClipProgressRulerKind : uint8_t { INSTRUMENT, AUDIO };
++
+ 	int32_t getTickSquare();
+ 	virtual ModControllableAudio* getModControllableAudioOrNone() { return nullptr; }
++	void renderClipProgressRuler(deluge::hid::display::oled_canvas::Canvas& canvas, ClipProgressRulerKind kind,
++	                             UI const* activeSurface = nullptr,
++	                             deluge::gui::views::clip_progress_ruler::ViewportPolicy viewportPolicy =
++	                                 deluge::gui::views::clip_progress_ruler::ViewportPolicy::TIMELINE);
++	void refreshClipProgressRuler(ClipProgressRulerKind kind, UI const* activeSurface = nullptr,
++	                              deluge::gui::views::clip_progress_ruler::ViewportPolicy viewportPolicy =
++	                                  deluge::gui::views::clip_progress_ruler::ViewportPolicy::TIMELINE);
+ 
+ 	Action* lengthenClip(int32_t newLength);
+ 	Action* shortenClip(int32_t newLength);
+@@ -51,4 +62,22 @@ protected:
+ 	                                  uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea);
+ 	bool renderedShortcutOverview{false};
+ 	bool exitedShortcutOverview{false};
++
++private:
++	struct ClipProgressRulerCache;
++	struct ClipProgressRulerChanges;
++	struct ClipProgressRulerInput;
++	struct ClipProgressRulerUpdate;
++
++	void collectClipProgressRulerInput(ClipProgressRulerKind kind, UI const* activeSurface,
++	                                   deluge::gui::views::clip_progress_ruler::ViewportPolicy viewportPolicy,
++	                                   ClipProgressRulerInput& input);
++	[[nodiscard]] ClipProgressRulerChanges getClipProgressRulerChanges(ClipProgressRulerInput const& input) const;
++	[[nodiscard]] ClipProgressRulerUpdate prepareClipProgressRuler(ClipProgressRulerInput const& input,
++	                                                               ClipProgressRulerChanges changes);
++	void recordClipProgressRulerDisplay(ClipProgressRulerUpdate const& update, uint32_t mainImageGeneration,
++	                                    uint32_t now);
++	void invalidateClipProgressRuler();
++
++	static ClipProgressRulerCache clipProgressRulerCache_;
+ };
+diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
+index 95e67a5440a85536977c29a3943d25917dc67f57..f15215ee18adf42867957abb652c3b5b62a8e862 100644
+--- a/src/deluge/gui/views/instrument_clip_view.cpp
++++ b/src/deluge/gui/views/instrument_clip_view.cpp
+@@ -104,6 +104,22 @@ using namespace deluge::gui;
+ 
+ PLACE_SDRAM_DATA InstrumentClipView instrumentClipView{};
+ 
++void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
++	InstrumentClipMinder::renderOLED(canvas);
++	renderClipProgressRuler(canvas, ClipProgressRulerKind::INSTRUMENT);
++}
++
++void InstrumentClipView::renderKeyboardClipProgressRuler(deluge::hid::display::oled_canvas::Canvas& canvas,
++                                                         UI const& activeSurface) {
++	renderClipProgressRuler(canvas, ClipProgressRulerKind::INSTRUMENT, &activeSurface,
++	                        deluge::gui::views::clip_progress_ruler::ViewportPolicy::NONE);
++}
++
++void InstrumentClipView::refreshKeyboardClipProgressRuler(UI const& activeSurface) {
++	refreshClipProgressRuler(ClipProgressRulerKind::INSTRUMENT, &activeSurface,
++	                         deluge::gui::views::clip_progress_ruler::ViewportPolicy::NONE);
++}
++
+ InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
+ 
+ 	for (auto& edit_pad_pressed : editPadPresses) {
+@@ -7664,6 +7678,7 @@ void InstrumentClipView::graphicsRoutine() {
+ 	if (!currentSong) {
+ 		return; // Briefly, if loading a song fails, during the creation of a new blank one, this could happen.
+ 	}
++	refreshClipProgressRuler(ClipProgressRulerKind::INSTRUMENT);
+ 
+ 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+ 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+diff --git a/src/deluge/gui/views/instrument_clip_view.h b/src/deluge/gui/views/instrument_clip_view.h
+index 3e59ca0a5dc257fb7558179a0e9966927ff60f23..6dda3acc2926048b55a6659adde016e9ead22016 100644
+--- a/src/deluge/gui/views/instrument_clip_view.h
++++ b/src/deluge/gui/views/instrument_clip_view.h
+@@ -236,9 +236,9 @@ public:
+ 	void pasteAutomation(int32_t whichModEncoder, int32_t navSysId = NAVIGATION_CLIP);
+ 	// made these public so they can be accessed by the automation clip view
+ 
+-	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override {
+-		InstrumentClipMinder::renderOLED(canvas);
+-	}
++	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
++	void renderKeyboardClipProgressRuler(deluge::hid::display::oled_canvas::Canvas& canvas, UI const& activeSurface);
++	void refreshKeyboardClipProgressRuler(UI const& activeSurface);
+ 
+ 	CopiedParamAutomation copiedParamAutomation{};
+ 	// Sometimes the user will want to hold an audition pad without actually sounding the note, by holding an encoder

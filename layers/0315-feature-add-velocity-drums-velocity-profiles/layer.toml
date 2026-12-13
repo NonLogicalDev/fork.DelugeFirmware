@@ -1,0 +1,33 @@
+[layer]
+depends-on = ["0200-foundation-pulse-width-precision"]
+
+[vcs]
+commit-msg = """
+feat: add Velocity Drums velocity profiles
+
+Add per-Clip Velocity Drums profiles FULL, 4, 2, and FIXED. The player can choose fewer
+velocity targets without a change to drum placement. FULL keeps the existing mapping.
+The other profiles divide each drum area into velocity regions or use a fixed value.
+Pad brightness shows the emitted velocity.
+
+- Use Scale+Horizontal to select a profile. Use Scale+Vertical to adjust the fixed
+  velocity and select FIXED.
+- Save the profile and fixed value in the existing Keyboard state. Check each field
+  independently. Use FULL and velocity 64 for older or invalid data.
+
+In a four-by-four drum block, profile 4 uses four quadrants at velocities 32, 64, 96,
+and 127. Profile 2 uses two halves at 64 and 127. FIXED uses the selected value from 1
+through 127. Smaller or irregular blocks use the available cells, and a single cell uses
+the fixed value. The FULL profile keeps the previous velocity and brightness mapping.
+
+Changes apply to later pad presses only; they do not retrigger or alter held or recorded
+notes. Keep drum placement, scroll, zoom, and Scale behavior in other Keyboard layouts.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

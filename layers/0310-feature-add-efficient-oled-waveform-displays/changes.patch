@@ -1,0 +1,916 @@
+diff --git a/src/deluge/gui/ui/sample_marker_editor.cpp b/src/deluge/gui/ui/sample_marker_editor.cpp
+index 4a3f9c099c..3412555304 100644
+--- a/src/deluge/gui/ui/sample_marker_editor.cpp
++++ b/src/deluge/gui/ui/sample_marker_editor.cpp
+@@ -24,6 +24,7 @@
+ #include "gui/ui/sound_editor.h"
+ #include "gui/ui_timer_manager.h"
+ #include "gui/views/instrument_clip_view.h"
++#include "gui/waveform/oled_waveform_renderer.h"
+ #include "gui/waveform/waveform_basic_navigator.h"
+ #include "gui/waveform/waveform_renderer.h"
+ #include "hid/buttons.h"
+@@ -54,6 +55,27 @@
+ 
+ SampleMarkerEditor sampleMarkerEditor{};
+ 
++namespace {
++
++constexpr int32_t kOledWaveformTop = OLED_MAIN_TOPMOST_PIXEL + kTextSpacingY + 2;
++constexpr int32_t kOledWaveformBottom = OLED_MAIN_HEIGHT_PIXELS - 1;
++
++void drawOledMarker(deluge::hid::display::oled_canvas::Canvas& canvas, int32_t x, bool selected) {
++	if (x < 0 || x >= OLED_MAIN_WIDTH_PIXELS) {
++		return;
++	}
++
++	if (selected) {
++		canvas.drawVerticalLine(x, kOledWaveformTop, kOledWaveformBottom);
++	}
++	else {
++		canvas.drawVerticalLine(x, kOledWaveformTop, kOledWaveformTop + 2);
++		canvas.drawVerticalLine(x, kOledWaveformBottom - 2, kOledWaveformBottom);
++	}
++}
++
++} // namespace
++
+ MultisampleRange& getCurrentMultisampleRange() {
+ 	return *static_cast<MultisampleRange*>(soundEditor.currentMultiRange);
+ }
+@@ -287,6 +309,7 @@
+ 
+ 	int32_t oldCol = cols[util::to_underlying(markerType)].colOnScreen;
+ 	int32_t oldPos = cols[util::to_underlying(markerType)].pos;
++	int64_t oldScroll = waveformBasicNavigator.xScroll;
+ 	int32_t newCol = oldCol + offset;
+ 
+ 	// Make sure we don't drive one marker into the other
+@@ -346,7 +369,10 @@
+ 
+ 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+ 	if (display->haveOLED()) {
+-		renderUIsForOled();
++		getColsOnScreen(cols);
++		if (cols[util::to_underlying(markerType)].pos != oldPos || waveformBasicNavigator.xScroll != oldScroll) {
++			renderUIsForOled();
++		}
+ 	}
+ 	else {
+ 		displayText();
+@@ -746,6 +772,9 @@
+ 		sampleHolder.loopLocked = true;
+ 
+ 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
++		if (display->haveOLED()) {
++			renderUIsForOled();
++		}
+ 
+ 		return ActionResult::DEALT_WITH;
+ 	}
+@@ -763,11 +792,14 @@
+ 	}
+ 
+ 	bool success = false;
++	bool oledPreparedByZoom = false;
+ 
+ 	// Zoom
+ 	if (isUIModeActive(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
+ 		if (isUIModeWithinRange(zoomUIModes)) {
+-			success = waveformBasicNavigator.zoom(offset, shouldAllowExtraScrollRight(), colsToSend, markerType);
++			oledPreparedByZoom = display->haveOLED();
++			success = waveformBasicNavigator.zoom(offset, shouldAllowExtraScrollRight(), colsToSend, markerType,
++			                                      oledPreparedByZoom);
+ 			if (success) {
+ 				uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
+ 			}
+@@ -786,6 +818,15 @@
+ 	if (success) {
+ 		recordScrollAndZoom();
+ 		blinkPhase = 0;
++		if (display->haveOLED()) {
++			if (!oledPreparedByZoom) {
++				waveformBasicNavigator.prepareOledWaveformForPadRendering();
++			}
++			if (!waveformBasicNavigator.isOledWaveformCacheComplete()) {
++				uiNeedsRendering(this, 0xFFFFFFFF, 0);
++			}
++			renderUIsForOled();
++		}
+ 	}
+ 	return ActionResult::DEALT_WITH;
+ }
+@@ -1129,120 +1170,64 @@
+ 	char const* markerTypeText;
+ 	switch (reverseRemap(markerType)) {
+ 	case MarkerType::START:
+-		markerTypeText = "Start point";
++		markerTypeText = "Start";
+ 		break;
+ 
+ 	case MarkerType::END:
+-		markerTypeText = "End point";
++		markerTypeText = "End";
+ 		break;
+ 
+ 	case MarkerType::LOOP_START:
+-		markerTypeText = "Loop start";
++		markerTypeText = "Loop S";
+ 		break;
+ 
+ 	case MarkerType::LOOP_END:
+-		markerTypeText = "Loop end";
++		markerTypeText = "Loop E";
+ 		break;
+ 
+ 	default:
+ 		__builtin_unreachable();
+ 	}
+ 
+-	canvas.drawScreenTitle(markerTypeText);
++	canvas.drawString(markerTypeText, 0, OLED_MAIN_TOPMOST_PIXEL, kTextSpacingX, kTextSpacingY);
++
++	char positionBuffer[12];
++	intToString(markerPosSamples, positionBuffer);
++	canvas.drawStringAlignRight(positionBuffer, OLED_MAIN_TOPMOST_PIXEL, kTextSpacingX, kTextSpacingY);
+ 
+ 	if (isLoopLocked()) {
+-		canvas.drawGraphicMultiLine(OLED::lockIcon, OLED_MAIN_WIDTH_PIXELS - 10, OLED_MAIN_TOPMOST_PIXEL + 1, 7);
+-		canvas.invertArea(OLED_MAIN_WIDTH_PIXELS - 10, 7, OLED_MAIN_TOPMOST_PIXEL + 9, OLED_MAIN_TOPMOST_PIXEL + 9);
+-	}
+-
+-	int32_t smallTextSpacingX = kTextSpacingX;
+-	int32_t smallTextSizeY = kTextSpacingY;
+-	int32_t yPixel = OLED_MAIN_TOPMOST_PIXEL + 17;
+-	int32_t xPixel = 1;
+-
+-	uint32_t hours = 0;
+-	uint32_t minutes = 0;
+-	uint64_t hundredmilliseconds =
+-	    (uint64_t)markerPosSamples * 100000 / waveformBasicNavigator.sample->sampleRate; // mSec
+-
+-	if (hundredmilliseconds >= 6000000) {
+-		minutes = hundredmilliseconds / 6000000;
+-		hundredmilliseconds -= (uint64_t)minutes * 6000000;
+-
+-		if (minutes >= 60) {
+-			hours = minutes / 60;
+-			minutes -= hours * 60;
+-
+-			char buffer[12];
+-			intToString(hours, buffer);
+-			canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-			xPixel += strlen(buffer) * smallTextSpacingX;
+-
+-			canvas.drawChar('h', smallTextSpacingX, yPixel, smallTextSpacingX, smallTextSizeY);
+-			xPixel += smallTextSpacingX * 2;
+-		}
+-
+-		char buffer[12];
+-		intToString(minutes, buffer);
+-		canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-		xPixel += strlen(buffer) * smallTextSpacingX;
+-
+-		canvas.drawChar('m', smallTextSpacingX, yPixel, smallTextSpacingX, smallTextSizeY);
+-		xPixel += smallTextSpacingX * 2;
+-	}
+-	else {
+-		goto printSeconds;
+-	}
+-
+-	if (hundredmilliseconds) {
+-printSeconds:
+-		int32_t numDecimalPlaces;
+-
+-		// Maybe we just want to display->millisecond resolution (that's S with 3 decimal places)...
+-		if (hours || minutes || hundredmilliseconds >= 100000) {
+-			hundredmilliseconds /= 100;
+-			numDecimalPlaces = 3;
+-		}
+-
+-		// Or, display milliseconds with 2 decimal places - very fine resolution.
+-		else {
+-			numDecimalPlaces = 2;
+-		}
+-
+-		char buffer[13];
+-		intToString(hundredmilliseconds, buffer, numDecimalPlaces + 1);
+-		int32_t length = strlen(buffer);
+-		memmove(&buffer[length - numDecimalPlaces + 1], &buffer[length - numDecimalPlaces], numDecimalPlaces + 1);
+-		buffer[length - numDecimalPlaces] = '.';
+-
+-		canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-		xPixel += (length + 1) * smallTextSpacingX;
+-
+-		if (hours || minutes) {
+-			canvas.drawChar('s', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-		}
+-		else {
+-			xPixel += smallTextSpacingX;
+-			char const* secString = (numDecimalPlaces == 2) ? "msec" : "sec";
+-			canvas.drawString(secString, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-		}
+-	}
+-
+-	yPixel += 11;
+-
+-	// Sample count
+-	xPixel = 1;
+-
+-	canvas.drawChar('(', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-	xPixel += smallTextSpacingX;
+-
+-	char buffer[12];
+-	intToString(markerPosSamples, buffer);
+-	canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-	xPixel += smallTextSpacingX * (strlen(buffer) + 1);
+-
+-	canvas.drawString("smpl)", xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
+-	xPixel += smallTextSpacingX * 6;
++		int32_t labelWidth = strlen(markerTypeText) * kTextSpacingX;
++		canvas.drawGraphicMultiLine(OLED::lockIcon, labelWidth + 2, OLED_MAIN_TOPMOST_PIXEL + 1, 7);
++	}
++
++	Sample* sample = waveformBasicNavigator.sample;
++	if (!sample) {
++		return;
++	}
++
++	if (waveformBasicNavigator.hasAnyCurrentOledWaveformPeak()) {
++		deluge::gui::waveform::renderOledWaveformContour(canvas, waveformBasicNavigator.oledRenderData,
++		                                                 sample->minValueFound, sample->maxValueFound, kOledWaveformTop,
++		                                                 kOledWaveformBottom);
++	}
++	else if (waveformBasicNavigator.isPadWaveformCacheCurrent()) {
++		deluge::gui::waveform::renderOledWaveformContour(canvas, waveformBasicNavigator.renderData,
++		                                                 sample->minValueFound, sample->maxValueFound, kOledWaveformTop,
++		                                                 kOledWaveformBottom);
++	}
++	deluge::gui::waveform::OledWaveformViewport viewport{waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom};
++
++	for (int32_t marker = util::to_underlying(MarkerType::START); marker <= util::to_underlying(MarkerType::END);
++	     marker++) {
++		MarkerType type = static_cast<MarkerType>(marker);
++		if ((type == MarkerType::LOOP_START || type == MarkerType::LOOP_END) && cols[marker].pos == 0) {
++			continue;
++		}
++
++		bool endBoundary = type >= MarkerType::LOOP_END;
++		int32_t x = viewport.samplePositionToX(cols[marker].pos, endBoundary);
++		drawOledMarker(canvas, x, type == markerType);
++	}
+ }
+ 
+ void SampleMarkerEditor::loopUnlock() {
+@@ -1391,8 +1376,24 @@
+ 		return true;
+ 	}
+ 
+-	waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-	                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++	if (display->haveOLED() && image == PadLEDs::image) {
++		const auto oledWaveform = waveformBasicNavigator.prepareOledWaveformForPadRendering();
++		waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, image,
++		                                          &waveformBasicNavigator.renderData);
++		if (!oledWaveform.complete) {
++			uiNeedsRendering(this, 0xFFFFFFFF, 0);
++		}
++		if (oledWaveform.cacheChanged) {
++			renderUIsForOled();
++		}
++	}
++	else {
++		if (display->haveOLED()) {
++			waveformBasicNavigator.invalidateOledPadRenderData();
++		}
++		waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
++		                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++	}
+ 
+ 	if (markerType != MarkerType::NONE) {
+ 		MarkerColumn cols[kNumMarkerTypes];
+diff --git a/src/deluge/gui/ui/slicer.cpp b/src/deluge/gui/ui/slicer.cpp
+index 7b18ca617c..37ad29a3f0 100644
+--- a/src/deluge/gui/ui/slicer.cpp
++++ b/src/deluge/gui/ui/slicer.cpp
+@@ -23,6 +23,7 @@
+ #include "gui/ui/browser/sample_browser.h"
+ #include "gui/ui/sound_editor.h"
+ #include "gui/views/instrument_clip_view.h"
++#include "gui/waveform/oled_waveform_renderer.h"
+ #include "gui/waveform/waveform_basic_navigator.h"
+ #include "gui/waveform/waveform_renderer.h"
+ #include "hid/buttons.h"
+@@ -62,6 +63,29 @@
+ 
+ namespace {
+ 
++constexpr int32_t kOledWaveformTop = OLED_MAIN_TOPMOST_PIXEL + kTextSpacingY + 2;
++constexpr int32_t kOledWaveformBottom = OLED_MAIN_HEIGHT_PIXELS - 1;
++constexpr uint64_t kMaxOledRegionBoundaries = OLED_MAIN_WIDTH_PIXELS / 2;
++
++uint64_t divideRoundUp(uint64_t numerator, uint64_t denominator) {
++	const uint64_t quotient = numerator / denominator;
++	return quotient + (quotient * denominator != numerator);
++}
++
++void drawOledBoundary(deluge::hid::display::oled_canvas::Canvas& canvas, int32_t x, bool selected) {
++	if (x < 0 || x >= OLED_MAIN_WIDTH_PIXELS) {
++		return;
++	}
++
++	if (selected) {
++		canvas.drawVerticalLine(x, kOledWaveformTop, kOledWaveformBottom);
++	}
++	else {
++		canvas.drawVerticalLine(x, kOledWaveformTop, kOledWaveformTop + 2);
++		canvas.drawVerticalLine(x, kOledWaveformBottom - 2, kOledWaveformBottom);
++	}
++}
++
+ int32_t getNextGeneratedSliceSeriesIndex(Kit* kit, SoundDrum* anchorDrum) {
+ 	int32_t highestSeriesIndex = -1;
+ 	for (Drum* drum = kit->firstDrum; drum; drum = drum->next) {
+@@ -113,29 +137,88 @@
+ }
+ 
+ void Slicer::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+-
+-	int32_t windowWidth = 100;
+-	int32_t windowHeight = 31;
+-	int32_t horizontalShift = 6;
+-
+-	int32_t windowMinX = (OLED_MAIN_WIDTH_PIXELS - windowWidth) >> 1;
+-	windowMinX += horizontalShift;
+-	int32_t windowMaxX = windowMinX + windowWidth;
+-
+-	int32_t windowMinY = (OLED_MAIN_HEIGHT_PIXELS - windowHeight) >> 1;
+-	windowMinY += 2;
+-	int32_t windowMaxY = windowMinY + windowHeight;
+-
+-	canvas.clearAreaExact(windowMinX + 1, windowMinY + 1, windowMaxX - 1, windowMaxY - 1);
+-
+-	canvas.drawRectangle(windowMinX, windowMinY, windowMaxX, windowMaxY);
+-	canvas.drawHorizontalLine(windowMinY + 15, 26, OLED_MAIN_WIDTH_PIXELS - 22);
+-	canvas.drawString("Num. slices", 30, windowMinY + 6, kTextSpacingX, kTextSpacingY);
+-
+-	char buffer[12];
+-	intToString(slicerMode == SLICER_MODE_REGION ? numClips : numManualSlice, buffer);
+-	canvas.drawStringCentred(buffer, windowMinY + 18, kTextSpacingX, kTextSpacingY,
+-	                         (OLED_MAIN_WIDTH_PIXELS >> 1) + horizontalShift);
++	Sample* sample = waveformBasicNavigator.sample;
++	char valueBuffer[24];
++
++	if (slicerMode == SLICER_MODE_REGION) {
++		canvas.drawString("Region", 0, OLED_MAIN_TOPMOST_PIXEL, kTextSpacingX, kTextSpacingY);
++		intToString(numClips, valueBuffer);
++	}
++	else {
++		canvas.drawString("Slice", 0, OLED_MAIN_TOPMOST_PIXEL, kTextSpacingX, kTextSpacingY);
++		snprintf(valueBuffer, sizeof(valueBuffer), "%d/%d %d", currentSlice + 1, numManualSlice,
++		         manualSlicePoints[currentSlice].startPos);
++	}
++	canvas.drawStringAlignRight(valueBuffer, OLED_MAIN_TOPMOST_PIXEL, kTextSpacingX, kTextSpacingY);
++
++	if (!sample) {
++		return;
++	}
++
++	if (waveformBasicNavigator.hasAnyCurrentOledWaveformPeak()) {
++		deluge::gui::waveform::renderOledWaveformContour(canvas, waveformBasicNavigator.oledRenderData,
++		                                                 sample->minValueFound, sample->maxValueFound, kOledWaveformTop,
++		                                                 kOledWaveformBottom);
++	}
++	else if (waveformBasicNavigator.isPadWaveformCacheCurrent()) {
++		deluge::gui::waveform::renderOledWaveformContour(canvas, waveformBasicNavigator.renderData,
++		                                                 sample->minValueFound, sample->maxValueFound, kOledWaveformTop,
++		                                                 kOledWaveformBottom);
++	}
++	deluge::gui::waveform::OledWaveformViewport viewport{waveformBasicNavigator.xScroll, waveformBasicNavigator.xZoom};
++
++	if (slicerMode == SLICER_MODE_REGION) {
++		const uint64_t sampleLength = sample->lengthInSamples;
++		const uint64_t regionCount = numClips;
++		if (sampleLength != 0 && regionCount >= 2 && viewport.span() != 0) {
++			const uint64_t viewStart = std::max<int64_t>(waveformBasicNavigator.renderData.xScroll, 0);
++			const uint64_t firstBoundary = std::max<uint64_t>(1, divideRoundUp(viewStart * regionCount, sampleLength));
++			if (firstBoundary < regionCount) {
++				const uint64_t boundaryStride = std::max<uint64_t>(
++				    1, divideRoundUp(2 * regionCount * viewport.span(), sampleLength * OLED_MAIN_WIDTH_PIXELS));
++
++				const uint64_t firstProduct = sampleLength * firstBoundary;
++				uint64_t boundary = firstProduct / regionCount;
++				uint64_t phase = firstProduct - boundary * regionCount;
++				const uint64_t stepProduct = sampleLength * boundaryStride;
++				const uint64_t boundaryStep = stepProduct / regionCount;
++				const uint64_t phaseStep = stepProduct - boundaryStep * regionCount;
++				const uint64_t viewEnd = viewStart + viewport.span();
++				int32_t previousX = -2;
++				uint64_t iterations = 0;
++				for (uint64_t i = firstBoundary; i < regionCount && iterations < kMaxOledRegionBoundaries;
++				     i += boundaryStride, iterations++) {
++					if (boundary >= viewEnd) {
++						break;
++					}
++
++					int32_t x = viewport.samplePositionToX(boundary);
++					if (x >= 0 && x - previousX >= 2) {
++						drawOledBoundary(canvas, x, false);
++						previousX = x;
++					}
++
++					boundary += boundaryStep;
++					phase += phaseStep;
++					if (phase >= regionCount) {
++						boundary++;
++						phase -= regionCount;
++					}
++				}
++			}
++		}
++	}
++	else {
++		for (int32_t i = 0; i < numManualSlice; i++) {
++			int32_t x = viewport.samplePositionToX(manualSlicePoints[i].startPos);
++			drawOledBoundary(canvas, x, i == currentSlice);
++		}
++
++		int64_t currentEnd = (currentSlice + 1 < numManualSlice) ? manualSlicePoints[currentSlice + 1].startPos
++		                                                         : sample->lengthInSamples;
++		int32_t endX = viewport.samplePositionToX(currentEnd, true);
++		drawOledBoundary(canvas, endX, true);
++	}
+ }
+ 
+ void Slicer::redraw() {
+@@ -144,17 +227,40 @@
+ 
+ bool Slicer::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
+                             uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea) {
++	const bool useOledWaveformData = display->haveOLED() && image == PadLEDs::image;
++	deluge::gui::waveform::OledWaveformPrepareResult oledWaveform{true, false};
++	if (useOledWaveformData) {
++		oledWaveform = waveformBasicNavigator.prepareOledWaveformForPadRendering();
++	}
+ 
+ 	if (slicerMode == SLICER_MODE_REGION) {
+-		RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
+-		waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-		                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++		if (useOledWaveformData) {
++			waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, image,
++			                                          &waveformBasicNavigator.renderData);
++		}
++		else {
++			if (display->haveOLED()) {
++				waveformBasicNavigator.invalidateOledPadRenderData();
++			}
++			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
++			                                  waveformBasicNavigator.xZoom, image, &waveformBasicNavigator.renderData);
++		}
+ 	}
+ 	else if (slicerMode == SLICER_MODE_MANUAL) {
+ 
+ 		RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
+-		waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-		                                  waveformBasicNavigator.xZoom, myImage, &waveformBasicNavigator.renderData);
++		if (useOledWaveformData) {
++			waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, myImage,
++			                                          &waveformBasicNavigator.renderData);
++		}
++		else {
++			if (display->haveOLED()) {
++				waveformBasicNavigator.invalidateOledPadRenderData();
++			}
++			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
++			                                  waveformBasicNavigator.xZoom, myImage,
++			                                  &waveformBasicNavigator.renderData);
++		}
+ 
+ 		for (int32_t xx = 0; xx < kDisplayWidth; xx++) {
+ 			for (int32_t yy = 0; yy < kDisplayHeight / 2; yy++) {
+@@ -190,6 +296,12 @@
+ 			image[yy][xx] = colour;
+ 		}
+ 	}
++	if (!oledWaveform.complete) {
++		uiNeedsRendering(this, 0xFFFFFFFF, 0);
++	}
++	if (oledWaveform.cacheChanged) {
++		renderUIsForOled();
++	}
+ 	return true;
+ }
+ 
+@@ -280,7 +392,8 @@
+ 	}
+ 
+ 	if (slicerMode == SLICER_MODE_MANUAL) {
+-		int32_t newPos = manualSlicePoints[currentSlice].startPos;
++		const int32_t oldPos = manualSlicePoints[currentSlice].startPos;
++		int32_t newPos = oldPos;
+ 		newPos += (horizontalEncoderPressed ? 1000 : 100) * offset;
+ 
+ 		if (currentSlice > 0 && newPos <= manualSlicePoints[currentSlice - 1].startPos + 1)
+@@ -292,13 +405,13 @@
+ 			newPos = 0;
+ 		if (newPos > waveformBasicNavigator.sample->lengthInSamples)
+ 			newPos = waveformBasicNavigator.sample->lengthInSamples;
++		if (newPos == oldPos) {
++			return ActionResult::DEALT_WITH;
++		}
+ 		manualSlicePoints[currentSlice].startPos = newPos;
+ 
+ 		if (display->haveOLED()) {
+-			char buffer[24];
+-			strcpy(buffer, "Start: ");
+-			intToString(manualSlicePoints[currentSlice].startPos, buffer + strlen(buffer));
+-			display->popupTextTemporary(buffer);
++			renderUIsForOled();
+ 		}
+ 		else {
+ 			char buffer[12];
+@@ -335,7 +448,9 @@
+ }
+ 
+ void Slicer::selectEncoderAction(int8_t offset) {
++	bool changed = false;
+ 	if (slicerMode == SLICER_MODE_REGION) {
++		const int32_t oldNumClips = numClips;
+ 		numClips += offset;
+ 		if (numClips == 257) {
+ 			numClips = 2;
+@@ -343,8 +458,12 @@
+ 		else if (numClips == 1) {
+ 			numClips = 256;
+ 		}
++		changed = numClips != oldNumClips;
+ 	}
+ 	else { // SLICER_MODE_MANUAL
++		const int32_t oldNumManualSlices = numManualSlice;
++		const int32_t oldCurrentSlice = currentSlice;
++		const int32_t oldFirstStart = manualSlicePoints[0].startPos;
+ 		if (offset < 0) {
+ 			numManualSlice += offset;
+ 			if (numManualSlice <= 0) {
+@@ -356,7 +475,15 @@
+ 		if (currentSlice >= numManualSlice - 1) {
+ 			currentSlice = numManualSlice - 1;
+ 		}
+-		uiNeedsRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
++		changed = numManualSlice != oldNumManualSlices || currentSlice != oldCurrentSlice
++		          || manualSlicePoints[0].startPos != oldFirstStart;
++		if (changed) {
++			uiNeedsRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
++		}
++	}
++
++	if (!changed) {
++		return;
+ 	}
+ 
+ 	if (display->haveOLED()) {
+@@ -499,10 +626,16 @@
+ 		}
+ 		restoreManualPreviewRepeatMode();
+ 		if (slicerMode == SLICER_MODE_MANUAL) {
+-			RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
+-			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+-			                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+-			                                  &waveformBasicNavigator.renderData);
++			if (display->haveOLED()) {
++				waveformBasicNavigator.prepareOledWaveformForPadRendering();
++				waveformRenderer.renderFullScreenFromData(waveformBasicNavigator.sample, PadLEDs::image,
++				                                          &waveformBasicNavigator.renderData);
++			}
++			else {
++				waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
++				                                  waveformBasicNavigator.xZoom, PadLEDs::image,
++				                                  &waveformBasicNavigator.renderData);
++			}
+ 			SoundDrum* soundDrum = (SoundDrum*)soundEditor.currentSound;
+ 			soundDrum->killAllVoices(); // stop
+ 			MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
+@@ -662,11 +795,13 @@
+ 	}
+ 
+ 	if (on && x < kDisplayWidth && y < kDisplayHeight / 2 && slicerMode == SLICER_MODE_MANUAL) { // pad on
++		bool oledStateChanged = false;
+ 
+ 		int32_t slicePadIndex = (x % 4 + (x / 4) * 16) + ((y % 4) * 4); //
+ 
+ 		if (slicePadIndex < numManualSlice) { // play slice
+ 			bool closePopup = (currentSlice != slicePadIndex);
++			oledStateChanged = closePopup;
+ 			currentSlice = slicePadIndex;
+ 			if (slicePadIndex + 1 < numManualSlice) {
+ 				preview(manualSlicePoints[slicePadIndex].startPos, manualSlicePoints[slicePadIndex + 1].startPos,
+@@ -713,6 +848,7 @@
+ 					manualSlicePoints[numManualSlice].transpose = 0;
+ 
+ 					numManualSlice++;
++					oledStateChanged = true;
+ 					display->cancelPopup();
+ 
+ 					SliceItem tmp;
+@@ -730,7 +866,9 @@
+ 		}
+ 
+ 		if (display->haveOLED()) {
+-			renderUIsForOled();
++			if (oledStateChanged) {
++				renderUIsForOled();
++			}
+ 		}
+ 		else {
+ 			redraw();
+diff --git a/src/deluge/gui/ui/slicer.h b/src/deluge/gui/ui/slicer.h
+index 4c033a7dd9..b563f79cfd 100644
+--- a/src/deluge/gui/ui/slicer.h
++++ b/src/deluge/gui/ui/slicer.h
+@@ -35,7 +35,7 @@
+ 
+ class Slicer final : public UI {
+ public:
+-	Slicer() { oledShowsUIUnderneath = true; }
++	Slicer() = default;
+ 
+ 	bool opened() override;
+ 	void focusRegained() override;
+diff --git a/src/deluge/gui/waveform/waveform_basic_navigator.cpp b/src/deluge/gui/waveform/waveform_basic_navigator.cpp
+index 7c9e462d23..a3043a35e4 100644
+--- a/src/deluge/gui/waveform/waveform_basic_navigator.cpp
++++ b/src/deluge/gui/waveform/waveform_basic_navigator.cpp
+@@ -35,6 +35,10 @@
+ 	// Only if range is provided, grabs navigation from that if possible
+ 
+ 	renderData.xScroll = -1;
++	oledRenderSample = nullptr;
++	oledRenderDataComplete = false;
++	oledPadRenderDataCurrent = false;
++	oledRenderData.xScroll = -1;
+ 
+ 	// If want to use saved pos and sample already has peak info stored...
+ 	if (holder && holder->waveformViewZoom) {
+@@ -59,7 +63,7 @@
+ }
+ 
+ bool WaveformBasicNavigator::zoom(int32_t offset, bool shouldAllowExtraScrollRight, MarkerColumn* cols,
+-                                  MarkerType markerType) {
++                                  MarkerType markerType, bool useOledWaveformCache) {
+ 	int64_t oldScroll = xScroll;
+ 	int64_t oldZoom = xZoom;
+ 
+@@ -202,7 +206,13 @@
+ 	                                  // where tick squares would
+ 	// appear when zooming into waveform in SampleBrowser
+ 
+-	waveformRenderer.renderFullScreen(sample, xScroll, xZoom, &PadLEDs::imageStore[storeOffset], &renderData);
++	if (useOledWaveformCache) {
++		prepareOledWaveformForPadRendering();
++		waveformRenderer.renderFullScreenFromData(sample, &PadLEDs::imageStore[storeOffset], &renderData);
++	}
++	else {
++		waveformRenderer.renderFullScreen(sample, xScroll, xZoom, &PadLEDs::imageStore[storeOffset], &renderData);
++	}
+ 
+ 	PadLEDs::zoomingIn = (offset > 0);
+ 	PadLEDs::zoomMagnitude = PadLEDs::zoomingIn ? offset : -offset;
+@@ -277,3 +287,57 @@
+ 		}
+ 	}
+ }
++
++deluge::gui::waveform::OledWaveformPrepareResult WaveformBasicNavigator::prepareOledWaveformForPadRendering() {
++	if (isOledWaveformCacheComplete()) {
++		if (!oledPadRenderDataCurrent) {
++			deluge::gui::waveform::aggregateOledWaveformToPadColumns(oledRenderData, renderData);
++	renderData.num_samples = static_cast<int64_t>(
++	    std::min<uint64_t>(sample->lengthInSamples, static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
++			oledPadRenderDataCurrent = true;
++		}
++		return {true, false};
++	}
++
++	const bool cacheWasCurrent = isOledWaveformCacheCurrent();
++	const size_t investigatedBefore =
++	    cacheWasCurrent ? deluge::gui::waveform::oledWaveformInvestigatedBucketCount(oledRenderData) : 0;
++	if (!cacheWasCurrent) {
++		if (oledRenderSample != sample) {
++			oledRenderData.xScroll = -1;
++		}
++		oledRenderSample = sample;
++		oledRenderDataComplete = false;
++	}
++	oledRenderDataComplete =
++	    waveformRenderer.findPeaksPerOledBucket(sample, xScroll, static_cast<uint64_t>(xZoom), &oledRenderData);
++	deluge::gui::waveform::aggregateOledWaveformToPadColumns(oledRenderData, renderData);
++	oledPadRenderDataCurrent = true;
++	const size_t investigatedAfter = deluge::gui::waveform::oledWaveformInvestigatedBucketCount(oledRenderData);
++	return deluge::gui::waveform::oledWaveformPrepareResult(cacheWasCurrent, investigatedBefore, investigatedAfter,
++	                                                        oledRenderDataComplete);
++}
++
++bool WaveformBasicNavigator::isOledWaveformCacheCurrent() const {
++	return oledRenderSample == sample && oledRenderData.xScroll == xScroll && oledRenderData.xZoom == xZoom;
++}
++
++bool WaveformBasicNavigator::isOledWaveformCacheComplete() const {
++	return isOledWaveformCacheCurrent() && oledRenderDataComplete;
++}
++
++bool WaveformBasicNavigator::hasAnyCurrentOledWaveformPeak() const {
++	if (!isOledWaveformCacheCurrent()) {
++		return false;
++	}
++	for (size_t bucket = 0; bucket < deluge::gui::waveform::kOledWaveformBucketCount; bucket++) {
++		if (oledRenderData.colStatus[bucket] == ColumnStatus::INVESTIGATED) {
++			return true;
++		}
++	}
++	return false;
++}
++
++bool WaveformBasicNavigator::isPadWaveformCacheCurrent() const {
++	return renderData.xScroll == xScroll && renderData.xZoom == xZoom;
++}
+diff --git a/src/deluge/gui/waveform/waveform_basic_navigator.h b/src/deluge/gui/waveform/waveform_basic_navigator.h
+index 5f4aee4fc0..3a42cfa424 100644
+--- a/src/deluge/gui/waveform/waveform_basic_navigator.h
++++ b/src/deluge/gui/waveform/waveform_basic_navigator.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "gui/waveform/oled_waveform_render_data.h"
+ #include "gui/waveform/waveform_render_data.h"
+ #include <cstdint>
+ 
+@@ -37,9 +38,15 @@
+ 	bool isZoomedIn();
+ 
+ 	bool zoom(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = nullptr,
+-	          MarkerType markerType = MarkerType::NONE);
++	          MarkerType markerType = MarkerType::NONE, bool useOledWaveformCache = false);
+ 	bool scroll(int32_t offset, bool shouldAllowExtraScrollRight = false, MarkerColumn* cols = nullptr);
+ 	void potentiallyAdjustScrollPosition(bool shouldAllowExtraScrollRight = false);
++	deluge::gui::waveform::OledWaveformPrepareResult prepareOledWaveformForPadRendering();
++	void invalidateOledPadRenderData() { oledPadRenderDataCurrent = false; }
++	[[nodiscard]] bool isOledWaveformCacheCurrent() const;
++	[[nodiscard]] bool isOledWaveformCacheComplete() const;
++	[[nodiscard]] bool hasAnyCurrentOledWaveformPeak() const;
++	[[nodiscard]] bool isPadWaveformCacheCurrent() const;
+ 
+ 	Sample* sample;
+ 
+@@ -47,6 +54,12 @@
+ 	int64_t xScroll;
+ 
+ 	WaveformRenderData renderData;
++	deluge::gui::waveform::OledWaveformRenderData oledRenderData;
++
++private:
++	Sample* oledRenderSample = nullptr;
++	bool oledRenderDataComplete = false;
++	bool oledPadRenderDataCurrent = false;
+ };
+ 
+ extern WaveformBasicNavigator waveformBasicNavigator;
+diff --git a/src/deluge/gui/waveform/waveform_renderer.cpp b/src/deluge/gui/waveform/waveform_renderer.cpp
+index e12d96d265..383446be67 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.cpp
++++ b/src/deluge/gui/waveform/waveform_renderer.cpp
+@@ -19,6 +19,7 @@
+ #include "definitions_cxx.hpp"
+ #include "gui/colour/colour.h"
+ #include "gui/waveform/waveform_peak_math.h"
++#include "gui/waveform/oled_waveform_render_data.h"
+ #include "gui/waveform/waveform_render_data.h"
+ #include "io/debug/log.h"
+ #include "model/sample/sample.h"
+@@ -97,6 +98,13 @@
+ 	if (!completeSuccess) {
+ 		return false;
+ 	}
++	renderFullScreenFromData(sample, thisImage, data, rgb, reversed, xEnd);
++	return true;
++}
++
++void WaveformRenderer::renderFullScreenFromData(Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth],
++                                                WaveformRenderData* data, std::optional<RGB> rgb, bool reversed,
++                                                int32_t xEnd) {
+ 
+ 	// Clear display
+ 	for (int32_t y = 0; y < kDisplayHeight; y++) {
+@@ -106,8 +114,6 @@
+ 	for (int32_t xDisplay = 0; xDisplay < xEnd; xDisplay++) {
+ 		renderOneCol(sample, xDisplay, thisImage, data, reversed, rgb);
+ 	}
+-
+-	return true;
+ }
+ 
+ // Returns false if had trouble loading some (will often not be all) Clusters
+@@ -724,6 +730,69 @@
+ 	pending_loads_.clear();
+ }
+ 
++bool WaveformRenderer::findPeaksPerOledBucket(Sample* sample, int64_t xScroll, uint64_t xZoom,
++                                              deluge::gui::waveform::OledWaveformRenderData* data) {
++	using namespace deluge::gui::waveform;
++
++	if (xZoom > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
++		return false;
++	}
++	updateOledWaveformCacheViewport(*data, xScroll, static_cast<int64_t>(xZoom));
++
++	WaveformRenderData scratch{};
++	scratch.xScroll = -1;
++	bool complete = true;
++	WaveformSampleRange previousRange{};
++	size_t previousBucket = 0;
++	for (size_t bucket = 0; bucket < kOledWaveformBucketCount; bucket++) {
++		if (data->colStatus[bucket] != ColumnStatus::NOT_INVESTIGATED) {
++			previousRange = oledWaveformBucketSampleRange(xScroll, xZoom, bucket, kOledWaveformBucketCount);
++			previousBucket = bucket;
++			continue;
++		}
++
++		const WaveformSampleRange range =
++		    oledWaveformBucketSampleRange(xScroll, xZoom, bucket, kOledWaveformBucketCount);
++		if (!range.valid || range.end <= range.start) {
++			data->colStatus[bucket] = ColumnStatus::BEYOND_WAVEFORM;
++			previousRange = range;
++			previousBucket = bucket;
++			continue;
++		}
++
++		if (bucket > 0 && previousRange.valid && range.start == previousRange.start && range.end == previousRange.end) {
++			data->colStatus[bucket] = data->colStatus[previousBucket];
++			if (data->colStatus[previousBucket] == ColumnStatus::INVESTIGATED) {
++				data->minPerCol[bucket] = data->minPerCol[previousBucket];
++				data->maxPerCol[bucket] = data->maxPerCol[previousBucket];
++			}
++			if (data->colStatus[bucket] == ColumnStatus::NOT_INVESTIGATED) {
++				complete = false;
++			}
++			previousRange = range;
++			previousBucket = bucket;
++			continue;
++		}
++
++		scratch.xScroll = -1;
++		const uint64_t bucketZoom = static_cast<uint64_t>(range.end - range.start);
++		const bool loaded = findPeaksPerCol(sample, range.start, bucketZoom, &scratch, nullptr, 0, 1);
++		data->colStatus[bucket] = scratch.colStatus[0];
++		if (scratch.colStatus[0] == ColumnStatus::INVESTIGATED) {
++			data->minPerCol[bucket] = scratch.minPerCol[0];
++			data->maxPerCol[bucket] = scratch.maxPerCol[0];
++		}
++		if (!loaded || data->colStatus[bucket] == ColumnStatus::NOT_INVESTIGATED) {
++			complete = false;
++		}
++
++		previousRange = range;
++		previousBucket = bucket;
++	}
++
++	return complete;
++}
++
+ void WaveformRenderer::getColBarPositions(int32_t xDisplay, WaveformRenderData* data, int32_t* min24, int32_t* max24,
+                                           int32_t valueCentrePoint, int32_t valueSpan) {
+ 	*min24 = ((int64_t)(data->minPerCol[xDisplay] - valueCentrePoint) << 24) / valueSpan;
+diff --git a/src/deluge/gui/waveform/waveform_renderer.h b/src/deluge/gui/waveform/waveform_renderer.h
+index ea6c0a5e84..d4cd92529a 100644
+--- a/src/deluge/gui/waveform/waveform_renderer.h
++++ b/src/deluge/gui/waveform/waveform_renderer.h
+@@ -28,6 +28,9 @@
+ class MultisampleRange;
+ class SampleRecorder;
+ struct WaveformRenderData;
++namespace deluge::gui::waveform {
++struct OledWaveformRenderData;
++}
+ 
+ struct MarkerColumn {
+ 	int32_t pos; // Unscrolled
+@@ -44,6 +47,9 @@
+ 	                      RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
+ 	                      SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
+ 	                      bool reversed = false, int32_t xEnd = kDisplayWidth);
++	void renderFullScreenFromData(Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth],
++	                              WaveformRenderData* data, std::optional<RGB> rgb = std::nullopt,
++	                              bool reversed = false, int32_t xEnd = kDisplayWidth);
+ 	/// @brief Renders a Sample's waveform as one row of brightness, as song row view shows it.
+ 	///
+ 	/// Doesn't wait on the SD card unless @p recorder is set: Clusters not in memory are enqueued, and until they've
+@@ -97,6 +103,8 @@
+ 	/// Must be called before deleting Samples without checking their reasons, as
+ 	/// AudioFileManager::deleteAnyTempRecordedSamplesFromMemory() does.
+ 	void releaseAllLoads();
++	bool findPeaksPerOledBucket(Sample* sample, int64_t xScroll, uint64_t xZoom,
++	                            deluge::gui::waveform::OledWaveformRenderData* data);
+ 
+ 	int8_t collapseAnimationToWhichRow;
+ 

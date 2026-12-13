@@ -1,0 +1,32 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: reject unsupported Song compatibility versions
+
+Song loading ignored the compatibility error returned while reading firmware tags. A Song
+that needed newer firmware could start loading and change the current session.
+The JSON value skipper could also lose its place on nested values or escaped strings before
+it reached a compatibility field.
+
+Check compatibility before loading changes the current Song, playback, the interface,
+or Undo history. Close the reader and reopen compatible XML or JSON files. Report
+compatibility and open errors before the load changes the current Song.
+
+Make these changes to read and report compatibility:
+
+- Read root fields when the compatibility field follows other data. Accept legacy files
+  without that field.
+- Skip nested JSON values, escaped strings, and primitives without losing the root field.
+- Keep the firmware error from storage and return firmware-tag errors during Song parsing.
+- Add host tests for compatibility, field order, malformed files, and reopen failures.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

@@ -1,0 +1,24 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: keep action history on allocation failure
+
+Creating an Undo action could clear Redo and close or remove the previous action before
+memory for the new action and its Clip snapshots was available. If allocation failed,
+the edit was rejected but the player's history was already changed.
+
+Allocate and initialize the action and its snapshots before changing either history
+list. Only after preparation succeeds, close the previous action, clear Redo, and link
+the new action. A rejected or failed allocation leaves the existing history available.
+Keep the existing behavior for actions that can be combined with an open action.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

@@ -15,7 +15,13 @@ the editor closes, or playback stops. Do not start a competing preview if the dr
 already sounding. Prevent choke of the held preview and keep normal row audition and
 marker controls. This lets the player hear the bounds and prevents an old release from
 cutting a later note.
+
+See docs/features/waveform-kit-audition.md for the audition gesture and its limits.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

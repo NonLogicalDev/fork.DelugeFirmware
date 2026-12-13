@@ -1,6 +1,10 @@
 # Fine Pulse Width adjustment
 
-Open Oscillator 1 or Oscillator 2 Pulse Width from the Sound Editor. Turn Select to change the value by one unit. Hold Select and turn it to change the value by 0.01. The display shows two decimal places.
+Open Oscillator 1 or Oscillator 2 Pulse Width from the Sound Editor. The display shows values from 0.00 to 50.00.
 
-The control keeps its existing 0–50 range and the same stored value. Opening it does not change the sound. Existing automation and modulation remain available.
+- Turn **Select** to change the value by one unit.
+- Hold **Select** while turning it to change the value by 0.01.
+
+The control keeps its existing range and stored value. Opening it does not change the sound. Existing automation and
+modulation remain available.
 

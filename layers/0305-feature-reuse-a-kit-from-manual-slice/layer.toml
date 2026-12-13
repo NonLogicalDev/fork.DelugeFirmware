@@ -30,6 +30,8 @@ to the complete batch without changing the device default.
 Assign names only when the batch is confirmed. Choose the series after the highest
 existing generated series, including AA after Z, so later batches do not overwrite names.
 Cancellation does not rename rows or commit a temporary preview mode.
+
+See docs/features/kit-slicing.md for placement and batch playback controls.
 """
 
 [[operation]]

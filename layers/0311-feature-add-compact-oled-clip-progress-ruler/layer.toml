@@ -19,6 +19,8 @@ without a settled tempo, show the provisional recording state without false beat
 Give titles and popups priority. Hide the ruler on unrelated screens. Update moving
 content only when the visible result changes, at no more than 20 Hz. Use the existing
 Clip playback and viewport state; add no audio-path work or separate display timer.
+
+See docs/features/oled-clip-ruler.md for the display and supported views.
 """
 
 [[operation]]

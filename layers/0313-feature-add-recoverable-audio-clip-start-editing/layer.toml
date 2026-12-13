@@ -25,6 +25,8 @@ mapping for reversed playback without changing the meaning of Start and End.
 Reject an edit before changing the Clip if its state is invalid, recording or storage is
 active, or an Undo action cannot be allocated. A rejected edit does not clear Redo or
 create an empty action. Undo and Redo restore the boundary and musical length together.
+
+See docs/features/audio-clip-bounds.md for boundary selection, movement, and Undo.
 """
 
 [[operation]]

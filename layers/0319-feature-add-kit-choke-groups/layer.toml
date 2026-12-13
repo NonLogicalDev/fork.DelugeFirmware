@@ -33,6 +33,8 @@ Editor preview remains protected; ordinary held Audition pads participate in cho
 Group 1 needs no stronger compatibility marker. A stored group from 2 through 16 needs
 schema 2 even while that row is not in CHOKE mode. Song, Kit, and row preset saves keep
 the group; unsupported firmware must refuse protected data instead of merging groups.
+
+See docs/features/kit-choke-groups.md for group selection and playback behavior.
 """
 
 [[operation]]

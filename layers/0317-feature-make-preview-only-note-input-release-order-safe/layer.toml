@@ -14,6 +14,8 @@ player releases Horizontal before the pad, the Clip does not record an unmatched
 note-off. If the player presses Horizontal after a normal note starts, its release is
 not suppressed. Process overlapping notes, chord notes, retriggers, and cleanup when the
 view or playback changes. Add lifecycle tests.
+
+See docs/features/preview-without-recording.md for the gesture and supported views.
 """
 
 [[operation]]

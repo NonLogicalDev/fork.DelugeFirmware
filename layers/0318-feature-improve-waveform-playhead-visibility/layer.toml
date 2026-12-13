@@ -27,6 +27,8 @@ Draw the OLED cursor after the waveform and bounds, with inverted pixels for con
 both blank and lit areas. A scroll or zoom remaps the current playback position; it does
 not restart playback. Keep the existing whole-Clip ruler in Audio Clip View and the filename
 display in Sample Browser. Do not dim overview thumbnails or change marker colors.
+
+See docs/features/waveform-playheads.md for the displays and cursor behavior.
 """
 
 [[operation]]

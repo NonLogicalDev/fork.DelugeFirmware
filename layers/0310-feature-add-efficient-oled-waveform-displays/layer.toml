@@ -21,6 +21,8 @@ Use available cached peaks and leave unavailable ranges blank until a later redr
 drawing does not read storage, analyze samples, allocate memory, or render audio. Refresh
 when the viewport, selection, bounds, or other editing state changes; a static waveform
 does not need repeated display updates.
+
+See docs/features/oled-waveforms.md for the editor and Slicer displays.
 """
 
 [[operation]]

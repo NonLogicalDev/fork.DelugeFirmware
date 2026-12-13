@@ -6,13 +6,18 @@ commit-msg = """
 docs: add fork deviations and development links
 
 Copy the fork's behavior contracts from the layer definitions into the projected firmware
-source. Link the upstream README to those deviations and to the layerctl branch, which
-contains the layer definitions, feature history, and development plans.
+source. Add an index of player-facing feature guides. Link the upstream README to those
+documents and to the layerctl branch, which contains the layer definitions, feature
+history, and development plans.
 """
 
 [[operation]]
 [operation.script]
 file = "copy-deviations.sh"
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

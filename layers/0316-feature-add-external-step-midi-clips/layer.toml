@@ -41,6 +41,8 @@ After a qualified clock loss, keep the Clip phase and continue from it on the ne
 Save bindings and mode with the Clip, but not held input, phase, or pending note-offs.
 Only forward Session MIDI-Out Clips with supported timing can use this mode. Non-MIDI
 outputs return to Song clock mode. Preserve normal Song-clocked Clips and MIDI behavior.
+
+See docs/features/external-step-midi.md for setup, input learning, and playback behavior.
 """
 
 [[operation]]

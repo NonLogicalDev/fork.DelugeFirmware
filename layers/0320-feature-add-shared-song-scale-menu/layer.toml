@@ -27,6 +27,8 @@ to the underlying view, so Keyboard playing and other native controls continue t
 Reject a key edit while pads or another native edit gesture are held, rather than changing
 the mapping between a press and its release. Opening or closing the menu does not change
 the Song, saved data, or Undo history.
+
+See docs/features/song-scale-menu.md for the gesture, controls, and editing limits.
 """
 
 [[operation]]

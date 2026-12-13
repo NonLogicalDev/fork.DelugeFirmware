@@ -17,6 +17,8 @@ Save the shared color through the existing Output format. Continue to read and w
 legacy per-Clip color and use it as a fallback for a Clip without an Output. Avoid the
 reserved unassigned value while stepping colors. Keep waveform amplitude and shape, and
 the established colors of Instrument Clips, Kit rows, sections, and Arranger instances.
+
+See docs/features/audio-track-color.md for the shared color controls.
 """
 
 [[operation]]

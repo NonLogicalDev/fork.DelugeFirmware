@@ -22,6 +22,8 @@ the fixed value. The FULL profile keeps the previous velocity and brightness map
 
 Changes apply to later pad presses only; they do not retrigger or alter held or recorded
 notes. Keep drum placement, scroll, zoom, and Scale behavior in other Keyboard layouts.
+
+See docs/features/velocity-drums-profiles.md for the profiles and Scale gestures.
 """
 
 [[operation]]

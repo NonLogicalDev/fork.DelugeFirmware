@@ -14,7 +14,13 @@ playback Start and End, including for reversed samples. Keep the selection when 
 sample opens again. Reset it for a different sample. Keep held-Select audition without
 Shift for Kit Sound Drums. Consume the matching release so that release of Shift first
 does not start another action.
+
+See docs/features/waveform-editor-bounds.md for entry and bound-selection controls.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

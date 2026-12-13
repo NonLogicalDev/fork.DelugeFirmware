@@ -11,7 +11,13 @@ selected, recording, and other visual states stay visible.
 
 The base makes track columns visible before a clip is launched or selected. It does not
 add a setting or change track and clip behavior.
+
+See docs/features/song-grid-track-glow.md for the display behavior.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

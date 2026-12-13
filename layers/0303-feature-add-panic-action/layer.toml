@@ -20,6 +20,8 @@ four presses retain normal Shift behavior. A different button or grid pad press 
 sequence; encoder turns do not. If a card routine is active, wait until it ends. Clear
 sticky Shift and suppress the final release to prevent a latched Shift state. Show the
 existing stopped feedback after Panic runs.
+
+See docs/features/panic.md for both ways to invoke Panic and their effects.
 """
 
 [[operation]]

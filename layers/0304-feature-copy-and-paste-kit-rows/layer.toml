@@ -25,7 +25,13 @@ clears Undo history.
 Give active MIDI Learn its existing priority. Shift + Learn before a target Audition pad
 continues to start unlearn; the existing note-clipboard gesture remains available. Show
 localized feedback for copy mode, paste, allocation failure, and unavailable targets.
+
+See docs/features/kit-row-copy-paste.md for the copy and paste gestures.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

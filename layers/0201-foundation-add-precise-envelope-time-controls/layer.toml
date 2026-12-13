@@ -13,6 +13,7 @@ Show the nominal stage time on OLED without modulation. Show zero when attack ha
 Keep decimal precision in the envelope graph and keep its scale. Sustain, DX7 and
 sidechain envelopes, engine timing, and the saved parameter format do not change.
 Add tests for steps, bounds, saved values, graph mapping, and nominal time conversion.
+See docs/features/envelope-time-precision.md for the controls.
 """
 
 [[operation]]

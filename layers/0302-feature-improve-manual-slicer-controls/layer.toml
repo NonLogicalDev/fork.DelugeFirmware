@@ -18,7 +18,13 @@ selection and audition while the encoder is held.
 Shift + Back stops the Manual Slicer preview without leaving the editor or discarding
 slice positions. It does not stop unrelated sequenced Kit voices. Plain Back retains its
 usual exit behavior.
+
+See docs/features/manual-slicer-controls.md for the gestures.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

@@ -20,7 +20,13 @@ Generated notes do not supply this second line. The seven-segment chord label do
 Use the current sharp or flat preference for note names. When the set has no recognized
 chord, clear its label and return to the usual note feedback. Recognition does not change
 the notes, playback, MIDI output, or recording.
+
+See docs/features/keyboard-chords.md for recognition and display behavior.
 """
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
 
 [[operation]]
 [operation.patch]

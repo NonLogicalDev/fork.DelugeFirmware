@@ -1,5 +1,17 @@
 # Deluge worktree inventory
 
+## Current checkouts
+
+- Active layer definitions: `/Users/nonlogical/Projects/remote/github.com/NonLogicalDev/fork.DelugeFirmware`, branch
+  `layerctl` tracking `origin/layerctl`. This checkout has its own Git database; it does not depend on the archive.
+- Archived former firmware checkout: `/Users/nonlogical/Projects/local/archived/fork.DelugeFirmware-legacy-2026-12-12`,
+  local branch `nl/latest`. Its Git database and local history remain in the archived checkout. The remote `nl/*`
+  branches were deleted on 2026-12-12; the archived local branch is no longer backed by `origin/nl/latest`.
+- The active checkout retains its ignored `build/` directory and `.layerctl-worktree` link. Projected source is
+  published on `origin/main`; layer definitions and plans are published on `origin/layerctl`.
+
+## Historical records
+
 These entries were retained from the shared layerctl owner record when the user moved Deluge plans here. Historical checkpoints are local to this Mac unless stated otherwise. [Owners](../../OWNERS.md) · [Conversion](../../theme-002-deluge-conversion/EXEC_STATE.md).
 
 - Deluge source checkout: `/Users/nonlogical/Projects/remote/github.com/NonLogicalDev/fork.DelugeFirmware`, Git common directory `.git`; clean branch `nl/latest`, HEAD and origin/nl/latest `2391b7cad4907843890d8b6c052651a77abd6bbf`, merge base with origin/main `9e3132dc17070695b40f69bada5565a33ce428b4`. Manual SSH partial clone, non-sparse, on this Mac; host replacement durability unverified. Reconstruct with `git clone --filter=blob:none git@github.com:NonLogicalDev/fork.DelugeFirmware.git`; the original branches remain on the remote. See the [conversion plan](../../theme-002-deluge-conversion/completed/plan-01%20Convert%20JJ%20layers.md).

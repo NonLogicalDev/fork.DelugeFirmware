@@ -1,6 +1,10 @@
 # DelugeFirmware conversion
 
-Status: complete locally. Detailed layer messages use conventional subjects and a 90-character wrap target; `DEVIATIONS.md` lives in the definition repository; and the base clone prepares the casing fix before checkout. The current worktree is `/Users/nonlogical/Projects/remote/github.com/NonLogicalDev/fork.DelugeFirmware-layerctl`, local branch `main` (see `git log` for the latest checkpoint). The original checkout and remote are unchanged. [Original conversion](completed/plan-01%20Convert%20JJ%20layers.md) · [follow-up](completed/plan-02%20Explain%20layer%20changes.md) · [owners](../OWNERS.md).
+Status: complete. The active definition checkout is
+`/Users/nonlogical/Projects/remote/github.com/NonLogicalDev/fork.DelugeFirmware` on branch `layerctl`. The former
+firmware checkout is archived at `/Users/nonlogical/Projects/local/archived/fork.DelugeFirmware-legacy-2026-12-12`.
+The active checkout has its own Git database. [Original conversion](completed/plan-01%20Convert%20JJ%20layers.md) ·
+[follow-up](completed/plan-02%20Explain%20layer%20changes.md) · [owners](../OWNERS.md).
 
 Completed: [use the upstream Deluge repository and normalize casing with a script](completed/plan-03%20Use%20upstream%20source.md).
 

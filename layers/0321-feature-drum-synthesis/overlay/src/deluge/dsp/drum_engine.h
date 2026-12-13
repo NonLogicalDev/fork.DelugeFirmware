@@ -9,7 +9,7 @@
 // Host gain, velocity, filtering, note-off and choking still belong to the voice.
 class DrumEngine {
 public:
-	enum class Model : uint8_t { Kick, Snare, Clap, ClosedHat, OpenHat };
+	enum class Model : uint8_t { Kick, Snare, Clap, ClosedHat, OpenHat, Maraca, Rim, Claves, Crash, Cowbell, Tom, Conga, Count };
 
 	void trigger() {
 		phase_ = overtone_ = age_ = 0;
@@ -71,7 +71,8 @@ public:
 			speed = 2.6f;
 			break;
 		}
-		default: {
+		case Model::ClosedHat:
+		case Model::OpenHat: {
 			// Two inharmonic carriers produce metallic sidebands. Noise softens the pitched ring.
 			const float metal = oscillate(phase_, pitch * 43.0f) * oscillate(overtone_, pitch * 18.7f);
 			const float raw = noise * (0.67f - 0.4f * tone) + metal * (0.33f + 0.4f * tone);
@@ -80,6 +81,54 @@ public:
 			speed = model == Model::ClosedHat ? 7.5f : 1.15f;
 			break;
 		}
+		case Model::Maraca: {
+			const float filter = std::clamp(pitch * 0x1p-25f, 0.04f, 0.65f);
+			low_ += filter * (noise - low_);
+			sample = (noise - low_ * (0.5f + 0.4f * tone)) * (0.5f + 0.5f * attack * transient_);
+			speed = 5.5f;
+			break;
+		}
+		case Model::Rim: {
+			const float pitchSweep = 1.0f + attack * transient_;
+			const float shell = oscillate(phase_, pitch * 3.4f * pitchSweep);
+			const float overtone = oscillate(overtone_, pitch * 6.1f * pitchSweep);
+			sample = 0.5f * shell + (0.15f + 0.3f * tone) * overtone + 0.12f * noise * transient_ * attack;
+			speed = 5.0f;
+			break;
+		}
+		case Model::Claves: {
+			const float pitchSweep = 1.0f + 0.3f * attack * transient_;
+			const float wood = oscillate(phase_, pitch * 7.0f * pitchSweep);
+			const float overtone = oscillate(overtone_, pitch * 10.5f * pitchSweep);
+			sample = 0.65f * wood + (0.08f + 0.25f * tone) * overtone + 0.06f * noise * transient_ * attack;
+			speed = 4.0f;
+			break;
+		}
+		case Model::Crash: {
+			const float metal = oscillate(phase_, pitch * 33.0f) * oscillate(overtone_, pitch * 21.7f);
+			const float raw = noise * (0.75f - 0.4f * tone) + metal * (0.25f + 0.4f * tone);
+			low_ += 0.32f * (raw - low_);
+			sample = (raw - low_) * (0.75f + 0.7f * attack * transient_);
+			speed = 1.0f;
+			break;
+		}
+		case Model::Cowbell: {
+			const float first = oscillate(phase_, pitch * 4.1f);
+			const float second = oscillate(overtone_, pitch * 6.1f);
+			sample = (0.5f * first + (0.2f + 0.3f * tone) * second) * (0.75f + 0.5f * attack * transient_);
+			speed = 1.6f;
+			break;
+		}
+		case Model::Tom:
+		case Model::Conga: {
+			const float bend = 1.0f + (0.4f + attack) * transient_ * transient_;
+			const float body = oscillate(phase_, pitch * bend);
+			const float overtone = oscillate(overtone_, pitch * (model == Model::Tom ? 1.62f : 2.13f) * bend);
+			sample = 0.68f * body + (0.08f + 0.25f * tone) * overtone + 0.08f * noise * attack * transient_;
+			speed = model == Model::Tom ? 1.7f : 2.5f;
+			break;
+		}
+		default: return 0;
 		}
 		sample *= body_;
 		// Round off exceptionally loud transients at extreme macro settings.

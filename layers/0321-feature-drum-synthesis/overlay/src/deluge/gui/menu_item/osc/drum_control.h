@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "dsp/drum_engine.h"
 #include "gui/menu_item/formatted_title.h"
 #include "gui/menu_item/source/patched_param.h"
 #include "gui/ui/sound_editor.h"
@@ -31,23 +32,28 @@ protected:
 private:
 	l10n::String drumLabel() const {
 		using enum l10n::String;
-		const auto model = soundEditor.currentSound->sources[0].drumModel;
+		const auto model = static_cast<DrumEngine::Model>(soundEditor.currentSound->sources[0].drumModel);
 		if (drumName_ == STRING_FOR_DRUM_PUNCH) {
 			switch (model) {
-			case 1: return STRING_FOR_DRUM_SNAP;
-			case 2: return STRING_FOR_DRUM_BURST;
-			case 3:
-			case 4: return STRING_FOR_ATTACK;
+			case DrumEngine::Model::Snare: return STRING_FOR_DRUM_SNAP;
+			case DrumEngine::Model::Clap: return STRING_FOR_DRUM_BURST;
+			case DrumEngine::Model::ClosedHat:
+			case DrumEngine::Model::OpenHat:
+			case DrumEngine::Model::Maraca:
+			case DrumEngine::Model::Crash:
+			case DrumEngine::Model::Cowbell: return STRING_FOR_ATTACK;
 			default: return drumName_;
 			}
 		}
 		if (drumName_ == STRING_FOR_DRUM_COLOR) {
 			switch (model) {
-			case 0: return STRING_FOR_DRIVE;
-			case 1: return STRING_FOR_DRUM_NOISE;
-			case 2: return STRING_FOR_DRUM_BRIGHT;
-			case 3:
-			case 4: return STRING_FOR_DRUM_METAL;
+			case DrumEngine::Model::Kick: return STRING_FOR_DRIVE;
+			case DrumEngine::Model::Snare: return STRING_FOR_DRUM_NOISE;
+			case DrumEngine::Model::Clap: return STRING_FOR_DRUM_BRIGHT;
+			case DrumEngine::Model::ClosedHat:
+			case DrumEngine::Model::OpenHat:
+			case DrumEngine::Model::Crash:
+			case DrumEngine::Model::Cowbell: return STRING_FOR_DRUM_METAL;
 			default: return drumName_;
 			}
 		}

@@ -12,7 +12,9 @@
 #include <vector>
 
 using Model = DrumEngine::Model;
-constexpr Model models[]{Model::Kick, Model::Snare, Model::Clap, Model::ClosedHat, Model::OpenHat};
+constexpr Model models[]{Model::Kick, Model::Snare, Model::Clap, Model::ClosedHat, Model::OpenHat, Model::Maraca,
+                         Model::Rim, Model::Claves, Model::Crash, Model::Cowbell, Model::Tom, Model::Conga};
+static_assert(std::size(models) == static_cast<size_t>(Model::Count));
 constexpr int rate = 44100;
 constexpr uint32_t c3 = static_cast<uint32_t>(130.8128 * 4294967296.0 / rate);
 
@@ -132,7 +134,7 @@ int main(int argc, char** argv) {
 				voices[v].trigger();
 			}
 			for (int i = 0; i < 32; ++i) {
-				checksum += voices[v].render(models[v % 5], c3 + v, 0, 0, INT32_MIN);
+				checksum += voices[v].render(models[v % std::size(models)], c3 + v, 0, 0, INT32_MIN);
 			}
 		}
 	}

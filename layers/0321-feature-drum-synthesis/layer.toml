@@ -6,8 +6,9 @@ commit-msg = """
 feat: add procedural drum oscillators
 
 Add the DR1 oscillator to Oscillator 1 in subtractive mode. It generates Kick, Snare,
-Clap, Closed Hat, and Open Hat sounds without samples. Each voice has its own drum
-state, so overlapping notes can generate independent hits.
+Clap, Closed Hat, Open Hat, Maraca, Rim, Claves, Crash, Cowbell, Tom, and Conga sounds
+without samples. Each voice has its own drum state, so overlapping notes can generate
+independent hits.
 
 The models combine pitched oscillators, noise, a transient, and a decaying body:
 
@@ -16,6 +17,10 @@ The models combine pitched oscillators, noise, a transient, and a decaying body:
 - Clap shapes filtered noise with three bursts approximately 11 ms apart.
 - Closed Hat and Open Hat mix noise with two multiplied oscillators. They use
   different decay rates.
+- Maraca uses filtered noise. Rim and Claves combine pitched components and a short
+  noise transient. Crash combines noise and metallic oscillators.
+- Cowbell combines two pitched components. Tom and Conga add a pitch transient and
+  use different overtone ratios and decay rates.
 
 The engine uses a polynomial oscillator and per-voice pseudorandom noise. Limit
 high-level transients and crossfade the first 16 samples of a retrigger to reduce
@@ -31,8 +36,13 @@ Extend DR1 Decay into the signed parameter range to allow shorter hits. A stored
 keeps its previous sound. Ordinary oscillator Pulse Width retains its existing range
 and behavior.
 
-Save and copy the selected drum model with the sound. Select Kick if a saved model
-number is invalid. Firmware must support DR1 to use these sounds.
+Save and copy the selected drum model with the sound. Keep the original five model IDs
+and sounds unchanged; assign distinct IDs to the new models. Select Kick if a saved
+model number is invalid. Firmware must support DR1 to use these sounds.
+
+Add examples/kits/000-ENGINE.XML with the 16 row names and order of the 000 TR-808 Kit.
+Use tuned Tom and Conga variants for their low, medium, and high rows. Keep the extra
+Kick, Snare, and Hat variants after the 808 rows. The Kit does not require samples.
 
 See docs/drums.md for the controls, synthesis models, and source lineage.
 """

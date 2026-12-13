@@ -24,7 +24,9 @@ public:
 		using enum l10n::String;
 		deluge::vector<std::string_view> options;
 		for (auto label : {STRING_FOR_DRUM_KICK, STRING_FOR_DRUM_SNARE, STRING_FOR_DRUM_CLAP,
-		                   STRING_FOR_DRUM_CLOSED_HAT, STRING_FOR_DRUM_OPEN_HAT}) {
+		                   STRING_FOR_DRUM_CLOSED_HAT, STRING_FOR_DRUM_OPEN_HAT, STRING_FOR_DRUM_MARACA,
+		                   STRING_FOR_DRUM_RIM, STRING_FOR_DRUM_CLAVES, STRING_FOR_DRUM_CRASH,
+		                   STRING_FOR_DRUM_COWBELL, STRING_FOR_DRUM_TOM, STRING_FOR_DRUM_CONGA}) {
 			options.emplace_back(type == OptType::SHORT ? l10n::getView(l10n::built_in::seven_segment, label)
 			                                           : l10n::getView(label));
 		}

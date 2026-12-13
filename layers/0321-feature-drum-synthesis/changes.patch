@@ -24,7 +24,7 @@ diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
 index c959ee2cb8..46ef402724 100644
 --- a/src/deluge/gui/l10n/english.json
 +++ b/src/deluge/gui/l10n/english.json
-@@ -1023,6 +1023,20 @@
+@@ -1023,6 +1023,27 @@
      "STRING_FOR_EXTERNAL_STEP_CONFLICT": "Conflict",
      "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "Unassigned",
      "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "Unsupported",
@@ -43,14 +43,21 @@ index c959ee2cb8..46ef402724 100644
 +    "STRING_FOR_DRUM_BURST": "Burst",
 +    "STRING_FOR_DRUM_BRIGHT": "Bright",
 +    "STRING_FOR_DRUM_METAL": "Metal",
-+    "STRING_FOR_DRUM_TONE": "Tone"
++    "STRING_FOR_DRUM_TONE": "Tone",
++    "STRING_FOR_DRUM_MARACA": "Maraca",
++    "STRING_FOR_DRUM_RIM": "Rim",
++    "STRING_FOR_DRUM_CLAVES": "Claves",
++    "STRING_FOR_DRUM_CRASH": "Crash",
++    "STRING_FOR_DRUM_COWBELL": "Cowbell",
++    "STRING_FOR_DRUM_TOM": "Tom",
++    "STRING_FOR_DRUM_CONGA": "Conga"
    }
  }
 diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
 index c9dc034a07..dbd4e7a34b 100644
 --- a/src/deluge/gui/l10n/g_english.cpp
 +++ b/src/deluge/gui/l10n/g_english.cpp
-@@ -1037,6 +1037,20 @@
+@@ -1037,6 +1037,27 @@
          {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "Unassigned"},
          {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "Unsupported"},
          {STRING_FOR_EXTERNAL_STEP_READY, "Ready"},
@@ -68,6 +75,13 @@ index c9dc034a07..dbd4e7a34b 100644
 +        {STRING_FOR_DRUM_BRIGHT, "Bright"},
 +        {STRING_FOR_DRUM_METAL, "Metal"},
 +        {STRING_FOR_DRUM_TONE, "Tone"},
++        {STRING_FOR_DRUM_MARACA, "Maraca"},
++        {STRING_FOR_DRUM_RIM, "Rim"},
++        {STRING_FOR_DRUM_CLAVES, "Claves"},
++        {STRING_FOR_DRUM_CRASH, "Crash"},
++        {STRING_FOR_DRUM_COWBELL, "Cowbell"},
++        {STRING_FOR_DRUM_TOM, "Tom"},
++        {STRING_FOR_DRUM_CONGA, "Conga"},
      },
  };
  } // namespace deluge::l10n::built_in
@@ -75,7 +89,7 @@ diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_sev
 index e569912c87..2439d5496d 100644
 --- a/src/deluge/gui/l10n/g_seven_segment.cpp
 +++ b/src/deluge/gui/l10n/g_seven_segment.cpp
-@@ -586,6 +586,20 @@
+@@ -586,6 +586,27 @@
          {STRING_FOR_EXTERNAL_STEP_UNASSIGNED, "NONE"},
          {STRING_FOR_EXTERNAL_STEP_UNSUPPORTED, "UNSP"},
          {STRING_FOR_EXTERNAL_STEP_READY, "RDY"},
@@ -93,6 +107,13 @@ index e569912c87..2439d5496d 100644
 +        {STRING_FOR_DRUM_BRIGHT, "BRIT"},
 +        {STRING_FOR_DRUM_METAL, "METL"},
 +        {STRING_FOR_DRUM_TONE, "TONE"},
++        {STRING_FOR_DRUM_MARACA, "MARA"},
++        {STRING_FOR_DRUM_RIM, "RIM"},
++        {STRING_FOR_DRUM_CLAVES, "CLAV"},
++        {STRING_FOR_DRUM_CRASH, "CRSH"},
++        {STRING_FOR_DRUM_COWBELL, "COWB"},
++        {STRING_FOR_DRUM_TOM, "TOM"},
++        {STRING_FOR_DRUM_CONGA, "CONG"},
      },
      &built_in::english,
  };
@@ -100,7 +121,7 @@ diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_
 index 1d482116d7..f99b8d6e36 100644
 --- a/src/deluge/gui/l10n/seven_segment.json
 +++ b/src/deluge/gui/l10n/seven_segment.json
-@@ -630,6 +630,20 @@
+@@ -630,6 +630,27 @@
          "STRING_FOR_EXTERNAL_STEP_CONFLICT": "CONF",
          "STRING_FOR_EXTERNAL_STEP_UNASSIGNED": "NONE",
          "STRING_FOR_EXTERNAL_STEP_UNSUPPORTED": "UNSP",
@@ -119,14 +140,21 @@ index 1d482116d7..f99b8d6e36 100644
 +        "STRING_FOR_DRUM_BURST": "BRST",
 +        "STRING_FOR_DRUM_BRIGHT": "BRIT",
 +        "STRING_FOR_DRUM_METAL": "METL",
-+        "STRING_FOR_DRUM_TONE": "TONE"
++        "STRING_FOR_DRUM_TONE": "TONE",
++        "STRING_FOR_DRUM_MARACA": "MARA",
++        "STRING_FOR_DRUM_RIM": "RIM",
++        "STRING_FOR_DRUM_CLAVES": "CLAV",
++        "STRING_FOR_DRUM_CRASH": "CRSH",
++        "STRING_FOR_DRUM_COWBELL": "COWB",
++        "STRING_FOR_DRUM_TOM": "TOM",
++        "STRING_FOR_DRUM_CONGA": "CONG"
      }
  }
 diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
 index 548927ac75..986558d0bf 100644
 --- a/src/deluge/gui/l10n/strings.h
 +++ b/src/deluge/gui/l10n/strings.h
-@@ -1171,6 +1171,21 @@
+@@ -1171,6 +1171,28 @@
  	STRING_FOR_EXTERNAL_STEP_UNSUPPORTED,
  	STRING_FOR_EXTERNAL_STEP_READY,
  
@@ -144,6 +172,13 @@ index 548927ac75..986558d0bf 100644
 +	STRING_FOR_DRUM_BRIGHT,
 +	STRING_FOR_DRUM_METAL,
 +	STRING_FOR_DRUM_TONE,
++	STRING_FOR_DRUM_MARACA,
++	STRING_FOR_DRUM_RIM,
++	STRING_FOR_DRUM_CLAVES,
++	STRING_FOR_DRUM_CRASH,
++	STRING_FOR_DRUM_COWBELL,
++	STRING_FOR_DRUM_TOM,
++	STRING_FOR_DRUM_CONGA,
 +
  	STRING_LAST
  };
@@ -487,19 +522,24 @@ diff --git a/src/deluge/processing/sound/sound.cpp b/src/deluge/processing/sound
 index 96bc616bfb..47ed79466d 100644
 --- a/src/deluge/processing/sound/sound.cpp
 +++ b/src/deluge/processing/sound/sound.cpp
-@@ -3411,6 +3411,11 @@
+@@ -18,3 +18,4 @@
+ #include "processing/sound/sound.h"
+ #include "definitions_cxx.hpp"
++#include "dsp/drum_engine.h"
+ #include "dsp/dx/engine.h"
+@@ -3411,6 +3412,11 @@
  			source->setOscType(stringToOscType(reader.readTagOrAttributeValue()));
  			reader.exitTag("type");
  		}
 +		else if (!strcmp(tagName, "drumModel")) {
 +			int32_t model = reader.readTagOrAttributeValueInt();
-+			source->drumModel = model >= 0 && model < 5 ? model : 0;
++			source->drumModel = model >= 0 && model < static_cast<int32_t>(DrumEngine::Model::Count) ? model : 0;
 +			reader.exitTag("drumModel");
 +		}
  		else if (!strcmp(tagName, "phaseWidth")) {
  			ENSURE_PARAM_MANAGER_EXISTS
  			patchedParams->readParam(reader, patchedParamsSummary, params::LOCAL_OSC_A_PHASE_WIDTH + s,
-@@ -3684,6 +3689,9 @@
+@@ -3684,6 +3690,9 @@
  
  	if (synthMode != SynthMode::FM) {
  		writer.writeAttribute("type", oscTypeToString(source->oscType));

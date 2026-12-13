@@ -1021,9 +1021,27 @@ Make short envelope transients easier to adjust without changing existing patche
 
 ## 31. Drum synthesis with DR1
 
-DR1 is a sample-free Oscillator 1 type for Synth sounds and Kit Sound Drum rows. Selecting it and pressing Select opens a menu for choosing Kick, Snare, Clap, Closed Hat or Open Hat and adjusting the drum sound. Each note triggers an independent drum voice. The existing oscillator pitch, level, Decay, Punch and Color controls remain available through their established shortcuts and automation. The ordinary voice envelope, filters and effects continue to shape the result.
+DR1 is a sample-free Oscillator 1 type for Synth sounds and Kit Sound Drum rows. Selecting it and pressing Select opens
+a menu for Kick, Snare, Clap, Closed Hat, Open Hat, Maraca, Rim, Claves, Crash, Cowbell, Tom, and Conga. Each note
+triggers an independent drum voice. Existing oscillator pitch, level, Decay, Punch, and Color controls remain available
+through their established shortcuts and automation. The ordinary voice envelope, filters, and effects shape the result.
 
-The horizontal DR1 menu provides model, level, pitch, decay and model-specific names for the remaining controls. Kick has Punch and Drive; Snare has Snap and Noise; Clap has Tone, Burst and Bright; the hats have Attack and Metal. These names describe the existing model controls, not separate new parameters. DR1 Decay uses the full stored parameter range, with the earlier zero value in the middle of the displayed control. This makes shorter decays available while preserving the sound of existing stored values.
+The models generate their own hits without sample files. Kick combines a pitched body, pitch sweep, and noise transient.
+Snare mixes pitched skin and filtered wire noise; Clap shapes noise into three close bursts. Hats and Crash combine
+noise with metallic oscillators. Maraca uses filtered noise; Rim and Claves mix pitched components with a short noise
+transient; Cowbell combines two pitched components; Tom and Conga combine a pitched body, overtone, and pitch transient.
+Decay, attack or punch, color, and pitch must each have an audible effect. A short retrigger crossfade limits clicks.
+
+The horizontal DR1 menu provides model, level, pitch, decay and model-specific names for the remaining controls. Kick
+has Punch and Drive; Snare has Snap and Noise; Clap has Tone, Burst and Bright; hats and Crash have Attack and Metal.
+These names describe existing model controls, not separate parameters. DR1 Decay uses the full stored parameter range,
+with the earlier zero value in the middle of the displayed control. This makes shorter decays available while preserving
+the sound of existing stored values.
+
+Save model identity with the sound and retain it through copy and reload. Preserve the original five model numbers and
+sound behavior; assign new models distinct numbers after them. Invalid saved model values select Kick. The experimental
+`000-ENGINE` Kit uses the same 16 row names and ordering as `000 TR-808`, with tuned low, medium, and high Tom and Conga
+variants. Keep the extra Kick, Snare, and Hat variations after those 16 rows so existing patterns can match by name.
 
 Changing the selected model must not overwrite unrelated sound settings. Existing non-drum oscillators, their settings, and their menus remain unchanged. A new DR1 starts with a usable kick sound. This experimental feature requires firmware that understands DR1; the earlier prototype's separate drum oscillator names are not supported.
 

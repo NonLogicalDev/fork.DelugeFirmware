@@ -1,5 +1,25 @@
 # Drum synthesis engines
 
+## 808-compatible drum classes
+
+- Existing model: DR1 has Kick, Snare, Clap, Closed Hat, and Open Hat. Kit replacement matches row names first and
+  assigns unmatched rows in order.
+- Goal: Add synthetic Maraca, Rim, Claves, Crash, Cowbell, Tom, and Conga models. Use tuned Tom and Conga variants to
+  cover the 808 Kit's low, medium, and high rows. Keep the existing five model IDs and sounds intact.
+- Integration: Extend the existing DR1 model menu, persistence, controls, documentation, and tests in the original
+  drum synthesis layer. Add the new models to `000-ENGINE` with the exact 808 names and order; retain the existing
+  DR1 variations after the 808 rows. Preserve a recoverable copy of the Kit before changing the SD card.
+- Completion: Verify all model renders, names and save/load bounds, layer replay, and a Release build. Copy a numbered
+  build and the updated Kit to the SD card only after validation. Listening and performance still need device testing.
+
+Result: All 12 models pass host render checks, and the original five produce byte-identical reference renders. The
+Release build passed with a linker warning about an RWX LOAD segment. `deluge-r35.bin` has SHA-256
+`991ff41a706e21e234abb89f5578a81e542258b6ec042af1377083b6cb3e6337`. The 19-row Kit has the exact 16 reference 808
+names followed by three existing variations. Its SHA-256 is
+`79b52b63ef28932bbbc4ab81a236f757d137fca7dbaca9e45e3822460bde1638`. Both files were copied to the SD card; r34 and
+the previous Kit were preserved in `FWS`. The Kit source belongs at `examples/kits/000-ENGINE.XML` in the projection.
+Device listening, performance, and real save/reload checks remain outstanding.
+
 Latest result: The renumbered layer stack replays successfully. The Release build completed as
 `build/drum-synthesis-2026-12-12/deluge-r33.bin`, SHA-256
 `ceaa34c66fb633502369111751cf9fc99b2c5061c2933b98926c38d76b19ebe9`. Host tests for Pulse Width precision and all

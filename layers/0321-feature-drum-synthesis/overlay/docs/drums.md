@@ -1,7 +1,8 @@
 # DR1 drum synthesis
 
-DR1 is a sample-free drum oscillator. Each sound uses one of five models: Kick, Snare, Clap, Closed Hat, or Open Hat.
-You can shape it with oscillator controls, envelopes, filters, and effects, then sequence it like another Kit sound.
+DR1 is a sample-free drum oscillator. Its models are Kick, Snare, Clap, Closed Hat, Open Hat, Maraca, Rim, Claves,
+Crash, Cowbell, Tom, and Conga. Shape them with oscillator controls, envelopes, filters, and effects, then sequence
+them like other Kit sounds.
 
 ## Make a drum sound
 
@@ -9,7 +10,7 @@ You can shape it with oscillator controls, envelopes, filters, and effects, then
 2. Open Oscillator 1 Type: hold **Shift** and press the pad in the third grid column from the left and the third row
    from the bottom.
 3. Select **DR1** as the oscillator type. Press **Select** on DR1 to open its horizontal menu.
-4. Select **Model**, then choose Kick, Snare, Clap, Closed Hat, or Open Hat.
+4. Select **Model**, then choose a drum model.
 5. Audition the row and adjust its controls in the DR1 menu. Save the Kit or Song to keep your changes.
 
 DR1 is available on Oscillator 1 in subtractive mode. The models generate their own sound; they do not require a sample.
@@ -32,6 +33,11 @@ calls Transpose **Tone**. The last two controls appear as follows:
 - **Closed Hat and Open Hat**
   - **Attack:** Changes the initial transient.
   - **Metal:** Changes the balance of noise and metallic tone.
+- **Maraca:** Attack changes the transient; Color changes the filtered noise.
+- **Rim and Claves:** Punch changes the initial pitch and noise; Color changes the overtone.
+- **Crash:** Attack changes the transient; Metal changes the balance of noise and metallic tone.
+- **Cowbell:** Attack changes the transient; Metal changes the balance of its two pitched components.
+- **Tom and Conga:** Punch changes the pitch transient; Color changes the overtone.
 
 The models respond differently to the same controls. For example, a Closed Hat decays faster than an Open Hat at the
 same Decay setting. Clap's Tone changes its filtered noise rather than tuning a pitched drum body.
@@ -80,6 +86,16 @@ envelope.
 - **Closed and Open Hat:** Two inharmonic oscillators are multiplied to produce metallic sidebands, then mixed with
   noise and filtered. Metal controls the noise-to-metal balance; Attack changes the initial transient. The two models
   share this structure but use different decay rates.
+- **Maraca:** Filtered noise forms a short shaker hit. Color changes its noise spectrum.
+- **Rim and Claves:** Two pitched components and a short noise transient form the struck sound, with different tunings.
+- **Crash:** Filtered noise and multiplied inharmonic oscillators form a longer metallic hit.
+- **Cowbell:** Two pitched components combine into a metallic tone.
+- **Tom and Conga:** A pitched body and overtone follow a short pitch bend, with different overtones and decay rates.
+
+The `000-ENGINE` Kit follows the 16 row names and ordering of `000 TR-808`. Tom and Conga rows use tuned variants of
+their respective models. The additional Kick, Snare, and Hat variations follow the 808 rows. The Kit is available at
+[`examples/kits/000-ENGINE.XML`](../examples/kits/000-ENGINE.XML); copy it to the SD card's `KITS` folder. It requires
+firmware that supports all 12 DR1 models.
 
 The pitched components use a polynomial-shaped oscillator, and each voice generates its own pseudorandom noise. Decay
 controls an exponential body envelope with a curve that gives shorter sounds more adjustment range. The output is

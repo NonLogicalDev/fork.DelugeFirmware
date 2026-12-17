@@ -61,6 +61,7 @@
 #include "model/consequence/consequence_note_array_change.h"
 #include "model/consequence/consequence_note_row_horizontal_shift.h"
 #include "model/consequence/consequence_note_row_length.h"
+#include "model/consequence/consequence_note_row_reorder.h"
 #include "model/drum/drum.h"
 #include "model/drum/midi_drum.h"
 #include "model/instrument/kit.h"
@@ -832,11 +833,30 @@ doCancelPopup:
 								return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 							}
 
-							actionLogger.deleteAllLogs();
-							cancelAllAuditioning();
 							InstrumentClip* clip = getCurrentInstrumentClip();
-							clip->noteRows.repositionElement(yDisplay + clip->yScroll,
-							                                 lastAuditionedYDisplay + clip->yScroll);
+							const int32_t from = yDisplay + clip->yScroll;
+							const int32_t to = lastAuditionedYDisplay + clip->yScroll;
+							const int32_t count = clip->noteRows.getNumElements();
+							if (from < 0 || to < 0 || from >= count || to >= count || from == to) {
+								return ActionResult::DEALT_WITH;
+							}
+							// Never change the row order without a matching reversible action.
+							void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
+							if (!memory) {
+								display->displayError(Error::INSUFFICIENT_RAM);
+								return ActionResult::DEALT_WITH;
+							}
+							// Releasing recorded auditions may append note-off actions. Do that first so
+							// the reorder remains the newest action and one Undo reverses the move.
+							cancelAllAuditioning();
+							Action* action = actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
+							if (!action) {
+								delugeDealloc(memory);
+								display->displayPopup("Can't reorder");
+								return ActionResult::DEALT_WITH;
+							}
+							action->addConsequence(new (memory) ConsequenceNoteRowReorder(clip, from, to));
+							clip->noteRows.repositionElement(from, to);
 							recalculateColours();
 							uiNeedsRendering(this);
 							goto passToOthers;

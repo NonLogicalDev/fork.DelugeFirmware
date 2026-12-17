@@ -20,6 +20,7 @@
 #include "extern.h"
 #include "fatfs.hpp"
 #include "gui/colour/colour.h"
+#include "gui/context_menu/context_menu.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
 #include "gui/l10n/l10n.h"
 #include "gui/menu_item/colour.h"
@@ -123,6 +124,10 @@ InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
 
 	noteRowBlinking = false;
 	noteRowFlashOn = false;
+}
+
+InstrumentClipView::~InstrumentClipView() {
+	deleteCopiedKitRow();
 }
 
 bool InstrumentClipView::opened() {
@@ -709,7 +714,27 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 		}
 	}
 
-	// Horizontal encoder button if learn button pressed. Make sure you let the "off" action slide past to the Editor
+	// Audition must come first. Leave active MIDI Learn and unlearn alone.
+	else if (b == LEARN && getCurrentOutputType() == OutputType::KIT && !isUIModeActive(UI_MODE_MIDI_LEARN)
+	         && (oneNoteAuditioning() || currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW)) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+
+		if (!on) {
+			return ActionResult::DEALT_WITH;
+		}
+
+		if (Buttons::isShiftButtonPressed()) {
+			openKitPasteMenu();
+			return ActionResult::DEALT_WITH;
+		}
+		if (copyKitRow()) {
+			return ActionResult::DEALT_WITH;
+		}
+	}
+	// Preserve the normal note-clipboard shortcut. Kit-row copying uses Learn directly, so this remains the
+	// established Learn + Horizontal Encoder action for notes in every instrument view.
 	else if (b == X_ENC && on && Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -1308,6 +1333,271 @@ void InstrumentClipView::deleteCopiedNoteRows() {
 		toDelete->~CopiedNoteRow();
 		delugeDealloc(toDelete);
 	}
+}
+
+void InstrumentClipView::deleteCopiedKitRow() {
+	if (copiedKitRowDrum) {
+		copiedKitRowDrum->~SoundDrum();
+		delugeDealloc(copiedKitRowDrum);
+		copiedKitRowDrum = nullptr;
+	}
+
+	copiedKitRowParamManager.destructAndForgetParamCollections();
+	copiedKitRowNotes.empty();
+	copiedKitRowSong = nullptr;
+	copiedKitRowKit = nullptr;
+}
+
+bool InstrumentClipView::copyKitRow() {
+	if (getCurrentOutputType() != OutputType::KIT || !oneNoteAuditioning()) {
+		return false;
+	}
+
+	NoteRow* sourceRow = getCurrentInstrumentClip()->getNoteRowOnScreen(lastAuditionedYDisplay, currentSong, nullptr);
+	if (!sourceRow || !sourceRow->drum || sourceRow->drum->type != DrumType::SOUND) {
+		return false;
+	}
+
+	void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
+	if (!drumMemory) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return true;
+	}
+
+	SoundDrum* copiedDrum = new (drumMemory) SoundDrum();
+	Error error = copiedDrum->clonePersistentStateFrom(*static_cast<SoundDrum*>(sourceRow->drum));
+	if (error != Error::NONE) {
+		copiedDrum->~SoundDrum();
+		delugeDealloc(copiedDrum);
+		display->displayError(error);
+		return true;
+	}
+
+	ParamManagerForTimeline copiedParamManager;
+	error = copiedParamManager.cloneParamCollectionsFrom(&sourceRow->paramManager, false, true);
+	if (error != Error::NONE) {
+		copiedDrum->~SoundDrum();
+		delugeDealloc(copiedDrum);
+		display->displayError(error);
+		return true;
+	}
+
+	NoteVector copiedNotes;
+	if (!copiedNotes.cloneFrom(&sourceRow->notes)) {
+		copiedDrum->~SoundDrum();
+		delugeDealloc(copiedDrum);
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return true;
+	}
+
+	deleteCopiedKitRow();
+	copiedKitRowDrum = copiedDrum;
+	copiedKitRowParamManager.stealParamCollectionsFrom(&copiedParamManager, true);
+	copiedKitRowNotes.swapStateWith(&copiedNotes);
+	copiedKitRowSong = currentSong;
+	copiedKitRowKit = getCurrentKit();
+	copiedKitRowMuted = sourceRow->muted;
+	copiedKitRowLoopLength = sourceRow->loopLengthIfIndependent;
+	copiedKitRowEffectiveLength = copiedKitRowLoopLength ? copiedKitRowLoopLength : getCurrentInstrumentClip()->loopLength;
+	copiedKitRowSequenceDirection = sourceRow->sequenceDirectionMode;
+	copiedKitRowProbability = sourceRow->probabilityValue;
+	copiedKitRowIterance = sourceRow->iteranceValue;
+	copiedKitRowFill = sourceRow->fillValue;
+	copiedKitRowColourOffset = sourceRow->colourOffset;
+
+	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KIT_ROW_COPIED));
+	return true;
+}
+
+class InstrumentClipView::KitPasteMenu final : public ContextMenu {
+public:
+	InstrumentClip* clip{};
+	Drum* drum{};
+	int32_t yDisplay{};
+	int32_t yScroll{};
+
+	char const* getTitle() override { return deluge::l10n::get(deluge::l10n::String::STRING_FOR_KIT_PASTE_TITLE); }
+	std::span<char const*> getOptions() override {
+		using enum deluge::l10n::String;
+		static char const* options[] = {deluge::l10n::get(STRING_FOR_KIT_PASTE_INSTRUMENT),
+		                                deluge::l10n::get(STRING_FOR_KIT_PASTE_NOTES),
+		                                deluge::l10n::get(STRING_FOR_KIT_PASTE_EVERYTHING)};
+		return options;
+	}
+	bool isCurrentOptionAvailable() override { return drum || currentOption != int(PasteMode::Notes); }
+	bool acceptCurrentOption() override {
+		const auto mode = static_cast<PasteMode>(currentOption);
+		display->setNextTransitionDirection(-1);
+		close();
+		instrumentClipView.pasteKitRow(*this, mode);
+		return true;
+	}
+};
+
+void InstrumentClipView::openKitPasteMenu() {
+	using enum deluge::l10n::String;
+	if (!copiedKitRowDrum || copiedKitRowSong != currentSong || copiedKitRowKit != getCurrentKit()) {
+		display->displayPopup(deluge::l10n::get(STRING_FOR_NO_KIT_ROW_TO_PASTE));
+		return;
+	}
+
+	static KitPasteMenu menu;
+	const bool adding = currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW;
+	menu.clip = getCurrentInstrumentClip();
+	menu.yScroll = menu.clip->yScroll;
+	menu.yDisplay = adding ? yDisplayOfNewNoteRow : lastAuditionedYDisplay;
+	auto* row = menu.clip->getNoteRowOnScreen(menu.yDisplay, currentSong, nullptr);
+	menu.drum = row ? row->drum : nullptr;
+	if (adding ? menu.drum != nullptr : !menu.drum || menu.drum->type != DrumType::SOUND) {
+		display->displayPopup(deluge::l10n::get(STRING_FOR_KIT_ROW_TARGET_UNAVAILABLE));
+		return;
+	}
+
+	// End the gesture now. The menu may receive the physical release before or after confirmation.
+	if (adding) {
+		currentUIMode = UI_MODE_NONE;
+		uiNeedsRendering(this, 0, 1 << menu.yDisplay);
+	}
+	cancelAllAuditioning();
+	if (display->haveOLED()) deluge::hid::display::OLED::removePopup();
+	menu.setupAndCheckAvailability();
+	display->setNextTransitionDirection(1);
+	openUI(&menu);
+}
+
+void InstrumentClipView::pasteKitRow(const KitPasteMenu& target, PasteMode mode) {
+	using enum deluge::l10n::String;
+	if (getCurrentOutputType() != OutputType::KIT || !copiedKitRowDrum || copiedKitRowSong != currentSong
+	    || copiedKitRowKit != getCurrentKit() || target.clip != getCurrentInstrumentClip()
+	    || target.yScroll != target.clip->yScroll) {
+		display->displayPopup(deluge::l10n::get(STRING_FOR_KIT_ROW_TARGET_UNAVAILABLE));
+		return;
+	}
+
+	const int32_t destinationYDisplay = target.yDisplay;
+	int32_t destinationRowIndex;
+	NoteRow* destinationRow = target.clip->getNoteRowOnScreen(destinationYDisplay, currentSong, &destinationRowIndex);
+	const bool destinationIsNew = !target.drum;
+	if ((destinationRow ? destinationRow->drum : nullptr) != target.drum
+	    || (destinationIsNew && mode == PasteMode::Notes)) {
+		display->displayPopup(deluge::l10n::get(STRING_FOR_KIT_ROW_TARGET_UNAVAILABLE));
+		return;
+	}
+
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+	NoteVector newNotes;
+	if (mode != PasteMode::Instrument && !newNotes.cloneFrom(&copiedKitRowNotes)) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return;
+	}
+	if (mode == PasteMode::Notes) {
+		if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
+			display->displayPopup(deluge::l10n::get(STRING_FOR_RECORDING_TO_ARRANGEMENT));
+			return;
+		}
+		auto* stack = modelStack->addNoteRow(destinationRowIndex, destinationRow);
+		auto* action = actionLogger.getNewAction(ActionType::NOTES_PASTE, ActionAddition::NOT_ALLOWED);
+		if (!action || action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+		                   target.clip, destinationRowIndex, &destinationRow->notes, true) != Error::NONE) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return;
+		}
+		destinationRow->stopCurrentlyPlayingNote(stack);
+		destinationRow->notes.swapStateWith(&newNotes);
+		if (stack->getLoopLength() < copiedKitRowEffectiveLength) {
+			destinationRow->trimNoteDataToNewClipLength(stack->getLoopLength(), target.clip, nullptr, destinationRowIndex);
+		}
+		target.clip->expectEvent();
+		uiNeedsRendering(this);
+		display->displayPopup(deluge::l10n::get(STRING_FOR_NOTES_PASTED));
+		return;
+	}
+
+	void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
+	if (!drumMemory) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return;
+	}
+
+	SoundDrum* newDrum = new (drumMemory) SoundDrum();
+	Error error = newDrum->clonePersistentStateFrom(*copiedKitRowDrum);
+	if (error != Error::NONE) {
+		newDrum->~SoundDrum();
+		delugeDealloc(newDrum);
+		display->displayError(error);
+		return;
+	}
+
+	ParamManagerForTimeline newParamManager;
+	error = newParamManager.cloneParamCollectionsFrom(&copiedKitRowParamManager, false, true);
+	if (error != Error::NONE) {
+		newDrum->~SoundDrum();
+		delugeDealloc(newDrum);
+		display->displayError(error);
+		return;
+	}
+
+	String newDrumName;
+	newDrumName.set(newDrum->drumName.c_str());
+	error = getCurrentKit()->makeDrumNameUnique(&newDrumName, 1);
+	if (error != Error::NONE) {
+		newDrum->~SoundDrum();
+		delugeDealloc(newDrum);
+		display->displayError(error);
+		return;
+	}
+	newDrum->drumName = newDrumName.get();
+
+	if (destinationIsNew) {
+		destinationRow = getOrCreateEmptyNoteRowForKit(modelStack, destinationYDisplay, &destinationRowIndex);
+		if (!destinationRow) {
+			newDrum->~SoundDrum();
+			delugeDealloc(newDrum);
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return;
+		}
+		lastAuditionedYDisplay = destinationYDisplay;
+	}
+
+	ModelStackWithNoteRow* destinationModelStack = modelStack->addNoteRow(destinationRowIndex, destinationRow);
+	SoundDrum* oldDrum = static_cast<SoundDrum*>(destinationRow->drum);
+	if (oldDrum) {
+		destinationRow->stopCurrentlyPlayingNote(destinationModelStack);
+		oldDrum->drumWontBeRenderedForAWhile();
+		getCurrentKit()->drumsWithRenderingActive.deleteAtKey(reinterpret_cast<int32_t>(oldDrum));
+	}
+
+	getCurrentKit()->addDrum(newDrum);
+	destinationRow->setDrum(newDrum, getCurrentKit(), destinationModelStack, nullptr, &newParamManager);
+
+	if (mode == PasteMode::Everything) {
+		destinationRow->notes.swapStateWith(&newNotes);
+		destinationRow->muted = copiedKitRowMuted;
+		destinationRow->loopLengthIfIndependent = copiedKitRowLoopLength;
+		destinationRow->sequenceDirectionMode = copiedKitRowSequenceDirection;
+		destinationRow->probabilityValue = copiedKitRowProbability;
+		destinationRow->iteranceValue = copiedKitRowIterance;
+		destinationRow->fillValue = copiedKitRowFill;
+		destinationRow->colourOffset = copiedKitRowColourOffset;
+	}
+
+	if (oldDrum) {
+		getCurrentKit()->removeDrum(oldDrum);
+		currentSong->deleteBackedUpParamManagersForModControllable(oldDrum);
+		oldDrum->~SoundDrum();
+		delugeDealloc(oldDrum);
+	}
+
+	getCurrentKit()->beenEdited();
+	actionLogger.deleteAllLogs();
+	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
+	setSelectedDrum(newDrum, true);
+	target.clip->expectEvent();
+	recalculateColours();
+	uiNeedsRendering(this);
+
+	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KIT_ROW_PASTED));
 }
 
 void InstrumentClipView::pasteAutomation(int32_t whichModEncoder, int32_t navSysId) {

@@ -1,5 +1,6 @@
 
 #include "gui/ui/sound_editor.h"
+#include "gui/ui/sound_editor_model_stack_policy.h"
 #include "definitions_cxx.hpp"
 #include "extern.h"
 #include "gui/l10n/strings.h"
@@ -2310,6 +2311,13 @@ ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
 
 	if (!rootUIIsClipMinderScreen()) {
 		return currentSong->setupModelStackWithSongAsTimelineCounter(memory);
+	}
+	else if (soundEditorUsesAudioClipModelStack(getCurrentClip() != nullptr,
+	                                         getCurrentClip() && getCurrentClip()->type == ClipType::AUDIO)) {
+		// Audio Clips have an Audio Output rather than an Instrument. Use their
+		// timeline and existing parameter manager without dereferencing instrument.
+		return currentSong->setupModelStackWithCurrentClip(memory)->addOtherTwoThingsButNoNoteRow(
+		    currentModControllable, currentParamManager);
 	}
 	else if (instrument->type == OutputType::KIT && clip->affectEntire) {
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(memory);

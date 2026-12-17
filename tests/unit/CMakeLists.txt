@@ -78,6 +78,7 @@ file(GLOB_RECURSE deluge_SOURCES
 
 add_executable(UnitTests
         RunAllTests.cpp
+        sound_editor_audio_stack_tests.cpp
         scheduler_tests.cpp
         lfo_tests.cpp
         scale_tests.cpp

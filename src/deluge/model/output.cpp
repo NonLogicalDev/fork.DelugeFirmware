@@ -245,7 +245,7 @@ void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
 
 	if (clipForSavingOutputOnly) {
 		writer.writeFirmwareVersion();
-		writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
+		deluge::project_compatibility::writeCompatibilityMarker(writer, requiredSaveSchema());
 	}
 
 	bool endedOpeningTag = writeDataToFile(writer, clipForSavingOutputOnly, song);

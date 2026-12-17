@@ -1167,7 +1167,14 @@ void Song::writeToFile() {
 	writer.writeOpeningTagBeginning("song", true, false);
 
 	writer.writeFirmwareVersion();
-	writer.writeEarliestCompatibleFirmwareVersion("4.1.0-alpha");
+	deluge::project_compatibility::LocalSaveSchemaRequirement requirement;
+	for (InstrumentClip* clip : InstrumentClips::everywhere(this)) {
+		requirement.include(clip->requiredSaveSchema());
+	}
+	for (Output* output = firstOutput; output; output = output->next) {
+		requirement.include(output->requiredSaveSchema());
+	}
+	deluge::project_compatibility::writeCompatibilityMarker(writer, requirement.value());
 
 	writer.writeAttribute("previewNumPads", 144);
 	writer.insertCommaIfNeeded();

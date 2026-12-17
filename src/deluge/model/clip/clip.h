@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/song/project_compatibility.h"
 #include "gui/colour/colour.h"
 #include "gui/views/audio_clip_view.h"
 #include "gui/waveform/waveform_render_data.h"
@@ -48,6 +49,9 @@ class Clip : public TimelineCounter {
 public:
 	Clip(ClipType newType);
 	~Clip() override;
+	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
+		return deluge::project_compatibility::LocalSaveSchema::NONE;
+	}
 	bool cancelAnyArming();
 	int32_t getMaxZoom();
 	virtual int32_t getMaxLength();

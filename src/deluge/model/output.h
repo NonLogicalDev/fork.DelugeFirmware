@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/song/project_compatibility.h"
 #include "hid/button.h"
 #include "model/clip/clip_instance_vector.h"
 #include "model/sample/sample_recorder.h"
@@ -82,6 +83,9 @@ class Output {
 public:
 	Output(OutputType newType);
 	virtual ~Output();
+	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
+		return deluge::project_compatibility::LocalSaveSchema::NONE;
+	}
 	virtual bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
 	                           char const* dirPath) = 0;
 

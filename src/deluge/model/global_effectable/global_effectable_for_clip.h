@@ -29,6 +29,7 @@ class Clip;
 class ModelStack;
 class ModelStackWithThreeMainThings;
 class ModelStackWithTimelineCounter;
+namespace deluge::fx_routing { enum class PreFXStage : uint8_t; }
 
 class GlobalEffectableForClip : public GlobalEffectable {
 public:
@@ -56,10 +57,15 @@ public:
 
 protected:
 	int32_t getParameterFromKnob(int32_t whichModEncoder) final;
+	void processPreFXStage(deluge::fx_routing::PreFXStage stage, std::span<StereoSample> audio, int32_t* postFXVolume,
+	                       ParamManager* paramManager, bool soundRendered);
+	void processPreFX(std::span<StereoSample> audio, int32_t* postFXVolume, ParamManager* paramManager,
+	                  bool soundRendered);
 	void renderOutput(ModelStackWithTimelineCounter* modelStack, ParamManager* paramManagerForClip,
 	                  std::span<StereoSample> output, int32_t* reverbBuffer, int32_t reverbAmountAdjust,
 	                  int32_t sideChainHitPending, bool shouldLimitDelayFeedback, bool isClipActive,
-	                  OutputType outputType, SampleRecorder* recorder);
+	                  OutputType outputType, SampleRecorder* recorder,
+	                  const deluge::fx_routing::RenderContext* routing = nullptr);
 
 	virtual bool renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStack,
 	                                           std::span<StereoSample> globalEffectableBuffer,

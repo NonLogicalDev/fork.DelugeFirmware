@@ -28,6 +28,7 @@
 #include "io/midi/midi_device_manager.h"
 #include "io/midi/midi_engine.h"
 #include "memory/general_memory_allocator.h"
+#include "model/action/routing_snapshot_epoch.h"
 #include "model/clip/instrument_clip.h"
 #include "model/drum/drum.h"
 #include "model/drum/gate_drum.h"
@@ -35,19 +36,82 @@
 #include "model/drum/non_audio_drum.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
+#include "model/settings/runtime_feature_settings.h"
 #include "modulation/arpeggiator.h"
 #include "modulation/params/param_set.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "playback/mode/playback_mode.h"
 #include "playback/mode/session.h"
 #include "processing/engines/audio_engine.h"
+#include "processing/fx_routing/audio_routing_owner.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/stem_export/stem_export.h"
 #include "storage/audio/audio_file_manager.h"
+#include "storage/fx_routing_codec.h"
+#include "storage/save_scratch.h"
 #include "storage/storage_manager.h"
 #include <cstring>
+#include <new>
 
 namespace params = deluge::modulation::params;
+namespace fx = deluge::fx_routing;
+
+// This registry is exclusively for Kit buses; Audio Output walkers never see it.
+static fx::AudioRoutingRegistry kitRoutingRegistry;
+
+fx::AudioRoutingRegistry& Kit::kitRoutingOwnerRegistry() { return kitRoutingRegistry; }
+
+uint32_t Kit::kitRoutingDelayRateSnapshot(Song* song) {
+	int32_t storedRate = 0;
+	if (activeClip && activeClip->paramManager.containsAnyMainParamCollections()) {
+		storedRate = activeClip->paramManager.getUnpatchedParamSet()->getValue(params::UNPATCHED_DELAY_RATE);
+	}
+	else if (!song || !song->snapshotBackedUpDelayRateLocked(this, storedRate)) return 0;
+	const int32_t rawRate = getFinalParameterValueExp(paramNeutralValues[params::GLOBAL_DELAY_RATE],
+	    cableToExpParamShortcut(storedRate));
+	return delay.effectiveRate(rawRate, playbackHandler.getTimePerInternalTickInverse(true));
+}
+
+void Kit::serviceKitRoutingRetirements() {
+	if (AudioEngine::audioRoutineLocked) return;
+	ENTER_CRITICAL_SECTION();
+	const size_t count = kitRoutingRegistry.readyCountLocked();
+	EXIT_CRITICAL_SECTION();
+	for (size_t index = 0; index < count; ++index) {
+		ENTER_CRITICAL_SECTION();
+		auto* owner = static_cast<fx::AudioRoutingOwner*>(kitRoutingRegistry.claimReclaimLocked());
+		EXIT_CRITICAL_SECTION();
+		if (!owner) break;
+		if (!owner->destroyClaimed()) {
+			ENTER_CRITICAL_SECTION();
+			kitRoutingRegistry.requeueClaimedLocked(*owner);
+			EXIT_CRITICAL_SECTION();
+		}
+	}
+}
+
+bool Kit::joinKitRoutingLocked(Song* song) {
+	if (!song || kitRoutingSong_ || kitRoutingMembershipInvalid_) return false;
+	if (draftBusOwner_ && !kitRoutingRegistry.joinSongLocked(*draftBusOwner_, song, this)) return false;
+	kitRoutingSong_ = song;
+	if (kitRoutingEpoch_ != UINT32_MAX) ++kitRoutingEpoch_;
+	return true;
+}
+
+bool Kit::leaveKitRoutingLocked(Song* song) {
+	if (!song || kitRoutingSong_ != song || kitRoutingMembershipInvalid_) return false;
+	if (draftBusOwner_ && !kitRoutingRegistry.leaveSongLocked(*draftBusOwner_, song)) return false;
+	kitRoutingSong_ = nullptr;
+	if (kitRoutingEpoch_ != UINT32_MAX) ++kitRoutingEpoch_;
+	return true;
+}
+
+void Kit::invalidateKitRoutingMembershipLocked() {
+	kitRoutingSong_ = nullptr;
+	kitRoutingEpoch_ = UINT32_MAX;
+	kitRoutingMembershipInvalid_ = true;
+	if (draftBusOwner_) kitRoutingRegistry.invalidateMembershipLocked(*draftBusOwner_);
+}
 
 Kit::Kit() : Instrument(OutputType::KIT), drumsWithRenderingActive(sizeof(Drum*)), arpeggiator(), defaultArpSettings() {
 	defaultArpSettings.numOctaves = 1;
@@ -57,6 +121,15 @@ Kit::Kit() : Instrument(OutputType::KIT), drumsWithRenderingActive(sizeof(Drum*)
 }
 
 Kit::~Kit() {
+	ScopedRoutingSnapshotMutation mutation;
+	if (draftBusOwner_) {
+		ENTER_CRITICAL_SECTION();
+		const bool retired = draftBusOwner_->retireLocked(kitRoutingRegistry, delay);
+		if (!retired) FREEZE_WITH_ERROR("KFXR");
+		draftBusOwner_ = nullptr;
+		EXIT_CRITICAL_SECTION();
+		serviceKitRoutingRetirements();
+	}
 	// Reset arpeggiator
 	arpeggiator.reset();
 
@@ -96,8 +169,41 @@ Drum* Kit::getPrevDrum(Drum* fromDrum) {
 }
 
 bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) {
+	return writeDataToFileWithSaveScratch(writer, clipForSavingOutputOnly, song, nullptr);
+}
+
+size_t Kit::requiredSaveScratchBytes() const {
+	ENTER_CRITICAL_SECTION();
+	const bool busHasGraph = draftBusOwner_ && draftBusOwner_->state().hasCustomPatch();
+	EXIT_CRITICAL_SECTION();
+	if (busHasGraph) return sizeof(fx::Patch);
+	for (Drum* drum = firstDrum; drum; drum = drum->next) {
+		if (drum->requiredSaveScratchBytes()) return sizeof(fx::Patch);
+	}
+	return 0;
+}
+size_t Kit::requiredSaveScratchAlignment() const { return alignof(fx::Patch); }
+
+bool Kit::writeDataToFileWithSaveScratch(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song,
+	                                    deluge::storage::SaveScratch* scratch) {
+	// Saving temporarily unlinks and reorders Drums across card operations.
+	ScopedRoutingSnapshotMutation mutation;
+	struct Snapshot {
+		fx::Patch* value{};
+		~Snapshot() { if (value) value->~Patch(); }
+	} snapshot;
+	if (scratch) {
+		if (auto* memory = scratch->get<fx::Patch>()) snapshot.value = new (memory) fx::Patch{};
+	}
+	ENTER_CRITICAL_SECTION();
+	const bool custom = draftBusOwner_ && draftBusOwner_->state().hasCustomPatch();
+	if (custom && snapshot.value) *snapshot.value = draftBusOwner_->state().patch();
+	EXIT_CRITICAL_SECTION();
+	if (custom && !snapshot.value) { writer.reportWriteFailure(Error::INSUFFICIENT_RAM); return false; }
 
 	Instrument::writeDataToFile(writer, clipForSavingOutputOnly, song);
+	if (custom || fxRoutingMode() == fx::RoutingMode::Graph)
+		writer.writeAttribute("fxRoutingMode", fxRoutingMode() == fx::RoutingMode::Graph ? "graph" : "fixed");
 
 	ParamManager* paramManager;
 	// saving preset
@@ -128,6 +234,8 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 		}
 	}
 	GlobalEffectableForClip::writeTagsToFile(writer, paramManager, clipForSavingOutputOnly == nullptr);
+	if (custom) fx::writeRouting(writer, *snapshot.value);
+	if (snapshot.value) { snapshot.value->~Patch(); snapshot.value = nullptr; }
 
 	writer.writeArrayStart("soundSources"); // TODO: change this?
 	int32_t selectedDrumIndex = -1;
@@ -159,7 +267,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 				// Or if saving Song, we know there's a NoteRow, so no need to save the ParamManager
 
 				writeDrumToFile(writer, drum, paramManagerForDrum, (clipForSavingOutputOnly == nullptr),
-				                &selectedDrumIndex, &drumIndex, song);
+				                &selectedDrumIndex, &drumIndex, song, scratch);
 
 				removeDrumFromLinkedList(drum);
 				drum->next = nullptr;
@@ -232,7 +340,7 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 		}
 
 		writeDrumToFile(writer, thisDrum, paramManagerForDrum, clipForSavingOutputOnly == nullptr, &selectedDrumIndex,
-		                &drumIndex, song);
+		                &drumIndex, song, scratch);
 
 moveOn:
 		prevPointer = &thisDrum->next;
@@ -252,26 +360,40 @@ moveOn:
 
 deluge::project_compatibility::LocalSaveSchema Kit::requiredSaveSchema() const {
 	deluge::project_compatibility::LocalSaveSchemaRequirement requirement;
+	if (fxRoutingMode() == fx::RoutingMode::Graph || (draftBusOwner_ && draftBusOwner_->state().hasCustomPatch()))
+		requirement.include(deluge::project_compatibility::LocalSaveSchema::FX_ROUTING);
 	for (Drum* drum = firstDrum; drum; drum = drum->next) {
 		if (drum->type == DrumType::SOUND) {
 			auto* soundDrum = static_cast<SoundDrum*>(drum);
 			requirement.include(deluge::project_compatibility::requiredSchemaForChokeGroup(soundDrum->chokeGroup));
+			requirement.include(soundDrum->requiredSoundSaveSchema());
 		}
 	}
 	return requirement.value();
 }
 
 void Kit::writeDrumToFile(Serializer& writer, Drum* thisDrum, ParamManager* paramManagerForDrum, bool savingSong,
-                          int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song) {
+	                          int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song,
+	                          deluge::storage::SaveScratch* scratch) {
 	if (thisDrum == selectedDrum) {
 		*selectedDrumIndex = *drumIndex;
 	}
 
-	thisDrum->writeToFile(writer, savingSong, paramManagerForDrum);
+	thisDrum->writeToFileWithSaveScratch(writer, savingSong, paramManagerForDrum, scratch);
 	(*drumIndex)++;
 }
 
 Error Kit::readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) {
+	// Keep the candidate off the embedded stack and preserve the old bus on failure.
+	struct PendingPatch {
+		deluge::fx_routing::Patch* value = nullptr;
+		~PendingPatch() {
+			if (value) { value->~Patch(); delugeDealloc(value); }
+		}
+	} pending;
+	bool routingSeen = false;
+	bool modeSeen = false;
+	auto requestedMode = fx::RoutingMode::FixedChain;
 
 	int32_t selectedDrumIndex = -1;
 
@@ -280,7 +402,23 @@ Error Kit::readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t re
 	char const* tagName;
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 
-		if (!strcmp(tagName, "soundSources")) {
+		if (!strcmp(tagName, "fxRoutingMode")) {
+			if (modeSeen) return Error::FILE_CORRUPTED;
+			modeSeen = true;
+			const char* value = reader.readTagOrAttributeValue();
+			if (!value) return Error::FILE_CORRUPTED;
+			if (!fx::parseRoutingMode(value, requestedMode)) return Error::FILE_CORRUPTED;
+			reader.exitTag("fxRoutingMode");
+		}
+		else if (!strcmp(tagName, "fxRouting")) {
+			if (routingSeen) return Error::FILE_CORRUPTED;
+			routingSeen = true;
+			void* memory = GeneralMemoryAllocator::get().allocExternal(sizeof(deluge::fx_routing::Patch));
+			if (!memory) return Error::INSUFFICIENT_RAM;
+			pending.value = new (memory) deluge::fx_routing::Patch{};
+			if (Error result = deluge::fx_routing::readRouting(reader, *pending.value); result != Error::NONE) return result;
+		}
+		else if (!strcmp(tagName, "soundSources")) {
 			reader.match('[');
 			while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) {
 				DrumType drumType;
@@ -348,6 +486,47 @@ doReadDrum:
 		song->backUpParamManager(this, clip, &paramManager, true);
 	}
 
+	if (requestedMode == fx::RoutingMode::Graph && !pending.value) {
+		void* memory = GeneralMemoryAllocator::get().allocExternal(sizeof(fx::Patch));
+		if (!memory) return Error::INSUFFICIENT_RAM;
+		pending.value = new (memory) fx::Patch(fx::RoutingState::defaultPatch());
+	}
+	if (pending.value) {
+		if (draftBusOwner_) return Error::UNSPECIFIED;
+		fx::AudioRoutingOwner::Allocator allocator{
+		    [](size_t size) { return GeneralMemoryAllocator::get().allocExternal(size); },
+		    [](void* memory) { delugeDealloc(memory); }};
+		constexpr size_t scratchBytes = (fx::kMaxBuffers - 1) * SSI_TX_BUFFER_NUM_SAMPLES * sizeof(StereoSample);
+		auto* owner = fx::AudioRoutingOwner::create(allocator, scratchBytes);
+		auto* initial = fx::AudioRoutingOwner::InitialPreparation::create(allocator);
+		if (!owner || !initial) {
+			if (owner) owner->discardUnattached();
+			if (initial) initial->discard();
+			return Error::INSUFFICIENT_RAM;
+		}
+		initial->snapshotLocked(*pending.value);
+		const bool flagEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLFXRouting);
+		const bool enabled = fx::graphEnabled(requestedMode, flagEnabled);
+		const fx::Error result = owner->prepareInitial(*initial, enabled);
+		initial->discard();
+		if (result != fx::Error::None) {
+			owner->discardUnattached();
+			return result == fx::Error::NoMemory ? Error::INSUFFICIENT_RAM : Error::FILE_CORRUPTED;
+		}
+		ENTER_CRITICAL_SECTION();
+		const bool valid = !draftBusOwner_ && !kitRoutingMembershipInvalid_
+		                   && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLFXRouting) == flagEnabled;
+		const bool attached = valid && (kitRoutingSong_ ? owner->attachInSongLocked(kitRoutingRegistry, this, kitRoutingSong_)
+		                                               : owner->attachOfflineLocked(kitRoutingRegistry, this));
+		if (attached) { draftBusOwner_ = owner; setFxRoutingModeLocked(requestedMode); }
+		EXIT_CRITICAL_SECTION();
+		if (!attached) { owner->discardUnattached(); return Error::UNSPECIFIED; }
+	}
+	else {
+		ENTER_CRITICAL_SECTION();
+		setFxRoutingModeLocked(requestedMode);
+		EXIT_CRITICAL_SECTION();
+	}
 	return Error::NONE;
 }
 
@@ -432,6 +611,7 @@ void Kit::loadCrucialAudioFilesOnly() {
 }
 
 void Kit::addDrum(Drum* newDrum) {
+	ScopedRoutingSnapshotMutation mutation;
 	Drum** prevPointer = &firstDrum;
 	while (*prevPointer != nullptr) {
 		prevPointer = &((*prevPointer)->next);
@@ -446,11 +626,13 @@ void Kit::removeDrumFromKitArpeggiator(int32_t drumIndex) {
 }
 
 void Kit::removeDrum(Drum* drum) {
+	ScopedRoutingSnapshotMutation mutation;
 	removeDrumFromLinkedList(drum);
 	drumRemoved(drum);
 }
 
 void Kit::removeDrumFromLinkedList(Drum* drum) {
+	ScopedRoutingSnapshotMutation mutation;
 	Drum** prevPointer = &firstDrum;
 	while (*prevPointer) {
 		if (*prevPointer == drum) {
@@ -462,6 +644,7 @@ void Kit::removeDrumFromLinkedList(Drum* drum) {
 }
 
 void Kit::drumRemoved(Drum* drum) {
+	ScopedRoutingSnapshotMutation mutation;
 	if (selectedDrum == drum) {
 		selectedDrum = nullptr;
 	}
@@ -592,7 +775,7 @@ bool Kit::renderGlobalEffectableForClip(ModelStackWithTimelineCounter* modelStac
 
 		soundDrum->render(modelStackWithThreeMainThings, globalEffectableBuffer, reverbBuffer, sideChainHitPending,
 		                  reverbAmountAdjust, shouldLimitDelayFeedback, pitchAdjust,
-		                  nullptr); // According to our volume, we tell Drums to send less reverb
+		                  nullptr, nullptr, this); // Recorder, routing context, owning Kit Output.
 		rendered = true;
 	}
 
@@ -707,9 +890,37 @@ void Kit::renderOutput(ModelStack* modelStack, std::span<StereoSample> output, i
 	}
 	// render kit row with kit affect entire FX
 	else {
+		if (draftBusOwner_) {
+			auto& owner = *draftBusOwner_;
+			const bool enabled = fx::graphEnabled(fxRoutingMode(), runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLFXRouting));
+			if (!owner.rendered()) {
+				const bool ready = !owner.state().hasCustomPatch() || owner.hasScratch();
+				owner.transition().panic(owner.state(), enabled && ready);
+			}
+			else if (owner.transition().stage() == deluge::fx_routing::Transition::Stage::Stable) {
+				auto desired = enabled ? owner.state().acquirePlan() : deluge::fx_routing::RoutingState::Lease{};
+				const bool unavailable = enabled && ((owner.state().hasPublishedPlan() && !desired.get())
+				                                     || (owner.state().hasCustomPatch() && !owner.hasScratch()));
+				if (!unavailable && (deluge::fx_routing::Transition::usesDelay(owner.transition().current())
+				                         == deluge::fx_routing::Transition::usesDelay(desired.get())
+				                     || owner.handoff().pending())) owner.transition().poll(owner.state(), enabled);
+			}
+			auto routing = owner.renderContext(reverbBuffer);
+			const bool graphWasActive = owner.transition().graphMode();
+			const bool fading = owner.transition().stage() != deluge::fx_routing::Transition::Stage::Stable;
+			owner.rendered() = true;
+			const bool transitioning = graphWasActive || fading;
+
+			GlobalEffectableForClip::renderOutput(modelStackWithTimelineCounter, paramManager, output, reverbBuffer,
+			                                      reverbAmountAdjust, sideChainHitPending, shouldLimitDelayFeedback,
+			                                      isClipActive, OutputType::KIT, recorder,
+			                                      (enabled || transitioning) ? &routing : nullptr);
+		}
+		else {
 		GlobalEffectableForClip::renderOutput(modelStackWithTimelineCounter, paramManager, output, reverbBuffer,
 		                                      reverbAmountAdjust, sideChainHitPending, shouldLimitDelayFeedback,
 		                                      isClipActive, OutputType::KIT, recorder);
+		}
 	}
 
 	// For Midi and Gate rows, we need to call the render method of the arpeggiator post-output

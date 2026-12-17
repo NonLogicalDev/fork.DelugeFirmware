@@ -35,11 +35,20 @@ public:
 
 	DelayBuffer() = default;
 	~DelayBuffer() { discard(); }
-	Error init(uint32_t newRate, uint32_t failIfThisSize = 0, bool includeExtraSpace = true);
+	Error init(uint32_t newRate, uint32_t failIfThisSize = 0, bool includeExtraSpace = true, bool maySteal = true);
 
 	// Prevent the delaybuffer from deallocing the Sample array on destruction
 	// TODO (Kate): investigate a shared_ptr for start_
 	constexpr void invalidate() { start_ = nullptr; }
+
+	// Transfer ownership into an empty buffer without allocating or freeing. The
+	// caller must provide exclusive access to both objects.
+	bool takeFrom(DelayBuffer& source) {
+		if (this == &source || isActive()) return false;
+		*this = source;
+		source.invalidate();
+		return true;
+	}
 
 	void makeNativeRatePrecise();
 	void makeNativeRatePreciseRelativeToOtherBuffer(const DelayBuffer& otherBuffer);

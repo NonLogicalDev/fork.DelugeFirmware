@@ -17,6 +17,8 @@
 
 #include "model/action/action_logger.h"
 #include "definitions_cxx.hpp"
+#include "gui/ui/fx_routing_editor.h"
+#include "model/consequence/consequence_fx_routing.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_pattern_ui.h"
 #include "gui/ui/scale_menu.h"
@@ -33,6 +35,8 @@
 #include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
 #include "model/action/action_clip_state.h"
+#include "model/action/routing_snapshot_epoch.h"
+#include "model/action/routing_history_epoch.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/instrument_clip.h"
 #include "model/clip/instrument_clip_minder.h"
@@ -44,6 +48,7 @@
 #include "model/consequence/consequence_swing_change.h"
 #include "model/consequence/consequence_tempo_change.h"
 #include "model/instrument/kit.h"
+#include "model/drum/drum.h"
 #include "model/song/clip_iterators.h"
 #include "model/song/song.h"
 #include "playback/mode/arrangement.h"
@@ -62,6 +67,73 @@ ActionLogger::ActionLogger() {
 	firstAction[AFTER] = nullptr;
 }
 
+bool ActionLogger::pinRoutingActionLocked(Action* action) {
+	if (pinnedRoutingAction_ || !action || !action->firstConsequence
+	    || action->firstConsequence->type != Consequence::FX_ROUTING_CHANGE
+	    || action->firstConsequence->next) return false;
+	pinnedRoutingAction_ = action;
+	pinnedRoutingActionRetired_ = false;
+	return true;
+}
+
+void ActionLogger::destroyOrRetireAction(Action* action, int32_t queue, Song* song) {
+	ENTER_CRITICAL_SECTION();
+	const bool defer = action == pinnedRoutingAction_;
+	if (defer) {
+		pinnedRoutingActionRetired_ = true;
+		pinnedRoutingActionQueue_ = queue;
+	}
+	EXIT_CRITICAL_SECTION();
+	if (defer) return;
+	action->prepareForDestruction(queue, song);
+	action->~Action();
+	delugeDealloc(action);
+}
+
+void ActionLogger::releaseRoutingActionPin() {
+	ENTER_CRITICAL_SECTION();
+	Action* const retired = pinnedRoutingActionRetired_ ? pinnedRoutingAction_ : nullptr;
+	const int32_t queue = pinnedRoutingActionQueue_;
+	pinnedRoutingAction_ = nullptr;
+	pinnedRoutingActionRetired_ = false;
+	EXIT_CRITICAL_SECTION();
+	// FX-only consequences do not use Song in their destruction hook. The Song
+	// can already have been removed while a pinned Action was being prepared.
+	if (retired) destroyOrRetireAction(retired, queue, nullptr);
+}
+
+bool ActionLogger::routingClipSnapshotMatches(ConsequenceFxRouting* consequence, Song* song, uint32_t epoch,
+                                              uint32_t historyEpoch) {
+	// Each lock covers only one array access. The epoch rejects every mutation
+	// between accesses; the IDs still permit a removed Clip to be restored by Undo.
+	ENTER_CRITICAL_SECTION();
+	bool valid = song && currentSong == song && routingSnapshotEpoch.currentLocked(epoch)
+	             && routingHistoryEpoch.currentLocked(historyEpoch);
+	const int32_t sessionCount = valid ? song->sessionClips.getNumElements() : 0;
+	const int32_t arrangementCount = valid ? song->arrangementOnlyClips.getNumElements() : 0;
+	const uint64_t count = static_cast<uint64_t>(sessionCount) + static_cast<uint64_t>(arrangementCount);
+	valid = valid && sessionCount >= 0 && arrangementCount >= 0 && count == consequence->clipIdentityCount()
+	        && (!count || consequence->clipIdentities());
+	EXIT_CRITICAL_SECTION();
+	for (uint32_t i = 0; valid && i < count; ++i) {
+		ENTER_CRITICAL_SECTION();
+		valid = currentSong == song && routingSnapshotEpoch.currentLocked(epoch)
+		        && routingHistoryEpoch.currentLocked(historyEpoch);
+		if (valid) {
+			Clip* clip = i < static_cast<uint32_t>(sessionCount) ? song->sessionClips.getClipAtIndex(i)
+			    : song->arrangementOnlyClips.getClipAtIndex(i - sessionCount);
+			valid = clip && clip->routingSnapshotIdentity()
+			        && clip->routingSnapshotIdentity() == consequence->clipIdentities()[i];
+		}
+		EXIT_CRITICAL_SECTION();
+	}
+	ENTER_CRITICAL_SECTION();
+	valid = valid && currentSong == song && routingSnapshotEpoch.currentLocked(epoch)
+	        && routingHistoryEpoch.currentLocked(historyEpoch);
+	EXIT_CRITICAL_SECTION();
+	return valid;
+}
+
 void ActionLogger::deleteLastActionIfEmpty() {
 	if (firstAction[BEFORE]) {
 
@@ -76,17 +148,154 @@ void ActionLogger::deleteLastActionIfEmpty() {
 }
 
 void ActionLogger::deleteLastAction() {
+	ScopedRoutingHistoryMutation historyMutation;
 	Action* toDelete = firstAction[BEFORE];
 
 	firstAction[BEFORE] = firstAction[BEFORE]->nextAction;
 
-	toDelete->prepareForDestruction(BEFORE, currentSong);
-	toDelete->~Action();
-	delugeDealloc(toDelete);
+	destroyOrRetireAction(toDelete, BEFORE, currentSong);
 }
 
 Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addToExistingIfPossible) {
 	return getNewActionInternal(newActionType, addToExistingIfPossible, nullptr, nullptr);
+}
+
+Action* ActionLogger::prepareRoutingAction(Consequence* consequence) {
+	if (!consequence || consequence->type != Consequence::FX_ROUTING_CHANGE) return nullptr;
+	ENTER_CRITICAL_SECTION();
+	Song* const song = currentSong;
+	UI* const actionView = getRootUI();
+	const uint32_t epoch = routingSnapshotEpoch.snapshotLocked();
+	const uint32_t historyEpoch = routingHistoryEpoch.snapshotLocked();
+	const bool startValid = song && static_cast<ConsequenceFxRouting*>(consequence)->song() == song
+	                        && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && actionView
+	                        && playbackHandler.recording != RecordingMode::ARRANGEMENT
+	                        && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch);
+	EXIT_CRITICAL_SECTION();
+	if (!startValid) return nullptr;
+	void* memory = GeneralMemoryAllocator::get().allocExternal(sizeof(Action));
+	if (!memory) return nullptr;
+	auto* action = new (memory) Action(ActionType::MISC);
+	ENTER_CRITICAL_SECTION();
+	bool valid = currentSong == song && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch)
+	             && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && getRootUI() == actionView
+	             && playbackHandler.recording != RecordingMode::ARRANGEMENT;
+	const int32_t sessionCount = valid ? song->sessionClips.getNumElements() : 0;
+	const int32_t arrangementCount = valid ? song->arrangementOnlyClips.getNumElements() : 0;
+	const uint64_t total = static_cast<uint64_t>(sessionCount) + static_cast<uint64_t>(arrangementCount);
+	if (sessionCount < 0 || arrangementCount < 0
+	    || total > UINT32_MAX / (sizeof(ActionClipState) + sizeof(uint32_t))) valid = false;
+	int32_t searchPending = 0;
+	if (valid) {
+		action->yScrollSongView[BEFORE] = song->songViewYScroll;
+		searchPending = std::min(sessionCount, song->songViewYScroll + kDisplayHeight);
+		action->xScrollClip[BEFORE] = song->xScroll[NAVIGATION_CLIP];
+		action->xZoomClip[BEFORE] = song->xZoom[NAVIGATION_CLIP];
+		action->yScrollArranger[BEFORE] = song->arrangementYScroll;
+		action->xScrollArranger[BEFORE] = song->xScroll[NAVIGATION_ARRANGEMENT];
+		action->xZoomArranger[BEFORE] = song->xZoom[NAVIGATION_ARRANGEMENT];
+		action->modeNotes[BEFORE] = song->key.modeNotes;
+		action->tripletsOn = song->tripletsOn;
+		action->tripletsLevel = song->tripletsLevel;
+		action->affectEntireSongView = song->affectEntire;
+		action->view = actionView;
+		action->currentClip = getCurrentClip();
+	}
+	EXIT_CRITICAL_SECTION();
+	uint32_t* clipIdentities = nullptr;
+	if (valid && total) {
+		action->clipStates = static_cast<ActionClipState*>(
+		    GeneralMemoryAllocator::get().allocExternal(total * (sizeof(ActionClipState) + sizeof(uint32_t))));
+		valid = action->clipStates != nullptr;
+		if (valid) clipIdentities = reinterpret_cast<uint32_t*>(action->clipStates + total);
+	}
+	for (uint32_t i = 0; valid && i < total; ++i) {
+		new (&action->clipStates[i]) ActionClipState();
+		Clip* clip = nullptr;
+		Kit* kit = nullptr;
+		Drum* selected = nullptr;
+		Drum* cursor = nullptr;
+		ENTER_CRITICAL_SECTION();
+		valid = currentSong == song && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch)
+		        && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && getRootUI() == actionView;
+		if (valid) {
+			clip = i < static_cast<uint32_t>(sessionCount)
+			           ? song->sessionClips.getClipAtIndex(i)
+			           : song->arrangementOnlyClips.getClipAtIndex(i - sessionCount);
+			if (!clip || !clip->routingSnapshotIdentity()) valid = false;
+			else {
+				clipIdentities[i] = clip->routingSnapshotIdentity();
+				if (i < static_cast<uint32_t>(std::max<int32_t>(0, searchPending)) && clip->isPendingOverdub)
+					--action->yScrollSongView[BEFORE];
+				if (clip->type == ClipType::INSTRUMENT) {
+					auto* instrumentClip = static_cast<InstrumentClip*>(clip);
+					auto& state = action->clipStates[i];
+					state.yScrollSessionView[BEFORE] = instrumentClip->yScroll;
+					state.affectEntire = instrumentClip->affectEntire;
+					state.wrapEditing = instrumentClip->wrapEditing;
+					state.wrapEditLevel = instrumentClip->wrapEditLevel;
+					state.selectedDrumIndex = -1;
+					if (!clip->output) valid = false;
+					else if (clip->output->type == OutputType::KIT) {
+						kit = static_cast<Kit*>(clip->output);
+						selected = kit->selectedDrum;
+						cursor = kit->firstDrum;
+					}
+				}
+			}
+		}
+		EXIT_CRITICAL_SECTION();
+		int32_t drumIndex = 0;
+		while (valid && selected && cursor && cursor != selected) {
+			ENTER_CRITICAL_SECTION();
+			valid = currentSong == song && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch)
+			        && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && getRootUI() == actionView
+			        && clip->output == kit && kit->selectedDrum == selected;
+			if (valid) { cursor = cursor->next; ++drumIndex; }
+			EXIT_CRITICAL_SECTION();
+		}
+		if (valid && selected) {
+			ENTER_CRITICAL_SECTION();
+			valid = currentSong == song && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch)
+			        && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && getRootUI() == actionView
+			        && clip->output == kit && kit->selectedDrum == selected && cursor == selected;
+			if (valid) action->clipStates[i].selectedDrumIndex = drumIndex;
+			EXIT_CRITICAL_SECTION();
+		}
+	}
+	ENTER_CRITICAL_SECTION();
+	valid = valid && currentSong == song && routingSnapshotEpoch.currentLocked(epoch) && routingHistoryEpoch.currentLocked(historyEpoch)
+	        && (getCurrentUI() == &fxRoutingEditor || (getCurrentUI() && getCurrentUI()->getUIType() == UIType::LOAD_FX_ROUTING_PRESET)) && getRootUI() == actionView
+	        && playbackHandler.recording != RecordingMode::ARRANGEMENT;
+	EXIT_CRITICAL_SECTION();
+	if (!valid) {
+		if (action->clipStates) delugeDealloc(action->clipStates);
+		action->~Action();
+		delugeDealloc(action);
+		return nullptr;
+	}
+	action->numClipStates = static_cast<int32_t>(total);
+	static_cast<ConsequenceFxRouting*>(consequence)->setClipIdentities(clipIdentities, static_cast<uint32_t>(total));
+	static_cast<ConsequenceFxRouting*>(consequence)->setInitialEpochs(epoch, historyEpoch);
+	action->addConsequence(consequence);
+	return action;
+}
+
+void ActionLogger::commitRoutingAction(Action* action) {
+	ScopedRoutingHistoryMutation historyMutation;
+	if (firstAction[BEFORE]) firstAction[BEFORE]->openForAdditions = false;
+	Action* obsoleteRedo = firstAction[AFTER];
+	firstAction[AFTER] = nullptr;
+	action->openForAdditions = false;
+	action->nextAction = firstAction[BEFORE];
+	firstAction[BEFORE] = action;
+	updateAction(action);
+	// Unlink before cleanup, which can service audio and reenter UI handling.
+	while (obsoleteRedo) {
+		Action* next = obsoleteRedo->nextAction;
+		destroyOrRetireAction(obsoleteRedo, AFTER, currentSong);
+		obsoleteRedo = next;
+	}
 }
 
 Action* ActionLogger::getNewActionForAudioClipMarkerEdit(Clip* clip, uint64_t* markerValue) {
@@ -98,14 +307,18 @@ Action* ActionLogger::getNewActionForAudioClipMarkerEdit(Clip* clip, uint64_t* m
 }
 
 Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddition addToExistingIfPossible,
-                                           Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange) {
+                                           Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange,
+                                           Consequence* routingConsequence) {
+	ScopedRoutingHistoryMutation historyMutation;
 
 	if (!currentSong) {
 		return nullptr;
 	}
 
 	// ScaleMenu forwards native pad/encoder actions unchanged, including their undo navigation and coalescing.
-	bool scaleMenuContext = getCurrentUI() == &scaleMenu;
+	bool scaleMenuContext = getCurrentUI() == &scaleMenu
+	                        || (getCurrentUI() == &fxRoutingEditor
+	                            && (routingConsequence || fxRoutingEditor.nativeParameterOpen()));
 	UI* actionView = scaleMenuContext ? static_cast<UI*>(getRootUI()) : getCurrentUI();
 	// If not on a View, not allowed!
 	// Exception for sound editor note editor UI which can edit notes on the grid
@@ -153,7 +366,9 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
 	// If we can't do that...
 	else {
 		// And make a new one
-		void* actionMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(Action));
+		void* actionMemory = routingConsequence
+		                         ? GeneralMemoryAllocator::get().allocExternal(sizeof(Action))
+		                         : GeneralMemoryAllocator::get().allocLowSpeed(sizeof(Action));
 
 		if (!actionMemory) {
 			D_PRINTLN("no ram to create new Action");
@@ -165,7 +380,9 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
 		    currentSong->sessionClips.getNumElements() + currentSong->arrangementOnlyClips.getNumElements();
 
 		ActionClipState* clipStates =
-		    (ActionClipState*)GeneralMemoryAllocator::get().allocLowSpeed(numClips * sizeof(ActionClipState));
+		    (ActionClipState*)(routingConsequence
+		                           ? GeneralMemoryAllocator::get().allocExternal(numClips * sizeof(ActionClipState))
+		                           : GeneralMemoryAllocator::get().allocLowSpeed(numClips * sizeof(ActionClipState)));
 
 		if (!clipStates) {
 			delugeDealloc(actionMemory);
@@ -220,6 +437,13 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
 		}
 	}
 
+	// Routing reserves its sound plan first; keep history untouched until the
+	// caller publishes that plan and commits this fully allocated action.
+	if (routingConsequence) {
+		newAction->addConsequence(routingConsequence);
+		return newAction;
+	}
+
 	// Preserve history until the new action and all its clip snapshots exist.
 	if (actionNeedsCommit) {
 		deleteLastActionIfEmpty();
@@ -239,12 +463,15 @@ Action* ActionLogger::getNewActionInternal(ActionType newActionType, ActionAddit
 }
 
 void ActionLogger::updateAction(Action* newAction) {
+	ScopedRoutingHistoryMutation historyMutation;
 	// Update ActionClipStates for each Clip
 	if (newAction->numClipStates) {
 
 		// If number of Clips has changed, discard
 		if (newAction->numClipStates
 		    != currentSong->sessionClips.getNumElements() + currentSong->arrangementOnlyClips.getNumElements()) {
+			if (newAction->firstConsequence && newAction->firstConsequence->type == Consequence::FX_ROUTING_CHANGE)
+				static_cast<ConsequenceFxRouting*>(newAction->firstConsequence)->setClipIdentities(nullptr, UINT32_MAX);
 			newAction->numClipStates = 0;
 			delugeDealloc(newAction->clipStates);
 			newAction->clipStates = nullptr;
@@ -389,6 +616,61 @@ bool ActionLogger::revert(TimeType time, bool updateVisually, bool doNavigation)
 			return false;
 		}
 
+		// Reserve routing resources before unlinking history. The usual error path
+		// deletes all logs, which must not happen for an allocation refusal.
+		if (toRevert->firstConsequence && toRevert->firstConsequence->type == Consequence::FX_ROUTING_CHANGE) {
+			auto* route = static_cast<ConsequenceFxRouting*>(toRevert->firstConsequence);
+			ENTER_CRITICAL_SECTION();
+			Song* const song = currentSong;
+			const uint32_t clipEpoch = routingSnapshotEpoch.snapshotLocked();
+			const uint32_t historyEpoch = routingHistoryEpoch.snapshotLocked();
+			const bool pinned = song && firstAction[time] == toRevert
+			                    && routingSnapshotEpoch.currentLocked(clipEpoch)
+			                    && routingHistoryEpoch.currentLocked(historyEpoch)
+			                    && pinRoutingActionLocked(toRevert);
+			EXIT_CRITICAL_SECTION();
+			if (!pinned) { display->displayError(Error::BUG); return false; }
+			bool ready = routingClipSnapshotMatches(route, song, clipEpoch, historyEpoch);
+			Error error = ready ? route->prepareReversion(time) : Error::BUG;
+			ready = error == Error::NONE && routingClipSnapshotMatches(route, song, clipEpoch, historyEpoch);
+			ENTER_CRITICAL_SECTION();
+			ready = ready && currentSong == song && firstAction[time] == toRevert && !pinnedRoutingActionRetired_
+			        && routingSnapshotEpoch.currentLocked(clipEpoch) && routingHistoryEpoch.currentLocked(historyEpoch);
+			if (ready && routingHistoryEpoch.beginLocked()) {
+				error = route->commitPreparedReversionLocked();
+				if (error == Error::NONE) {
+					firstAction[time] = toRevert->nextAction;
+					toRevert->nextAction = firstAction[1 - time];
+					firstAction[1 - time] = toRevert;
+				}
+				else ready = false;
+				routingHistoryEpoch.endLocked();
+			}
+			else ready = false;
+			EXIT_CRITICAL_SECTION();
+			if (ready) route->publishPresetValues(time);
+			route->discardPreparedReversion();
+			if (!ready) {
+				releaseRoutingActionPin();
+				display->displayError(error == Error::NONE ? Error::BUG : error);
+				return false;
+			}
+			// Cleanup can re-enter and remove the Action or Song. The graph and
+			// history have already changed together; skip stale UI restoration.
+			ENTER_CRITICAL_SECTION();
+			const uint32_t navigationClipEpoch = routingSnapshotEpoch.snapshotLocked();
+			const uint32_t navigationHistoryEpoch = routingHistoryEpoch.snapshotLocked();
+			const bool navigationPossible = currentSong == song && !pinnedRoutingActionRetired_
+			                                && firstAction[1 - time] == toRevert;
+			EXIT_CRITICAL_SECTION();
+			if (navigationPossible && routingClipSnapshotMatches(route, song, navigationClipEpoch, navigationHistoryEpoch))
+				revertAction(toRevert, updateVisually, doNavigation, time);
+			else route->revert(time, nullptr);
+			releaseRoutingActionPin();
+			return true;
+		}
+
+		ScopedRoutingHistoryMutation historyMutation;
 		firstAction[time] = firstAction[time]->nextAction;
 
 		revertAction(toRevert, updateVisually, doNavigation, time);
@@ -421,7 +703,28 @@ enum class Animation {
 // doNavigation and updateVisually are only false when doing one of those undo-Clip-resize things as part of another
 // Clip resize
 void ActionLogger::revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time) {
-	currentSong->deletePendingOverdubs();
+	const bool routing = action->firstConsequence && action->firstConsequence->type == Consequence::FX_ROUTING_CHANGE;
+	auto* route = routing ? static_cast<ConsequenceFxRouting*>(action->firstConsequence) : nullptr;
+	ENTER_CRITICAL_SECTION();
+	Song* const navigationSong = currentSong;
+	const uint32_t navigationClipEpoch = routingSnapshotEpoch.snapshotLocked();
+	const uint32_t navigationHistoryEpoch = routingHistoryEpoch.snapshotLocked();
+	EXIT_CRITICAL_SECTION();
+	auto navigationValid = [&] {
+		if (!routing) return true;
+		ENTER_CRITICAL_SECTION();
+		const bool valid = currentSong == navigationSong && !pinnedRoutingActionRetired_
+		                   && routingSnapshotEpoch.currentLocked(navigationClipEpoch)
+		                   && routingHistoryEpoch.currentLocked(navigationHistoryEpoch);
+		EXIT_CRITICAL_SECTION();
+		if (!valid) route->revert(time, nullptr);
+		return valid;
+	};
+	if (!navigationValid()) return;
+	// Routing does not affect Clip existence. Deleting pending overdubs here can
+	// destroy the Audio output reserved for this routing transaction.
+	if (!action->firstConsequence || action->firstConsequence->type != Consequence::FX_ROUTING_CHANGE)
+		currentSong->deletePendingOverdubs();
 
 	Animation whichAnimation = Animation::NONE;
 	uint32_t songZoomBeforeTransition = currentSong->xZoom[NAVIGATION_CLIP];
@@ -555,6 +858,7 @@ void ActionLogger::revertAction(Action* action, bool updateVisually, bool doNavi
 							// need to update the mod controllable context that the gold knobs are editing
 							if (!instrumentClip->affectEntire && currentSelectedDrum != kit->selectedDrum) {
 								view.setActiveModControllableTimelineCounter(instrumentClip);
+								if (!navigationValid()) return;
 							}
 						}
 					}
@@ -584,6 +888,7 @@ void ActionLogger::revertAction(Action* action, bool updateVisually, bool doNavi
 		// action
 		if (whichAnimation == Animation::SCROLL && getCurrentUI() == &arrangerView) {
 			bool worthDoingAnimation = arrangerView.initiateXScroll(action->xScrollArranger[time]);
+			if (!navigationValid()) return;
 			if (!worthDoingAnimation) {
 				whichAnimation = Animation::NONE;
 				goto otherOption;
@@ -600,6 +905,7 @@ otherOption:
 
 		if (whichAnimation == Animation::SCROLL && getCurrentUI() != &arrangerView) {
 			((TimelineView*)getCurrentUI())->initiateXScroll(action->xScrollClip[time]);
+			if (!navigationValid()) return;
 		}
 		else if (getCurrentUI() == &arrangerView || whichAnimation != Animation::ZOOM) {
 			currentSong->xScroll[NAVIGATION_CLIP] =
@@ -622,13 +928,16 @@ otherOption:
 
 		else if (whichAnimation == Animation::CLIP_MINDER_TO_SESSION) {
 			sessionView.transitionToSessionView();
+			if (!navigationValid()) return;
 		}
 
 		else if (whichAnimation == Animation::SESSION_TO_CLIP_MINDER) {
 			sessionView.transitionToViewForClip(action->currentClip);
+			if (!navigationValid()) return;
 			goto currentClipSwitchedOver; // Skip the below - our call to transitionToViewForClip will switch it over
 			                              // for us
 		}
+		if (!navigationValid()) return;
 
 		// Swap currentClip over. Can only do this after calling transitionToSessionView(). Previously, we did this much
 		// earlier, causing a crash. Hopefully moving it later here is ok...
@@ -639,6 +948,7 @@ otherOption:
 	}
 
 currentClipSwitchedOver:
+	if (!navigationValid()) return;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
@@ -712,6 +1022,7 @@ currentClipSwitchedOver:
 		changeRootUI(&sessionView);
 	}
 
+	if (!navigationValid()) return;
 	if (updateVisually) {
 		UI* currentUI = getCurrentUI();
 
@@ -805,12 +1116,14 @@ currentClipSwitchedOver:
 }
 
 void ActionLogger::closeAction(ActionType actionType) {
+	ScopedRoutingHistoryMutation historyMutation;
 	if (firstAction[BEFORE] && firstAction[BEFORE]->type == actionType) {
 		firstAction[BEFORE]->openForAdditions = false;
 	}
 }
 
 void ActionLogger::closeActionUnlessCreatedJustNow(ActionType actionType) {
+	ScopedRoutingHistoryMutation historyMutation;
 	if (firstAction[BEFORE] && firstAction[BEFORE]->type == actionType
 	    && firstAction[BEFORE]->creationTime != AudioEngine::audioSampleTimer) {
 		firstAction[BEFORE]->openForAdditions = false;
@@ -823,14 +1136,13 @@ void ActionLogger::deleteAllLogs() {
 }
 
 void ActionLogger::deleteLog(int32_t time) {
+	ScopedRoutingHistoryMutation historyMutation;
 	while (firstAction[time]) {
 		Action* toDelete = firstAction[time];
 
 		firstAction[time] = firstAction[time]->nextAction;
 
-		toDelete->prepareForDestruction(time, currentSong);
-		toDelete->~Action();
-		delugeDealloc(toDelete);
+		destroyOrRetireAction(toDelete, time, currentSong);
 	}
 }
 
@@ -870,7 +1182,11 @@ void ActionLogger::undo() {
 	}
 
 	// Ok, do the actual undo.
-	if (revert(BEFORE)) {
+	if (getCurrentUI() == &fxRoutingEditor
+	    && (!firstAction[BEFORE] || !firstAction[BEFORE]->firstConsequence
+	        || firstAction[BEFORE]->firstConsequence->type != Consequence::FX_ROUTING_CHANGE)) return;
+	if (revert(BEFORE, true, getCurrentUI() != &fxRoutingEditor)) {
+		if (getCurrentUI() == &fxRoutingEditor) fxRoutingEditor.routingChangedByUndo();
 displayUndoMessage:
 #ifdef undoLedX
 		indicator_leds::indicateAlertOnLed(undoLedX, undoLedY);
@@ -884,7 +1200,11 @@ displayUndoMessage:
 // because we could then be in the middle of executing whichever function accessed the card and we don't know if things
 // will break?
 void ActionLogger::redo() {
-	if (revert(AFTER)) {
+	if (getCurrentUI() == &fxRoutingEditor
+	    && (!firstAction[AFTER] || !firstAction[AFTER]->firstConsequence
+	        || firstAction[AFTER]->firstConsequence->type != Consequence::FX_ROUTING_CHANGE)) return;
+	if (revert(AFTER, true, getCurrentUI() != &fxRoutingEditor)) {
+		if (getCurrentUI() == &fxRoutingEditor) fxRoutingEditor.routingChangedByUndo();
 #ifdef redoLedX
 		indicator_leds::indicateAlertOnLed(redoLedX, redoLedY);
 #else
@@ -902,7 +1222,9 @@ const uint32_t reversionUIModes[] = {
 };
 
 bool ActionLogger::allowedToDoReversion() {
-	return (currentSong && getCurrentUI() == getRootUI() && isUIModeWithinRange(reversionUIModes));
+	return currentSong && isUIModeWithinRange(reversionUIModes)
+	       && (getCurrentUI() == getRootUI()
+	           || (getCurrentUI() == &fxRoutingEditor && fxRoutingEditor.canRevert()));
 }
 
 void ActionLogger::notifyClipRecordingAborted(Clip* clip) {
@@ -925,6 +1247,7 @@ void ActionLogger::notifyClipRecordingAborted(Clip* clip) {
 // whether whole Action was reverted, which is the only case where visual updating / rendering, and also the calling of
 // expectEvent(), would have taken place
 bool ActionLogger::undoJustOneConsequencePerNoteRow(ModelStack* modelStack) {
+	ScopedRoutingHistoryMutation historyMutation;
 
 	bool revertedWholeAction = false;
 

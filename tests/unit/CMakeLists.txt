@@ -113,6 +113,8 @@ add_test(NAME UnitTests
         COMMAND UnitTests)
 target_sources(UnitTests PRIVATE ${deluge_SOURCES})
 target_sources(UnitTests PRIVATE slicer_batch_playback_mode_tests.cpp)
+target_sources(UnitTests PRIVATE fx_routing_tests.cpp ../../src/deluge/model/fx_routing/compile.cpp)
+target_sources(UnitTests PRIVATE fx_routing_editor_tests.cpp)
 target_include_directories(UnitTests PRIVATE
         # include the non test project source
         mocks
@@ -137,3 +139,16 @@ target_compile_options(UnitTests PUBLIC
 )
 
 target_sources(UnitTests PRIVATE slicer_playhead_tests.cpp)
+
+add_executable(FxRoutingUndo
+        ../fx_routing/undo/consequence_tests.cpp
+        ../../src/deluge/model/consequence/consequence_fx_routing.cpp
+        RunAllTests.cpp)
+target_include_directories(FxRoutingUndo BEFORE PRIVATE
+        ../fx_routing/undo/mocks
+        ../../src/deluge
+        ../../src)
+target_compile_definitions(FxRoutingUndo PRIVATE CPPUTEST_MEM_LEAK_DETECTION_DISABLED)
+target_link_libraries(FxRoutingUndo CppUTestExt etl::etl)
+set_target_properties(FxRoutingUndo PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+add_test(NAME FxRoutingUndo COMMAND FxRoutingUndo)

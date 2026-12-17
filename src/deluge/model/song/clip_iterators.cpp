@@ -1,4 +1,5 @@
 #include "model/song/clip_iterators.h"
+#include "model/action/routing_snapshot_epoch.h"
 
 ClipIteratorBase::ClipIteratorBase(ClipArray* array_, uint32_t index_, ClipArray* nextArray_,
                                    std::optional<ClipType> clipType_)
@@ -20,6 +21,9 @@ ClipIteratorBase ClipIteratorBase::operator++(int) {
 }
 
 void ClipIteratorBase::deleteClip(InstrumentRemoval instrumentRemoval) {
+	// The Clip is destroyed before its array slot is removed. Keep snapshot
+	// readers out until both steps are complete, including any audio yields.
+	ScopedRoutingSnapshotMutation mutation;
 	Clip* clip = array->getClipAtIndex(index);
 	currentSong->deleteClipObject(clip, false, instrumentRemoval);
 	// This shifts all others down by one.

@@ -42,7 +42,8 @@ public:
 	[[nodiscard]] Error beginStutter(void* source, ParamManagerForTimeline* paramManager, StutterConfig stutterConfig,
 	                                 int32_t magnitude, uint32_t timePerTickInverse);
 	void processStutter(std::span<StereoSample> audio, ParamManager* paramManager, int32_t magnitude,
-	                    uint32_t timePerTickInverse);
+	                    uint32_t timePerTickInverse, bool finishBlock = true);
+	void finishBlock();
 	void endStutter(ParamManagerForTimeline* paramManager = nullptr);
 	void endStutterAndRestoreValue();
 

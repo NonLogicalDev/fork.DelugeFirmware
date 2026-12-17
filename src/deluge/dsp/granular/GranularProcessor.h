@@ -56,9 +56,17 @@ public:
 	/// preset is currently converted from a param to a 0-4 preset inside the grain, which is probably not great
 	void processGrainFX(std::span<StereoSample> buffer, int32_t grainRate, int32_t grainMix, int32_t grainDensity,
 	                    int32_t pitchRandomness, int32_t* postFXVolume, bool anySoundComingIn, float tempoBPM,
-	                    q31_t reverbAmount);
+	                    q31_t reverbAmount, uint32_t reverbOffset = 0,
+	                    std::span<StereoSample> reverbOutput = {}, bool graphReverb = false);
 
 	void clearGrainFXBuffer();
+	void retireRoutingTail() {
+		for (auto& grain : grains) grain.length = 0;
+		grainInitialized = bufferFull = false;
+		bufferWriteIndex = 0;
+		wrapsToShutdown = -1;
+		startSkippingRendering();
+	}
 	void grainBufferStolen() { grainBuffer = nullptr; }
 
 private:

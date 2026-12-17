@@ -17,6 +17,10 @@ describe firmware_compatibility("Firmware compatibility", $ {
 			expect(compatibility::evaluateEarliestCompatibleFirmware("nl-save-schema-2", current, ignore))
 			    .to_equal(compatibility::kSupportedLocalSaveSchema >= 2 ? Error::NONE : Error::FILE_FIRMWARE_VERSION_TOO_NEW);
 			expect(compatibility::evaluateEarliestCompatibleFirmware("nl-save-schema-3", current, ignore))
+			    .to_equal(compatibility::kSupportedLocalSaveSchema >= 3 ? Error::NONE : Error::FILE_FIRMWARE_VERSION_TOO_NEW);
+			expect(compatibility::evaluateEarliestCompatibleFirmware("nl-save-schema-4", current, ignore))
+			    .to_equal(compatibility::kSupportedLocalSaveSchema >= 4 ? Error::NONE : Error::FILE_FIRMWARE_VERSION_TOO_NEW);
+			expect(compatibility::evaluateEarliestCompatibleFirmware("nl-save-schema-5", current, ignore))
 			    .to_equal(Error::FILE_FIRMWARE_VERSION_TOO_NEW);
 		}
 	});
@@ -46,6 +50,10 @@ describe firmware_compatibility("Firmware compatibility", $ {
 		requirement.include(project::LocalSaveSchema::EXTERNAL_STEP);
 		expect(requirement.value()).to_equal(project::LocalSaveSchema::CHOKE_GROUPS);
 		expect(project::earliestCompatibleFirmware(requirement.value())).to_equal(compatibility::kLocalSaveSchema2);
+		requirement.include(project::LocalSaveSchema::FX_ROUTING);
+		expect(project::earliestCompatibleFirmware(requirement.value())).to_equal(compatibility::kLocalSaveSchema3);
+		requirement.include(project::LocalSaveSchema::SOUND_FX_ROUTING);
+		expect(project::earliestCompatibleFirmware(requirement.value())).to_equal(compatibility::kLocalSaveSchema4);
 	});
 });
 // clang-format on

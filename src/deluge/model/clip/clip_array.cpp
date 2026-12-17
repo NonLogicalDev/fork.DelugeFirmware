@@ -17,9 +17,31 @@
 
 #include "model/clip/clip_array.h"
 #include "definitions_cxx.hpp"
+#include "model/action/routing_snapshot_epoch.h"
 
 Error ClipArray::insertClipAtIndex(Clip* clip, int32_t index) {
+	ScopedRoutingSnapshotMutation mutation;
 	return insertPointerAtIndex(clip, index);
+}
+
+bool ClipArray::ensureEnoughSpaceAllocated(int32_t count) {
+	ScopedRoutingSnapshotMutation mutation;
+	return ResizeableArray::ensureEnoughSpaceAllocated(count);
+}
+
+void ClipArray::deleteAtIndex(int32_t index, int32_t count, bool mayShortenMemoryAfter) {
+	ScopedRoutingSnapshotMutation mutation;
+	ResizeableArray::deleteAtIndex(index, count, mayShortenMemoryAfter);
+}
+
+void ClipArray::swapElements(int32_t first, int32_t second) {
+	ScopedRoutingSnapshotMutation mutation;
+	ResizeableArray::swapElements(first, second);
+}
+
+void ClipArray::setPointerAtIndex(void* pointer, int32_t index) {
+	ScopedRoutingSnapshotMutation mutation;
+	ResizeablePointerArray::setPointerAtIndex(pointer, index);
 }
 
 Clip* ClipArray::getClipAtIndex(int32_t index) {

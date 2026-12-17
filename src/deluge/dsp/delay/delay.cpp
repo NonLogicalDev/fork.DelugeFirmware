@@ -23,12 +23,15 @@
 #include "memory/general_memory_allocator.h"
 #include "model/sync.h"
 #include "processing/engines/audio_engine.h"
+#include <algorithm>
 #include <cstdlib>
 #include <ranges>
 
 extern int32_t spareRenderingBuffer[][SSI_TX_BUFFER_NUM_SAMPLES];
 
 void Delay::informWhetherActive(bool newActive, int32_t userDelayRate) {
+	const bool preservePrepared = routingPreparedBuffer;
+	routingPreparedBuffer = false;
 
 	bool previouslyActive = isActive();
 
@@ -56,7 +59,7 @@ setupSecondaryBuffer:
 		// If no writing has happened yet to this Delay, check that the buffer is the right size.
 		// The delay time might have changed since it was set up, and we could be better off making a new buffer,
 		// which is easily done now, before anything's been written
-		if (!primaryBuffer.isActive() && secondaryBuffer.isActive()
+		if (!preservePrepared && !primaryBuffer.isActive() && secondaryBuffer.isActive()
 		    && sizeLeftUntilBufferSwap == getAmountToWriteBeforeReadingBegins()) {
 
 			auto [idealBufferSize, clamped] = DelayBuffer::getIdealBufferSizeFromRate(userDelayRate);
@@ -89,6 +92,15 @@ void Delay::prepareToBeginWriting() {
 	sizeLeftUntilBufferSwap = getAmountToWriteBeforeReadingBegins(); // If you change this, make sure you
 }
 
+int32_t Delay::effectiveRate(int32_t userRate, uint32_t timePerInternalTickInverse) const {
+	if (syncLevel == 0) return userRate;
+	int64_t adjustedRate = multiply_32x32_rshift32_rounded(userRate, timePerInternalTickInverse);
+	if (syncType == SYNC_TYPE_TRIPLET) adjustedRate = adjustedRate * 3 / 2;
+	else if (syncType == SYNC_TYPE_DOTTED) adjustedRate = adjustedRate * 2 / 3;
+	int32_t limit = 2147483647 >> (syncLevel + 5);
+	return static_cast<int32_t>(std::min<int64_t>(adjustedRate, limit)) << (syncLevel + 5);
+}
+
 // Set the rate and feedback in the workingState before calling this
 void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerInternalTickInverse, bool anySoundComingIn) {
 
@@ -99,24 +111,7 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 
 	if (mightDoDelay) {
 
-		if (syncLevel != 0) {
-
-			workingState.userDelayRate =
-			    multiply_32x32_rshift32_rounded(workingState.userDelayRate, timePerInternalTickInverse);
-
-			int64_t adjustedRate = workingState.userDelayRate;
-			if (syncType == SYNC_TYPE_EVEN) {} // Do nothing
-			else if (syncType == SYNC_TYPE_TRIPLET) {
-				adjustedRate = adjustedRate * 3 / 2;
-			}
-			else if (syncType == SYNC_TYPE_DOTTED) {
-				adjustedRate = adjustedRate * 2 / 3;
-			}
-			// Clamp after the sync-type adjustment so the final shift cannot overflow.
-			int32_t limit = 2147483647 >> (syncLevel + 5);
-			workingState.userDelayRate = static_cast<int32_t>(std::min<int64_t>(adjustedRate, limit));
-			workingState.userDelayRate <<= (syncLevel + 5);
-		}
+		workingState.userDelayRate = effectiveRate(workingState.userDelayRate, timePerInternalTickInverse);
 	}
 
 	// Tell it to allocate memory if that hasn't already happened
@@ -222,7 +217,10 @@ void Delay::initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRate
 	sizeLeftUntilBufferSwap = secondaryBuffer.size() + 5;
 }
 
-void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingState) {
+void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingState, std::span<StereoSample> wet) {
+	if (!wet.empty()) {
+		std::fill(wet.begin(), wet.end(), StereoSample{});
+	}
 	if (!delayWorkingState.doDelay) {
 		return;
 	}
@@ -376,20 +374,34 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 
 	// Go through what we grabbed, sending it to the audio output buffer, and also preparing it to be fed back
 	// into the delay
-	for (auto [input, output] : std::views::zip(working_buffer, buffer)) {
-		StereoSample current = input;
-
-		// Feedback calculation, and combination with input
-		if (pingPong && AudioEngine::renderInStereo) {
-			input.l = current.r;
-			input.r = ((output.l + output.r) >> 1) + current.l;
+	if (wet.empty()) {
+		for (auto [input, output] : std::views::zip(working_buffer, buffer)) {
+			StereoSample current = input;
+			if (pingPong && AudioEngine::renderInStereo) {
+				input.l = current.r;
+				input.r = ((output.l + output.r) >> 1) + current.l;
+			}
+			else {
+				input += output;
+			}
+			output += current;
 		}
-		else {
-			input += output;
+	}
+	else {
+		size_t frame = 0;
+		for (auto [input, output] : std::views::zip(working_buffer, buffer)) {
+			StereoSample current = input;
+			if (frame < wet.size()) wet[frame] = current;
+			++frame;
+			if (pingPong && AudioEngine::renderInStereo) {
+				input.l = current.r;
+				input.r = ((output.l + output.r) >> 1) + current.l;
+			}
+			else {
+				input += output;
+			}
+			output += current;
 		}
-
-		// Output
-		output += current;
 	}
 
 	// And actually feedback being applied back into the actual delay primary buffer...

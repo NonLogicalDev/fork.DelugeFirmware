@@ -211,6 +211,7 @@ enum UnpatchedShared : ParamType {
 /// Unpatched params which are only used for Sounds
 enum UnpatchedSound : ParamType {
 	UNPATCHED_PORTAMENTO = UNPATCHED_NUM_SHARED,
+	UNPATCHED_GRAPH_POST_PAN,
 	UNPATCHED_DR1_ACCENT,
 	UNPATCHED_DR1_STRIKE_TIME,
 	UNPATCHED_DR1_KICKALL_TIME,

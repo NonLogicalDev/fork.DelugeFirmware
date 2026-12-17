@@ -18,6 +18,7 @@
 #include "gui/context_menu/reset_settings.h"
 #include "deluge.h"
 #include "gui/l10n/l10n.h"
+#include "gui/menu_item/runtime_feature/fx_toggle.h"
 #include "hid/display/display.h"
 #include "io/midi/midi_device_manager.h"
 #include "io/midi/midi_follow.h"
@@ -46,6 +47,11 @@ std::span<char const*> ResetSettings::getOptions() {
 }
 
 bool ResetSettings::acceptCurrentOption() {
+	if ((action_ == ResetSettingsAction::CommunityFeatures || action_ == ResetSettingsAction::All)
+	    && !deluge::gui::menu_item::runtime_feature::setNLFXRoutingSafely(false)) {
+		display->displayPopup(l10n::get(l10n::String::STRING_FOR_NL_FX_UNAVAILABLE));
+		return false;
+	}
 	switch (action_) {
 	case ResetSettingsAction::Flash:
 		FlashStorage::factoryReset();

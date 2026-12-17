@@ -21,6 +21,7 @@
 #include "gui/views/view.h"
 #include "model/clip/instrument_clip.h"
 #include "model/model_stack.h"
+#include "model/fx_routing/patch.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
 #include "model/voice/voice.h"
@@ -40,10 +41,26 @@ SoundInstrument::SoundInstrument() : MelodicInstrument(OutputType::SYNTH) {
 }
 
 bool SoundInstrument::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) {
+	return writeDataToFileWithSaveScratch(writer, clipForSavingOutputOnly, song, nullptr);
+}
+
+size_t SoundInstrument::requiredSaveScratchBytes() const { return requiredSoundSaveScratchBytes(); }
+size_t SoundInstrument::requiredSaveScratchAlignment() const { return alignof(deluge::fx_routing::Patch); }
+
+deluge::project_compatibility::LocalSaveSchema SoundInstrument::requiredSaveSchema() const {
+	using deluge::project_compatibility::LocalSaveSchema;
+	return fxRoutingMode() == deluge::fx_routing::RoutingMode::Graph || requiredSoundSaveSchema() != LocalSaveSchema::NONE
+	           ? LocalSaveSchema::SOUND_FX_ROUTING : LocalSaveSchema::NONE;
+}
+
+bool SoundInstrument::writeDataToFileWithSaveScratch(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song,
+                                                    deluge::storage::SaveScratch* scratch) {
 
 	// MelodicInstrument::writeDataToFile(writer, clipForSavingOutputOnly, song); // Nope, this gets called within the
 	// below call
 	writeMelodicInstrumentAttributesToFile(writer, clipForSavingOutputOnly, song);
+	if (fxRoutingMode() == deluge::fx_routing::RoutingMode::Graph || requiredSoundSaveSchema() != deluge::project_compatibility::LocalSaveSchema::NONE)
+		writer.writeAttribute("fxRoutingMode", fxRoutingMode() == deluge::fx_routing::RoutingMode::Graph ? "graph" : "fixed");
 
 	ParamManager* paramManager;
 
@@ -67,7 +84,7 @@ bool SoundInstrument::writeDataToFile(Serializer& writer, Clip* clipForSavingOut
 
 	Sound::writeToFile(writer, clipForSavingOutputOnly == nullptr, paramManager,
 	                   clipForSavingOutputOnly ? &((InstrumentClip*)clipForSavingOutputOnly)->arpSettings : nullptr,
-	                   NULL);
+	                   NULL, scratch);
 
 	MelodicInstrument::writeMelodicInstrumentTagsToFile(writer, clipForSavingOutputOnly, song);
 
@@ -82,7 +99,7 @@ Error SoundInstrument::readFromFile(Deserializer& reader, Song* song, Clip* clip
 	ModelStackWithModControllable* modelStack =
 	    setupModelStackWithSong(modelStackMemory, song)->addTimelineCounter(clip)->addModControllableButNoNoteRow(this);
 
-	return Sound::readFromFile(reader, modelStack, readAutomationUpToPos, &defaultArpSettings);
+	return Sound::readFromFile(reader, modelStack, readAutomationUpToPos, &defaultArpSettings, this);
 }
 
 void SoundInstrument::cutAllSound() {
@@ -107,7 +124,7 @@ void SoundInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSampl
 	}
 	else {
 		Sound::render(modelStackWithThreeMainThings, output, reverbBuffer, sideChainHitPending, reverbAmountAdjust,
-		              shouldLimitDelayFeedback, kMaxSampleValue, recorder);
+		              shouldLimitDelayFeedback, kMaxSampleValue, recorder, nullptr, this);
 	}
 
 	if (playbackHandler.isEitherClockActive() && !playbackHandler.ticksLeftInCountIn && isClipActive) {

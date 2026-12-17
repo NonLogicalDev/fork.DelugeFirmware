@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "model/song/project_compatibility.h"
+#include "model/fx_routing/routing_mode.h"
 #include "hid/button.h"
 #include "model/clip/clip_instance_vector.h"
 #include "model/sample/sample_recorder.h"
@@ -84,6 +85,9 @@ class Output {
 public:
 	Output(OutputType newType);
 	virtual ~Output();
+	deluge::fx_routing::RoutingMode fxRoutingMode() const { return fxRoutingMode_; }
+	// The caller must validate and prepare all affected graph owners, then hold audio exclusion.
+	void setFxRoutingModeLocked(deluge::fx_routing::RoutingMode mode) { fxRoutingMode_ = mode; }
 	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
 		return deluge::project_compatibility::LocalSaveSchema::NONE;
 	}
@@ -248,4 +252,5 @@ protected:
 	Output* outputRecordingThisOutput{nullptr};
 	Clip* activeClip{nullptr};
 	SampleRecorder* recorder{nullptr};
+	deluge::fx_routing::RoutingMode fxRoutingMode_ = deluge::fx_routing::RoutingMode::FixedChain;
 };

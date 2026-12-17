@@ -22,6 +22,7 @@
 #include "gui/menu_item/arpeggiator/sync.h"
 #include "gui/menu_item/audio_clip/attack.h"
 #include "gui/menu_item/audio_clip/audio_source_selector.h"
+#include "gui/menu_item/audio_clip/fx_routing.h"
 #include "gui/menu_item/audio_clip/reverse.h"
 #include "gui/menu_item/audio_clip/sample_marker_editor.h"
 #include "gui/menu_item/audio_clip/set_clip_length_equal_to_sample_length.h"
@@ -849,9 +850,14 @@ PLACE_SDRAM_BSS HorizontalMenu globalDistortionMenu{
     },
 };
 
+PLACE_SDRAM_BSS audio_clip::FxRoutingMode trackFxModeMenu{STRING_FOR_NL_FX_MODE};
+PLACE_SDRAM_BSS audio_clip::FxRouting audioClipFxRoutingMenu{STRING_FOR_FX_ROUTING};
+
 PLACE_SDRAM_BSS Submenu globalFXMenu{
     STRING_FOR_FX,
     {
+        &trackFxModeMenu,
+        &audioClipFxRoutingMenu,
         &globalEQMenu,
         &globalDelayMenu,
         &globalReverbMenu,
@@ -924,6 +930,8 @@ PLACE_SDRAM_BSS HorizontalMenu audioClipDistortionMenu{
 PLACE_SDRAM_BSS Submenu audioClipFXMenu{
     STRING_FOR_FX,
     {
+        &trackFxModeMenu,
+        &audioClipFxRoutingMenu,
         &eqMenu,
         &globalDelayMenu,
         &globalReverbMenu,
@@ -1516,6 +1524,8 @@ PLACE_SDRAM_BSS HorizontalMenuGroup sourceMenuGroup{
 PLACE_SDRAM_BSS Submenu soundFXMenu{
     STRING_FOR_FX,
     {
+        &trackFxModeMenu,
+        &audioClipFxRoutingMenu,
         &eqMenu,
         &delayMenu,
         &reverbMenu,

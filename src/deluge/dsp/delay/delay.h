@@ -52,6 +52,7 @@ public:
 	void copySecondaryToPrimary();
 	void copyPrimaryToSecondary();
 	void initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRatePreciseRelativeToOtherBuffer);
+	int32_t effectiveRate(int32_t userRate, uint32_t timePerInternalTickInverse) const;
 	void setupWorkingState(State& workingState, uint32_t timePerInternalTickInverse, bool anySoundComingIn = true);
 	void discardBuffers();
 	void setTimeToAbandon(const State& workingState);
@@ -79,8 +80,13 @@ public:
 	int32_t prevFeedback = 0;
 
 	uint8_t repeatsUntilAbandon = 0; // 0 means never abandon
+	// A control-prepared empty secondary buffer may resample if automation changed
+	// after the graph edit was committed. Do not replace it on its first setup.
+	bool routingPreparedBuffer = false;
 
-	void process(std::span<StereoSample> buffer, const State& delayWorkingState);
+	// If supplied, wet must not alias buffer and must have the same number of frames.
+	void process(std::span<StereoSample> buffer, const State& delayWorkingState,
+	             std::span<StereoSample> wet = {});
 
 private:
 	void prepareToBeginWriting();

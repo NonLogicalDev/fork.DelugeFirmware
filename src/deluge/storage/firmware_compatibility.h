@@ -17,9 +17,17 @@ inline constexpr std::string_view kLocalCompatibilityNamespace = "nl-";
 inline constexpr std::string_view kLocalSaveSchemaPrefix = "nl-save-schema-";
 inline constexpr std::string_view kLocalSaveSchema1 = "nl-save-schema-1";
 inline constexpr std::string_view kLocalSaveSchema2 = "nl-save-schema-2";
+inline constexpr std::string_view kLocalSaveSchema3 = "nl-save-schema-3";
+inline constexpr std::string_view kLocalSaveSchema4 = "nl-save-schema-4";
 // Schema numbers are cumulative. Schema 2 is supported only when both features
 // are present because it may represent a Song using both.
-#if __has_include("storage/local_schema_choke.h") && __has_include("storage/local_schema_external_step.h")
+#if __has_include("storage/local_schema_sound_fx_routing.h") && __has_include("storage/local_schema_fx_routing.h") \
+    && __has_include("storage/local_schema_choke.h") && __has_include("storage/local_schema_external_step.h")
+inline constexpr uint32_t kSupportedLocalSaveSchema = 4;
+#elif __has_include("storage/local_schema_fx_routing.h") && __has_include("storage/local_schema_choke.h") \
+    && __has_include("storage/local_schema_external_step.h")
+inline constexpr uint32_t kSupportedLocalSaveSchema = 3;
+#elif __has_include("storage/local_schema_choke.h") && __has_include("storage/local_schema_external_step.h")
 inline constexpr uint32_t kSupportedLocalSaveSchema = 2;
 #elif __has_include("storage/local_schema_external_step.h")
 inline constexpr uint32_t kSupportedLocalSaveSchema = 1;

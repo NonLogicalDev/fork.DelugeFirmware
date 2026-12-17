@@ -66,6 +66,7 @@ public:
 	bool peekChar(char* thisChar);
 	bool readChar(char* thisChar);
 	uint32_t bytesRemainingInBuffer() { return currentReadBufferEndPos - fileReadBufferCurrentPos; }
+	bool reachedReadEnd() const { return reachedBufferEnd; }
 	char* GetCurrentAddressInBuffer() { return fileClusterBuffer + fileReadBufferCurrentPos; }
 
 protected:

@@ -17,6 +17,7 @@
 
 #include "settings.h"
 #include "devSysexSetting.h"
+#include "gui/l10n/l10n.h"
 #include "emulated_display.h"
 #include "hid/display/display.h"
 #include "hid/display/oled_canvas/canvas.h"
@@ -27,6 +28,7 @@
 #include "playback/playback_handler.h"
 #include "processing/sound/sound_instrument.h"
 #include "setting.h"
+#include "fx_toggle.h"
 #include "shift_is_sticky.h"
 #include <array>
 
@@ -51,6 +53,18 @@ public:
 		OledOnlySettingToggle::writeCurrentValue();
 		hid::display::oled_canvas::Canvas::roundedCornersEnabled =
 		    runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::RoundedCorners);
+	}
+};
+
+class NLFXRoutingSetting final : public SettingToggle {
+public:
+	using SettingToggle::SettingToggle;
+	void writeCurrentValue() override {
+		const bool before = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLFXRouting);
+		if (!setNLFXRoutingSafely(getValue() != 0)) {
+			setValue(before ? 1 : 0);
+			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NL_FX_UNAVAILABLE));
+		}
 	}
 };
 
@@ -126,6 +140,7 @@ RoundedCornersSettingToggle menuRoundedCorners(RuntimeFeatureSettingType::Rounde
 Setting menuShortcutOverlay(RuntimeFeatureSettingType::ShortcutOverlay);
 MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::NLMidiSustainPedal);
 ExternalStepMidiClipsSetting menuExternalStepMidiClips(RuntimeFeatureSettingType::NLExternalStepMidiClips);
+NLFXRoutingSetting menuNLFXRouting(RuntimeFeatureSettingType::NLFXRouting);
 
 std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
     &menuDrumRandomizer,
@@ -154,7 +169,8 @@ std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettin
     &menuShowBatteryLevel,
     &menuShortcutOverlay,
     &menuMidiSustainPedal,
-    &menuExternalStepMidiClips};
+    &menuExternalStepMidiClips,
+    &menuNLFXRouting};
 
 Settings::Settings(l10n::String name, l10n::String title) : menu_item::Submenu(name, title, subMenuEntries) {
 }

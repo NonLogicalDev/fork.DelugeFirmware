@@ -576,6 +576,7 @@ stopOnlyIfOutputTaken:
 		clip->fillEventAtTickCount = 0;
 
 		Output* output = clip->output;
+		const bool outputAlreadyTaken = output->alreadyGotItsNewClip;
 
 		// If we didn't already deal with this Clip, meaning it wasn't active before this launch event...
 		if (!clip->wasActiveBefore) {
@@ -630,6 +631,12 @@ doNormalLaunch:
 					}
 
 					giveClipOpportunityToBeginLinearRecording(clip, c, 0);
+					if (clip->type == ClipType::AUDIO && static_cast<AudioClip*>(clip)->routingOverdubRefused) {
+						clip->activeIfNoSolo = false;
+						clip->soloingInSessionMode = false;
+						output->alreadyGotItsNewClip = outputAlreadyTaken;
+						continue;
+					}
 					output = clip->output; // A new Output may have been created as recording began
 
 					// If that caused it to be armed *again*...
@@ -2320,6 +2327,10 @@ yeahNahItsOn:
 				else {
 
 					giveClipOpportunityToBeginLinearRecording(clip, c, buttonPressLatency);
+					if (clip->type == ClipType::AUDIO && static_cast<AudioClip*>(clip)->routingOverdubRefused) {
+						clip->activeIfNoSolo = false;
+						continue;
+					}
 
 					if (clip->armState == ArmState::ON_NORMAL) { // Rohan: What's this for again? Auto arming of
 						                                         // sections? I think not linear recording...

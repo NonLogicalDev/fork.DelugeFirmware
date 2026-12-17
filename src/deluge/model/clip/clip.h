@@ -49,6 +49,11 @@ class Clip : public TimelineCounter {
 public:
 	Clip(ClipType newType);
 	~Clip() override;
+	// Zero means the identity space was exhausted; routing snapshots must fail closed.
+	uint32_t routingSnapshotIdentity() const { return routingSnapshotIdentity_; }
+private:
+	uint32_t routingSnapshotIdentity_{};
+public:
 	[[nodiscard]] virtual deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const {
 		return deluge::project_compatibility::LocalSaveSchema::NONE;
 	}

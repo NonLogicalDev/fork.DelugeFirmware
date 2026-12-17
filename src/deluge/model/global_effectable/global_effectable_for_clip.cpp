@@ -23,7 +23,9 @@
 #include "gui/views/view.h"
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
+#include "model/fx_routing/render_context.h"
 #include "model/global_effectable/output_stage_gain.h"
+#include "processing/fx_routing/output_level.h"
 #include "processing/engines/audio_engine.h"
 #include <limits>
 #include <string.h>
@@ -46,13 +48,36 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 	this->postReverbVolumeLastTime = paramNeutralValues[params::GLOBAL_VOLUME_POST_REVERB_SEND];
 }
 
+void GlobalEffectableForClip::processPreFX(std::span<StereoSample> audio, int32_t* postFXVolume,
+                                          ParamManager* paramManager, bool soundRendered) {
+	using deluge::fx_routing::PreFXStage;
+	processPreFXStage(PreFXStage::Saturation, audio, postFXVolume, paramManager, soundRendered);
+	processPreFXStage(PreFXStage::Filters, audio, postFXVolume, paramManager, soundRendered);
+	processPreFXStage(PreFXStage::BitReduction, audio, postFXVolume, paramManager, soundRendered);
+}
+
+void GlobalEffectableForClip::processPreFXStage(deluge::fx_routing::PreFXStage stage, std::span<StereoSample> audio,
+                                               int32_t* postFXVolume, ParamManager* paramManager, bool soundRendered) {
+	using deluge::fx_routing::PreFXStage;
+	if (stage == PreFXStage::Saturation && clippingAmount != 0u) {
+		int32_t shiftAmount = getShiftAmountForSaturation();
+		for (StereoSample& sample : audio) {
+			sample.l = saturate(sample.l, &lastSaturationTanHWorkingValue[0], shiftAmount);
+			sample.r = saturate(sample.r, &lastSaturationTanHWorkingValue[1], shiftAmount);
+		}
+	}
+	if (soundRendered && stage == PreFXStage::Filters) processFilters(audio);
+	if (soundRendered && stage == PreFXStage::BitReduction) processSRRAndBitcrushing(audio, postFXVolume, paramManager);
+}
+
 // Beware - unlike usual, modelStack might have a NULL timelineCounter.
 [[gnu::hot]] void GlobalEffectableForClip::renderOutput(ModelStackWithTimelineCounter* modelStack,
                                                         ParamManager* paramManagerForClip,
                                                         std::span<StereoSample> output, int32_t* reverbBuffer,
                                                         int32_t reverbAmountAdjust, int32_t sideChainHitPending,
                                                         bool shouldLimitDelayFeedback, bool isClipActive,
-                                                        OutputType outputType, SampleRecorder* recorder) {
+	                                                    OutputType outputType, SampleRecorder* recorder,
+	                                                    const deluge::fx_routing::RenderContext* routing) {
 	UnpatchedParamSet* unpatchedParams = paramManagerForClip->getUnpatchedParamSet();
 
 	// Process FX and stuff. For kits, stutter happens before reverb send
@@ -74,13 +99,24 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 	int32_t pitchAdjust =
 	    getFinalParameterValueExp(kMaxSampleValue, unpatchedParams->getValue(params::UNPATCHED_PITCH_ADJUST) >> 3);
 
+	const bool delayConnected = !routing || deluge::fx_routing::Transition::usesDelay(routing->transition->current());
 	Delay::State delayWorkingState =
-	    createDelayWorkingState(*paramManagerForClip, shouldLimitDelayFeedback, renderedLastTime);
+	    createDelayWorkingState(*paramManagerForClip, shouldLimitDelayFeedback,
+	                            renderedLastTime && (!routing || deluge::fx_routing::Transition::feedsDelay(routing->transition->current())),
+	                            delayConnected);
 	if (outputType == OutputType::AUDIO) {
 		delayWorkingState.analog_saturation = 5;
 	}
 
+	const int32_t beforeFilterVolume = volumePostFX;
 	setupFilterSetConfig(&volumePostFX, paramManagerForClip);
+	const int32_t afterFilterVolume = volumePostFX;
+	const auto hasPreFX = [routing](const deluge::fx_routing::Plan* plan) {
+		return plan && plan->explicitPreFX && !plan->legacyPreFXAtInput
+		       && !plan->legacyPreFXWithBusModFX && !routing->legacySound(plan);
+	};
+	const bool dynamicPreFX = routing && (hasPreFX(routing->transition->current()) || hasPreFX(routing->transition->pending()));
+	if (dynamicPreFX) volumePostFX = beforeFilterVolume;
 
 	int32_t reverbSendAmount = getFinalParameterValueVolume(
 	    reverbAmountAdjust,
@@ -118,39 +154,87 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 	    modelStack, global_effectable_audio, nullptr, reverbBuffer, reverbAmountAdjustForDrums, sideChainHitPending,
 	    shouldLimitDelayFeedback, isClipActive, pitchAdjust, 134217728, 134217728);
 
-	// Render saturation
-	if (clippingAmount != 0u) {
-		int32_t shiftAmount = getShiftAmountForSaturation();
-		for (StereoSample& sample : global_effectable_audio) {
-			sample.l = saturate(sample.l, &lastSaturationTanHWorkingValue[0], shiftAmount);
-			sample.r = saturate(sample.r, &lastSaturationTanHWorkingValue[1], shiftAmount);
-		}
+	struct PreFXOwner {
+		GlobalEffectableForClip* owner;
+		int32_t* volume;
+		ParamManager* params;
+		bool soundRendered;
+		int32_t filterBefore, filterAfter;
+	} preFXOwner{this, &volumePostFX, paramManagerForClip, renderedLastTime, beforeFilterVolume, afterFilterVolume};
+	deluge::fx_routing::RenderContext localRouting{};
+	struct OutputStages {
+		GlobalEffectableForClip* owner;
+		int32_t* volume;
+		int32_t postReverbVolume, previous, pan;
+		q31_t threshold;
+		SampleRecorder* recorder;
+		size_t blockSize;
+		RMSFeedbackCompressor::RenderWindow window{};
+	} outputStages{this, &volumePostFX, postReverbVolume, postReverbVolumeLastTime, pan, compThreshold, recorder, output.size()};
+	const auto* effectiveRouting = routing;
+	if (routing) {
+		localRouting = *routing;
+		localRouting.reverbBuffer = reverbBuffer;
+		localRouting.preFXOwner = &preFXOwner;
+		localRouting.dynamicPreFX = dynamicPreFX;
+		localRouting.processPreFX = [](void* context, std::span<StereoSample> audio) {
+			auto& owner = *static_cast<PreFXOwner*>(context);
+			owner.owner->processPreFX(audio, owner.volume, owner.params, owner.soundRendered);
+		};
+		localRouting.processPreFXStage = [](void* context, deluge::fx_routing::PreFXStage stage,
+		                                    std::span<StereoSample> audio, int32_t* volume) {
+			auto& owner = *static_cast<PreFXOwner*>(context);
+			const int32_t before = stage == deluge::fx_routing::PreFXStage::Filters ? owner.filterBefore : *volume;
+			owner.owner->processPreFXStage(stage, audio, volume, owner.params, owner.soundRendered);
+			const int32_t after = stage == deluge::fx_routing::PreFXStage::Filters ? owner.filterAfter : *volume;
+			if (before <= 0 || before == after) return;
+			const int64_t gain = std::clamp<int64_t>((static_cast<int64_t>(after) * (int64_t{1} << 27)) / before, 0, INT32_MAX);
+			for (auto& sample : audio) {
+				sample.l = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.l) * gain) >> 27, INT32_MIN, INT32_MAX));
+				sample.r = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.r) * gain) >> 27, INT32_MIN, INT32_MAX));
+			}
+			*volume = before;
+		};
+		localRouting.outputStageOwner = &outputStages;
+		localRouting.processLevelPan = [](void* context, std::span<StereoSample> audio, bool, size_t offset) {
+			auto& stage = *static_cast<OutputStages*>(context);
+			deluge::fx_routing::processOutputLevel(audio, *stage.volume, stage.postReverbVolume, stage.previous,
+			                                       stage.pan, AudioEngine::renderInStereo, offset, stage.blockSize);
+		};
+		localRouting.processCompressor = [](void* context, std::span<StereoSample> audio, size_t frames) {
+			auto& stage = *static_cast<OutputStages*>(context);
+			auto& compressor = stage.owner->compressor;
+			if (stage.threshold <= 0) { compressor.reset(); return; }
+			if ((!stage.window.active && !compressor.beginWindow(stage.window, frames, 1 << 27, 1 << 27, *stage.volume >> 3))
+			    || !compressor.renderSegment(stage.window, audio)) { std::fill(audio.begin(), audio.end(), StereoSample{}); return; }
+			if (!stage.window.remaining) compressor.finishWindow(stage.window);
+		};
+		localRouting.captureRecorder = [](void* context, std::span<StereoSample> audio) {
+			auto* recorder = static_cast<OutputStages*>(context)->recorder;
+			if (recorder && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING)
+				recorder->feedAudio(audio, true, recorder->recordingOwnClip ? 3 : 2);
+		};
+		effectiveRouting = &localRouting;
 	}
-
-	if (renderedLastTime) {
-		// Render filters
-		processFilters(global_effectable_audio);
-
-		// Render FX
-		processSRRAndBitcrushing(global_effectable_audio, &volumePostFX, paramManagerForClip);
-	}
+	else processPreFX(global_effectable_audio, &volumePostFX, paramManagerForClip, renderedLastTime);
 
 	processFXForGlobalEffectable(global_effectable_audio, &volumePostFX, paramManagerForClip, delayWorkingState,
-	                             renderedLastTime, reverbSendAmount);
-	processStutter(global_effectable_audio, paramManagerForClip);
+	                             renderedLastTime, reverbSendAmount, effectiveRouting);
+	if (!routing) processStutter(global_effectable_audio, paramManagerForClip);
 	// record before pan/compression/volume to keep volumes consistent
-	if (recorder != nullptr && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
+	if (!routing && recorder != nullptr && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
 		// Self-overdubs compensate for sample playback's 1/8 scaling. Standalone sampling retains its existing gain.
 		recorder->feedAudio(global_effectable_audio, true, recorder->recordingOwnClip ? 3 : 2);
 	}
 
-	processReverbSendAndVolume(global_effectable_audio, reverbBuffer, volumePostFX, postReverbVolume, reverbSendAmount,
+	if (!routing) processReverbSendAndVolume(global_effectable_audio, reverbBuffer, volumePostFX, postReverbVolume,
+	                           routing && routing->reverbBuffer ? 0 : reverbSendAmount,
 	                           pan, true);
 
-	if (compThreshold > 0) {
+	if (!routing && compThreshold > 0) {
 		compressor.renderVolNeutral(global_effectable_audio, volumePostFX);
 	}
-	else {
+	else if (!routing) {
 		compressor.reset();
 	}
 

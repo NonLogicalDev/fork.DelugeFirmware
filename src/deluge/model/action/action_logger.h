@@ -26,6 +26,7 @@ class ParamCollection;
 class Sound;
 class ModelStack;
 class Clip;
+class ConsequenceFxRouting;
 
 enum class ActionAddition {
 	NOT_ALLOWED,
@@ -40,6 +41,9 @@ public:
 	// warning - super not thread safe
 	Action* getNewAction(ActionType newActionType,
 	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);
+	Action* prepareRoutingAction(Consequence* consequence);
+	void commitRoutingAction(Action* action);
+
 	// Call before changing either the raw marker or Clip length. A non-null result already owns their original values;
 	// failure leaves the Undo and Redo queues unchanged.
 	Action* getNewActionForAudioClipMarkerEdit(Clip* clip, uint64_t* markerValue);
@@ -64,9 +68,19 @@ public:
 	Action* firstAction[2];
 
 private:
+	// Only an FX routing Action with one routing consequence may be pinned.
+	// Callers enter audio exclusion before pinning; destruction is control-side.
+	bool pinRoutingActionLocked(Action* action);
+	void destroyOrRetireAction(Action* action, int32_t queue, Song* song);
+	void releaseRoutingActionPin();
+	bool routingClipSnapshotMatches(ConsequenceFxRouting* consequence, Song* song, uint32_t epoch, uint32_t historyEpoch);
+	Action* pinnedRoutingAction_{};
+	bool pinnedRoutingActionRetired_{};
+	int32_t pinnedRoutingActionQueue_{};
 	ActionType getParameterChangeActionType() const;
 	Action* getNewActionInternal(ActionType newActionType, ActionAddition addToExistingIfPossible,
-	                             Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange);
+	                             Clip* clipRequiredForAddition, uint64_t* markerValueForClipLengthChange,
+	                             Consequence* routingConsequence = nullptr);
 	void revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time);
 	void deleteLastActionIfEmpty();
 	void deleteLastAction();

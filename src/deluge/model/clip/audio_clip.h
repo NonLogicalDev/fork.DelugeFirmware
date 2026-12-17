@@ -34,6 +34,8 @@ class ModelStackWithTimelineCounter;
 
 class AudioClip final : public Clip {
 public:
+	// A refused pending routing clone is removed by the control-side slow task.
+	bool routingOverdubRefused{};
 	AudioClip();
 	~AudioClip() override;
 	void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t ticksSinceLast) override;

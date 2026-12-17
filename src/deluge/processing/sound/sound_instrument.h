@@ -31,6 +31,11 @@ class SoundInstrument final : public Sound, public MelodicInstrument {
 public:
 	SoundInstrument();
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
+	size_t requiredSaveScratchBytes() const override;
+	size_t requiredSaveScratchAlignment() const override;
+	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const override;
+	bool writeDataToFileWithSaveScratch(Serializer& writer, Clip* clip, Song* song,
+	                                   deluge::storage::SaveScratch* scratch) override;
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	void cutAllSound() override;
 	bool noteIsOn(int32_t noteCode, bool resetTimeEntered);

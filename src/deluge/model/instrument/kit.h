@@ -21,6 +21,7 @@
 #include "dsp/stereo_sample.h"
 #include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/instrument/instrument.h"
+#include "model/fx_routing/routing_mode.h"
 #include "model/song/project_compatibility.h"
 #include "storage/local_schema_choke.h"
 #include "modulation/arpeggiator.h"
@@ -30,6 +31,7 @@ class Sound;
 class SoundDrum;
 class NoteRow;
 class GateDrum;
+namespace deluge::fx_routing { struct Patch; class AudioRoutingOwner; class AudioRoutingRegistry; class KitBusTarget; }
 class ModelStack;
 class ModelStackWithNoteRow;
 enum class MIDIMatchType;
@@ -43,9 +45,25 @@ public:
 	Drum* getNextDrum(Drum* fromSoundSource);
 	Drum* getPrevDrum(Drum* fromSoundSource);
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
+	size_t requiredSaveScratchBytes() const override;
+	size_t requiredSaveScratchAlignment() const override;
+	bool writeDataToFileWithSaveScratch(Serializer& writer, Clip* clip, Song* song,
+	                                   deluge::storage::SaveScratch* scratch) override;
 	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const override;
 	void addDrum(Drum* newDrum);
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
+	bool joinKitRoutingLocked(Song* song);
+	bool leaveKitRoutingLocked(Song* song);
+	void invalidateKitRoutingMembershipLocked();
+	static void serviceKitRoutingRetirements();
+	static deluge::fx_routing::AudioRoutingRegistry& kitRoutingOwnerRegistry();
+	deluge::fx_routing::AudioRoutingOwner* kitRoutingOwnerLocked() const { return draftBusOwner_; }
+	uint32_t kitRoutingMembershipSnapshotLocked() const { return kitRoutingEpoch_; }
+	bool kitRoutingMembershipCurrentLocked(uint32_t epoch, Song* song) const {
+		return !kitRoutingMembershipInvalid_ && epoch != UINT32_MAX && epoch == kitRoutingEpoch_
+		       && song && song == kitRoutingSong_;
+	}
+	uint32_t kitRoutingDelayRateSnapshot(Song* song);
 	Drum* getFirstUnassignedDrum(InstrumentClip* clip);
 	~Kit() override;
 	int32_t getDrumIndex(Drum* drum);
@@ -178,10 +196,15 @@ protected:
 	bool isKit() override { return true; }
 
 private:
+	friend class deluge::fx_routing::KitBusTarget;
+	deluge::fx_routing::AudioRoutingOwner* draftBusOwner_ = nullptr;
+	Song* kitRoutingSong_ = nullptr;
+	uint32_t kitRoutingEpoch_ = 0;
+	bool kitRoutingMembershipInvalid_ = false;
 	Error readDrumFromFile(Deserializer& reader, Song* song, Clip* clip, DrumType drumType,
 	                       int32_t readAutomationUpToPos);
 	void writeDrumToFile(Serializer& writer, Drum* thisDrum, ParamManager* paramManagerForDrum, bool savingSong,
-	                     int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song);
+	                     int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song, deluge::storage::SaveScratch* scratch);
 	void removeDrumFromLinkedList(Drum* drum);
 	void drumRemoved(Drum* drum);
 	void possiblySetSelectedDrumAndRefreshUI(Drum* thisDrum);

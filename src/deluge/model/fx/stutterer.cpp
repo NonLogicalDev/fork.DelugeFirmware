@@ -108,7 +108,7 @@ Error Stutterer::beginStutter(void* source, ParamManagerForTimeline* paramManage
 	return error;
 }
 void Stutterer::processStutter(std::span<StereoSample> audio, ParamManager* paramManager, int32_t magnitude,
-                               uint32_t timePerTickInverse) {
+                               uint32_t timePerTickInverse, bool finishBlockNow) {
 	int32_t rate = getStutterRate(paramManager, magnitude, timePerTickInverse);
 
 	buffer.setupForRender(rate);
@@ -133,15 +133,6 @@ void Stutterer::processStutter(std::span<StereoSample> audio, ParamManager* para
 			buffer.write(sample, strength1, strength2);
 		}
 
-		if (sizeLeftUntilRecordFinished < 0) {
-			if (currentReverse) {
-				buffer.setCurrent(buffer.end() - 1);
-			}
-			else {
-				buffer.setCurrent(buffer.begin());
-			}
-			status = Status::PLAYING;
-		}
 	}
 	else { // PLAYING
 		for (StereoSample& sample : audio) {
@@ -190,6 +181,19 @@ void Stutterer::processStutter(std::span<StereoSample> audio, ParamManager* para
 				currentReverse = !currentReverse;
 			}
 		}
+	}
+	if (finishBlockNow) finishBlock();
+}
+
+void Stutterer::finishBlock() {
+	if (status == Status::RECORDING && sizeLeftUntilRecordFinished < 0) {
+		if (currentReverse) {
+			buffer.setCurrent(buffer.end() - 1);
+		}
+		else {
+			buffer.setCurrent(buffer.begin());
+		}
+		status = Status::PLAYING;
 	}
 }
 

@@ -43,6 +43,7 @@ class ParamManager;
 class Serializer;
 class Serializer;
 class Deserializer;
+namespace deluge::fx_routing { struct RenderContext; struct Plan; class GainRamps; class Transition; class ControlRuntime; }
 
 class ModControllableAudio : public ModControllable {
 public:
@@ -50,7 +51,7 @@ public:
 	virtual ~ModControllableAudio();
 	virtual void cloneFrom(ModControllableAudio* other);
 
-	void processStutter(std::span<StereoSample> buffer, ParamManager* paramManager);
+	void processStutter(std::span<StereoSample> buffer, ParamManager* paramManager, bool finishBlock = true);
 	void processReverbSendAndVolume(std::span<StereoSample> buffer, int32_t* reverbBuffer, int32_t postFXVolume,
 	                                int32_t postReverbVolume, int32_t reverbSendAmount, int32_t pan = 0,
 	                                bool doAmplitudeIncrement = false);
@@ -130,7 +131,19 @@ public:
 protected:
 	void processFX(std::span<StereoSample> buffer, ModFXType modFXType, int32_t modFXRate, int32_t modFXDepth,
 	               const Delay::State& delayWorkingState, int32_t* postFXVolume, ParamManager* paramManager,
-	               bool anySoundComingIn, q31_t reverbSendAmount);
+	               bool anySoundComingIn, q31_t reverbSendAmount,
+	               const deluge::fx_routing::RenderContext* routing = nullptr);
+	void processEqualizer(std::span<StereoSample> buffer, ParamManager* paramManager,
+	                      const deluge::fx_routing::ControlRuntime* control = nullptr);
+	void renderFXGraph(std::span<StereoSample> buffer, const Delay::State& delayState, ParamManager* paramManager,
+	                   const deluge::fx_routing::Plan& plan, std::span<StereoSample> scratch,
+	                   deluge::fx_routing::GainRamps& gains, ModFXType modFXType, int32_t rate, int32_t depth,
+	                   int32_t* postFXVolume, bool anySoundComingIn, q31_t reverbSendAmount, bool modFXAlreadyProcessed,
+	                   uint32_t reverbOffset, int32_t* reverbBuffer, deluge::fx_routing::Transition& transition,
+	                   const deluge::fx_routing::RenderContext& routing, bool legacyGrainWholeBlock);
+	void processRoutedModFX(std::span<StereoSample> buffer, ModFXType type, int32_t rate, int32_t depth,
+	                        int32_t postFXVolume, ParamManager* paramManager, bool anySoundComingIn, q31_t reverbSendAmount,
+	                        uint32_t reverbOffset, std::span<StereoSample> reverbOutput = {}, bool graphReverb = false);
 	void switchDelayPingPong();
 	void switchDelayAnalog();
 	void switchDelaySyncType();
@@ -173,5 +186,6 @@ private:
 	void switchLPFModeWithOff();
 
 	void processGrainFX(std::span<StereoSample> buffer, int32_t modFXRate, int32_t modFXDepth, int32_t* postFXVolume,
-	                    UnpatchedParamSet* unpatchedParams, bool anySoundComingIn, q31_t verbAmount);
+	                    UnpatchedParamSet* unpatchedParams, bool anySoundComingIn, q31_t verbAmount, uint32_t reverbOffset = 0,
+	                    std::span<StereoSample> reverbOutput = {}, bool graphReverb = false);
 };

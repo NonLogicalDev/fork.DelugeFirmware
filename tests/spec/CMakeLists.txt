@@ -69,6 +69,7 @@ endfunction()
 create_specs_driver(all_specs ${CMAKE_CURRENT_LIST_DIR})
 target_link_libraries(all_specs PUBLIC deluge_spec)
 target_sources(all_specs PRIVATE
+	../../src/deluge/model/fx_routing/compile.cpp
   ../../src/deluge/gui/l10n/g_english.cpp
   ../../src/deluge/gui/l10n/g_seven_segment.cpp
   ../../src/deluge/gui/l10n/l10n.cpp

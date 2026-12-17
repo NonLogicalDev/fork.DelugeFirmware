@@ -73,6 +73,7 @@ enum RuntimeFeatureSettingType : uint32_t {
 	ShortcutOverlay,
 	NLMidiSustainPedal,
 	NLExternalStepMidiClips,
+	NLFXRouting,
 	MaxElement // Keep as boundary
 };
 

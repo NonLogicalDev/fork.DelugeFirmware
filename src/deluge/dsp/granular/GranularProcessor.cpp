@@ -46,7 +46,8 @@ void GranularProcessor::setWrapsToShutdown() {
 
 void GranularProcessor::processGrainFX(std::span<StereoSample> buffer, int32_t grainRate, int32_t grainMix,
                                        int32_t grainDensity, int32_t pitchRandomness, int32_t* postFXVolume,
-                                       bool anySoundComingIn, float tempoBPM, q31_t reverbAmount) {
+                                       bool anySoundComingIn, float tempoBPM, q31_t reverbAmount, uint32_t reverbOffset,
+                                       std::span<StereoSample> reverbOutput, bool graphReverb) {
 	if (anySoundComingIn || wrapsToShutdown >= 0) {
 		if (grainBuffer == nullptr) {
 			getBuffer(); // in case it was stolen
@@ -58,7 +59,8 @@ void GranularProcessor::processGrainFX(std::span<StereoSample> buffer, int32_t g
 			setWrapsToShutdown();
 		}
 		setupGrainFX(grainRate, grainMix, grainDensity, pitchRandomness, postFXVolume, tempoBPM);
-		int i = 0;
+		int i = reverbOffset;
+		size_t outputIndex = 0;
 		for (StereoSample& sample : buffer) {
 			StereoSample grainWet = processOneGrainSample(sample);
 			auto wetl = q31_mult(grainWet.l, _grainVol);
@@ -73,7 +75,12 @@ void GranularProcessor::processGrainFX(std::span<StereoSample> buffer, int32_t g
 			sample.r = add_saturate(q31_mult(sample.r, _grainDryVol), wetr);
 
 			// adding a small amount of extra reverb covers a lot of the granular artifacts
-			AudioEngine::feedReverbBackdoorForGrain(i, q31_mult((wetl + wetr), reverbAmount));
+			const auto extraReverb = q31_mult((wetl + wetr), reverbAmount);
+			if (graphReverb) {
+				if (!reverbOutput.empty()) reverbOutput[outputIndex].l = extraReverb;
+			}
+			else AudioEngine::feedReverbBackdoorForGrain(i, extraReverb);
+			++outputIndex;
 			i += 1;
 		}
 

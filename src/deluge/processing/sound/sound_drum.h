@@ -51,9 +51,12 @@ public:
 	bool readTagFromFile(Deserializer& reader, char const* tagName) override;
 	Error loadAllSamples(bool mayActuallyReadFiles) override;
 	void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) override;
-	void writeToFileAsInstrument(bool savingSong, ParamManager* paramManager);
-	void writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
-	                                            deluge::storage::SaveScratch* scratch);
+	void writeToFileWithSaveScratch(Serializer& writer, bool savingSong, ParamManager* manager,
+	                                deluge::storage::SaveScratch* scratch) override;
+	size_t requiredSaveScratchBytes() const override { return requiredSoundSaveScratchBytes(); }
+	size_t requiredSaveScratchAlignment() const override;
+	void writeToFileAsInstrument(bool savingSong, ParamManager* paramManager,
+	                             deluge::storage::SaveScratch* scratch = nullptr);
 	std::string getDrumName() override;
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	void releaseForChokeGroup(ModelStackWithSoundFlags* modelStack);

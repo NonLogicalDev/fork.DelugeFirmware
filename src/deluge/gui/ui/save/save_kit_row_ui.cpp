@@ -17,6 +17,7 @@
 
 #include "gui/ui/save/save_kit_row_ui.h"
 #include "storage/save_scratch_firmware.h"
+#include "model/fx_routing/patch.h"
 #include "definitions_cxx.hpp"
 #include "gui/context_menu/overwrite_file.h"
 #include "gui/l10n/l10n.h"
@@ -146,7 +147,7 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	soundDrumToSave->writeToFileAsInstrumentWithSaveScratch(false, paramManagerToSave, lease.get());
+	soundDrumToSave->writeToFileAsInstrument(false, paramManagerToSave, lease.get());
 
 	char const* endString = "\n</sound>\n";
 

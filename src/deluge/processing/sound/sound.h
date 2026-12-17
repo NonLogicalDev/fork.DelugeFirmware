@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/song/project_compatibility.h"
 #include "model/mod_controllable/mod_controllable_audio.h"
 #include "model/sample/sample_recorder.h"
 #include "model/voiced.h"
@@ -42,10 +43,13 @@ class Kit;
 class ParamManagerForTimeline;
 class TimelineCounter;
 class Clip;
+class Output;
 class GlobalEffectableForClip;
 class ModelStackWithThreeMainThings;
 class ModelStackWithSoundFlags;
 class ModelStackWithModControllable;
+namespace deluge::fx_routing { struct Patch; struct RenderContext; class SoundRoutingOwner; }
+namespace deluge::storage { struct SaveScratch; }
 
 #define PARAM_LPF_OFF (-1)
 
@@ -78,7 +82,20 @@ public:
 	using ActiveVoice = AudioEngine::VoicePool::pointer_type;
 
 	Sound();
-	~Sound() override { std::erase(AudioEngine::sounds, this); }
+	~Sound() override;
+	// On success Sound takes ownership. The caller must keep this Sound alive
+	// until the attachment completes, and must not use the owner afterward.
+	bool attachRoutingOwner(deluge::fx_routing::SoundRoutingOwner* owner);
+	// The caller must exclude audio interrupts and verify the Sound is still selected.
+	bool attachRoutingOwnerLocked(deluge::fx_routing::SoundRoutingOwner* owner);
+	static uint32_t routingRetirementGeneration();
+	static bool routingRetirementGenerationIsCurrent(uint32_t previous);
+	deluge::fx_routing::SoundRoutingOwner* routingOwner() const { return routingOwner_; }
+	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSoundSaveSchema() const;
+	[[nodiscard]] uint32_t routingDelayRateSnapshot() const;
+	static void reclaimRetiredRoutingOwners();
+	static void serviceRoutingOwners();
+	void clearRuntimeFXState() override;
 
 	Patcher patcher;
 
@@ -180,7 +197,8 @@ public:
 	void render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSample> output, int32_t* reverbBuffer,
 	            int32_t sideChainHitPending, int32_t reverbAmountAdjust = 134217728,
 	            bool shouldLimitDelayFeedback = false, int32_t pitchAdjust = kMaxSampleValue,
-	            SampleRecorder* recorder = nullptr);
+	            SampleRecorder* recorder = nullptr, const deluge::fx_routing::RenderContext* routing = nullptr,
+	            Output* routingOutput = nullptr);
 
 	void ensureInaccessibleParamPresetValuesWithoutKnobsAreZero(Song* song) final; // Song may be NULL
 	void ensureInaccessibleParamPresetValuesWithoutKnobsAreZero(ModelStackWithThreeMainThings* modelStack);
@@ -206,9 +224,10 @@ public:
 	void setModulatorTranspose(int32_t m, int32_t value, ModelStackWithSoundFlags* modelStack);
 	void setModulatorCents(int32_t m, int32_t value, ModelStackWithSoundFlags* modelStack);
 	Error readFromFile(Deserializer& reader, ModelStackWithModControllable* modelStack, int32_t readAutomationUpToPos,
-	                   ArpeggiatorSettings* arpSettings);
+	                   ArpeggiatorSettings* arpSettings, Output* routingOutput = nullptr);
 	void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager, ArpeggiatorSettings* arpSettings,
-	                 const char* pathAttribute = NULL);
+	                 const char* pathAttribute = NULL, deluge::storage::SaveScratch* scratch = nullptr);
+	size_t requiredSoundSaveScratchBytes() const;
 
 	void voiceUnassigned(ModelStackWithSoundFlags* modelStack);
 	bool isSourceActiveCurrently(int32_t s, ParamManagerForTimeline* paramManager);
@@ -335,6 +354,10 @@ public:
 	virtual const char* getName() { return nullptr; }
 
 private:
+	deluge::fx_routing::SoundRoutingOwner* routingOwner_{};
+	Error readRoutingFromFile(Deserializer& reader);
+	Error installRoutingPatch(const deluge::fx_routing::Patch& patch);
+	Error cloneRoutingFrom(const Sound& other);
 	uint32_t getGlobalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Global param);
 	void recalculateFineTuner();
 	void recalculateModulatorTransposer(uint8_t m, ModelStackWithSoundFlags* modelStack);

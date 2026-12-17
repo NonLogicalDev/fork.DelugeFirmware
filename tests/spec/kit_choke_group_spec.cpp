@@ -118,7 +118,7 @@ describe kit_choke_group("Kit choke groups", $ {
 		JsonDeserializer supportedReader{reinterpret_cast<uint8_t*>(supportedRoot), sizeof(supportedRoot) - 1};
 		expect(deluge::song_load::readJsonRootFirmwareCompatibility(supportedReader)).to_equal(Error::NONE);
 
-		char futureRoot[] = R"({"firmwareVersion":"c1.3.1","earliestCompatibleFirmware":"nl-save-schema-3","chokeGroup":2})";
+		char futureRoot[] = R"({"firmwareVersion":"c1.3.1","earliestCompatibleFirmware":"nl-save-schema-5","chokeGroup":2})";
 		JsonDeserializer futureReader{reinterpret_cast<uint8_t*>(futureRoot), sizeof(futureRoot) - 1};
 		expect(deluge::song_load::readJsonRootFirmwareCompatibility(futureReader))
 		    .to_equal(Error::FILE_FIRMWARE_VERSION_TOO_NEW);

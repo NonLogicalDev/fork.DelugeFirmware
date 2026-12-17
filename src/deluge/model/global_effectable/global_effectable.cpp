@@ -1126,7 +1126,7 @@ ModFXType GlobalEffectable::getActiveModFXType(ParamManager* paramManager) {
 }
 
 Delay::State GlobalEffectable::createDelayWorkingState(ParamManager& paramManager, bool shouldLimitDelayFeedback,
-                                                       bool soundComingIn) {
+	                                                       bool soundComingIn, bool activateDelay) {
 
 	Delay::State delayWorkingState;
 	UnpatchedParamSet* unpatchedParams = paramManager.getUnpatchedParamSet();
@@ -1142,14 +1142,16 @@ Delay::State GlobalEffectable::createDelayWorkingState(ParamManager& paramManage
 	    getFinalParameterValueExp(paramNeutralValues[params::GLOBAL_DELAY_RATE],
 	                              cableToExpParamShortcut(unpatchedParams->getValue(params::UNPATCHED_DELAY_RATE)));
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
-	delay.setupWorkingState(delayWorkingState, timePerTickInverse, soundComingIn);
+	if (activateDelay) delay.setupWorkingState(delayWorkingState, timePerTickInverse, soundComingIn);
+	else delayWorkingState.doDelay = false;
 
 	return delayWorkingState;
 }
 
 void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buffer, int32_t* postFXVolume,
                                                     ParamManager* paramManager, const Delay::State& delayWorkingState,
-                                                    bool anySoundComingIn, q31_t verbAmount) {
+	                                                    bool anySoundComingIn, q31_t verbAmount,
+	                                                    const deluge::fx_routing::RenderContext* routing) {
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 
 	int32_t modFXRate =
@@ -1182,7 +1184,7 @@ void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buff
 	}
 
 	processFX(buffer, modFXTypeNow, modFXRate, modFXDepth, delayWorkingState, postFXVolume, paramManager,
-	          anySoundComingIn, verbAmount);
+	          anySoundComingIn, verbAmount, routing);
 }
 
 namespace modfx {

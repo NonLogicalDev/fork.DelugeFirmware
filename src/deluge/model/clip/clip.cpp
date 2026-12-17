@@ -17,6 +17,7 @@
 
 #include "model/clip/clip.h"
 #include "definitions_cxx.hpp"
+#include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/ui.h"
 #include "gui/views/automation_view.h"
@@ -24,6 +25,7 @@
 #include "io/debug/log.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
+#include "OSLikeStuff/timers_interrupts/timers_interrupts.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/clip_instance.h"
 #include "model/consequence/consequence_clip_begin_linear_record.h"
@@ -33,6 +35,7 @@
 #include "playback/mode/playback_mode.h"
 #include "playback/playback_handler.h"
 #include "processing/sound/sound_instrument.h"
+#include "processing/audio_output.h"
 #include "storage/storage_manager.h"
 #include <new>
 
@@ -40,7 +43,15 @@ namespace params = deluge::modulation::params;
 
 uint32_t loopRecordingCandidateRecentnessNextValue = 1;
 
+// A removed Clip can remain alive in Undo history. Give each object an ID
+// that survives unlink/relink but never recurs when its address is reused.
+static uint32_t nextRoutingSnapshotIdentity = 1;
+
 Clip::Clip(ClipType newType) : type(newType) {
+	ENTER_CRITICAL_SECTION();
+	if (nextRoutingSnapshotIdentity != UINT32_MAX)
+		routingSnapshotIdentity_ = nextRoutingSnapshotIdentity++;
+	EXIT_CRITICAL_SECTION();
 	soloingInSessionMode = false;
 	armState = ArmState::OFF;
 	activeIfNoSolo = true;
@@ -394,14 +405,30 @@ bool Clip::opportunityToBeginSessionLinearRecording(ModelStackWithTimelineCounte
 	*newOutputCreated = false;
 
 	if (playbackHandler.recording != RecordingMode::OFF && wantsToBeginLinearRecording(modelStack->song)) {
+		if (isPendingOverdub) {
+			*newOutputCreated = cloneOutput(modelStack);
+			bool customAudioRouting = false;
+			if (!*newOutputCreated && type == ClipType::AUDIO && willCloneOutputForOverdub()) {
+				ENTER_CRITICAL_SECTION();
+				customAudioRouting = static_cast<AudioOutput*>(output)->requiredSaveSchema()
+				                     == deluge::project_compatibility::LocalSaveSchema::FX_ROUTING;
+				EXIT_CRITICAL_SECTION();
+			}
+			if (customAudioRouting) {
+				// Never record a requested new track into the source when routing
+				// resources could not be prepared before the launch boundary.
+				cancelAnyArming();
+				static_cast<AudioClip*>(this)->routingOverdubRefused = true;
+				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NL_FX_UNAVAILABLE));
+				return false;
+			}
+		}
 
 		// Allow addition to existing Action - one might have already been created because
 		// note recorded slightly early just before end of count-in
 		Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
 
 		if (isPendingOverdub) {
-			*newOutputCreated = cloneOutput(modelStack);
-
 			if (action != nullptr) {
 				action->recordClipExistenceChange(modelStack->song, &modelStack->song->sessionClips, this,
 				                                  ExistenceChangeType::CREATE);

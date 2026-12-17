@@ -228,6 +228,8 @@ void RuntimeFeatureSettings::init() {
 	SetupOnOffSetting(settings[RuntimeFeatureSettingType::NLExternalStepMidiClips],
 	                  STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "externalStepMidiClips",
 	                  RuntimeFeatureStateToggle::Off);
+	SetupOnOffSetting(settings[RuntimeFeatureSettingType::NLFXRouting], STRING_FOR_COMMUNITY_FEATURE_NL_FX_ROUTING,
+	                  "nlFxRouting", RuntimeFeatureStateToggle::Off);
 }
 
 void RuntimeFeatureSettings::factoryReset(bool showPopup) {
@@ -248,8 +250,8 @@ void RuntimeFeatureSettings::factoryReset(bool showPopup) {
 	    backup, [&] { return f_rename(legacyBackup, kLegacyCommunityFile) == FR_OK; }, RUNTIME_FEATURE_SETTINGS_FILE);
 	if (files != ResetFilesResult::Success) {
 		display->displayPopup(l10n::get(files == ResetFilesResult::RecoveryNeeded
-		    ? l10n::String::STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP
-		    : l10n::String::STRING_FOR_COMMUNITY_RESET_FAILED));
+		    ? l10n::String::STRING_FOR_NL_FX_RESET_RESTORE
+		    : l10n::String::STRING_FOR_NL_FX_RESET_FAILED));
 		return;
 	}
 	if (showPopup) {

@@ -34,6 +34,8 @@
 #include "mem_functions.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/instrument_clip.h"
+#include "model/fx_routing/render_context.h"
+#include "processing/fx_routing/execute.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
 #include "modulation/knob.h"
@@ -42,6 +44,7 @@
 #include "processing/sound/sound.h"
 #include "storage/storage_manager.h"
 #include <algorithm>
+#include <limits>
 
 namespace params = deluge::modulation::params;
 
@@ -151,52 +154,346 @@ bool ModControllableAudio::hasTrebleAdjusted(ParamManager* paramManager) {
 
 void ModControllableAudio::processFX(std::span<StereoSample> buffer, ModFXType modFXType, int32_t modFXRate,
                                      int32_t modFXDepth, const Delay::State& delayWorkingState, int32_t* postFXVolume,
-                                     ParamManager* paramManager, bool anySoundComingIn, q31_t reverbSendAmount) {
+	                                     ParamManager* paramManager, bool anySoundComingIn, q31_t reverbSendAmount,
+	                                     const deluge::fx_routing::RenderContext* routing) {
 
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 
 	// Mod FX -----------------------------------------------------------------------------------
-	if (modFXType == ModFXType::GRAIN) {
+	if (routing && routing->processPreFX && !routing->dynamicPreFX) routing->processPreFX(routing->preFXOwner, buffer);
+	const auto legacyPreFX = [routing](const deluge::fx_routing::Plan* plan) {
+		return plan && (plan->legacyPreFXAtInput || plan->legacyPreFXWithBusModFX || routing->legacySound(plan));
+	};
+	const bool fullLegacy = !routing
+	    || (routing->transition->stage() == deluge::fx_routing::Transition::Stage::Stable
+	        && (!routing->transition->current() || routing->transition->current()->defaultRoute
+	            || routing->transition->current()->legacyModFxAtInput
+	            || (modFXType != ModFXType::GRAIN && (routing->transition->current()->legacyPreFXWithBusModFX
+	                                                       || routing->legacySound(routing->transition->current())))
+	            || (routing->legacySound(routing->transition->current()) && !routing->transition->current()->explicitReverb)));
+	if (fullLegacy && modFXType == ModFXType::GRAIN) {
 		processGrainFX(buffer, modFXRate, modFXDepth, postFXVolume, unpatchedParams, anySoundComingIn,
 		               reverbSendAmount);
 	}
-	else {
+	else if (fullLegacy) {
 		modfx.processModFX(buffer, modFXType, modFXRate, modFXDepth, postFXVolume, unpatchedParams, anySoundComingIn);
 	}
 
+	if (!routing) {
+		processEqualizer(buffer, paramManager);
+		delay.process(buffer, delayWorkingState);
+		return;
+	}
+
+	using namespace deluge::fx_routing;
+	Delay::State segmentState = delayWorkingState;
+	auto& transition = *routing->transition;
+	const bool legacyGrainWholeBlock = modFXType == ModFXType::GRAIN && buffer.size() <= SSI_TX_BUFFER_NUM_SAMPLES
+	    && transition.stage() == Transition::Stage::Stable && transition.current()
+	    && (transition.current()->legacyPreFXWithBusModFX || routing->legacySound(transition.current()));
+#if defined(DELUGE_TEST_FORCE_GENERAL_FX_DEFAULT)
+	constexpr bool forceGeneralDefault = true;
+#else
+	constexpr bool forceGeneralDefault = false;
+#endif
+	for (size_t offset = 0; offset < buffer.size();) {
+		const size_t count = transition.limit(std::min(buffer.size() - offset, size_t{SSI_TX_BUFFER_NUM_SAMPLES}));
+		auto segment = buffer.subspan(offset, count);
+		const Plan* active = transition.current();
+		if ((!active || active->modRoute == TailRoute::Fed) && anySoundComingIn)
+			transition.combRemaining = kModFXBufferSize;
+		const Plan* wanted = active ? active : &canonicalPlan();
+		const auto hasCompressor = [](const Plan* plan) {
+			if (!plan || plan->defaultRoute) return true;
+			for (unsigned i = 0; i < plan->count; ++i) if (plan->instructions[i].op == Op::Compressor) return true;
+			return false;
+		};
+		auto segmentRouting = *routing;
+		segmentRouting.compressorWindowFrames = buffer.size() - offset;
+		if (transition.stage() == Transition::Stage::FadeOut && hasCompressor(active)
+		    && !hasCompressor(transition.pending())) segmentRouting.compressorWindowFrames = count;
+		if (routing->dynamicPreFX && (!active || legacyPreFX(active)
+		    || (!active->explicitPreFX && routing->domain == RoutingState::Domain::Audio))) {
+			if (routing->processPreFXStage) {
+				int32_t branchVolume = *postFXVolume;
+				for (auto stage : {PreFXStage::Saturation, PreFXStage::Filters, PreFXStage::BitReduction})
+					routing->processPreFXStage(routing->preFXOwner, stage, segment, &branchVolume);
+			}
+			else std::fill(segment.begin(), segment.end(), StereoSample{});
+		}
+		if (!fullLegacy && (!active || active->defaultRoute))
+			processRoutedModFX(segment, modFXType, modFXRate, modFXDepth, *postFXVolume,
+			                   paramManager, anySoundComingIn, reverbSendAmount, offset);
+		if (*routing->lastGainPlan != wanted) {
+			routing->gains->sync(*wanted);
+			*routing->lastGainPlan = wanted;
+		}
+		const bool defaultReady = (!active || active->defaultRoute) && routing->gains->settled();
+		const bool hasGraphScratch = routing->scratch.size() >= (wanted->buffers - 1) * SSI_TX_BUFFER_NUM_SAMPLES;
+		if (useLegacyDefault(defaultReady, forceGeneralDefault, hasGraphScratch)) {
+			processEqualizer(segment, paramManager);
+			delay.process(segment, segmentState);
+		}
+		else renderFXGraph(segment, segmentState, paramManager, *wanted, routing->scratch, *routing->gains,
+		                   modFXType, modFXRate, modFXDepth, postFXVolume, anySoundComingIn, reverbSendAmount,
+		                   fullLegacy && (wanted->legacyModFxAtInput || wanted->legacyPreFXWithBusModFX
+		                                  || routing->legacySound(wanted)), offset,
+		                   routing->reverbBuffer ? routing->reverbBuffer + offset : nullptr, transition, segmentRouting,
+		                   legacyGrainWholeBlock);
+		// The legacy route owns its fixed Stutter stage. Custom graphs must contain
+		// the module to run it, so it cannot also run after the graph.
+		if (!active || active->defaultRoute) processStutter(segment, paramManager, false);
+		// After all readers finish, borrow one scratch span for inaudible tails.
+		// Do not feed the dry track into a disconnected effect.
+		const auto delayRoute = active ? active->delayRoute : TailRoute::Fed;
+		const auto modRoute = active && !active->defaultRoute ? active->modRoute : TailRoute::Fed;
+		const auto stutterRoute = active && !active->defaultRoute ? active->stutterRoute : TailRoute::Fed;
+		if (routing->scratch.size() >= count) {
+			auto silence = routing->scratch.first(count);
+			if (stutterRoute == TailRoute::Hidden && stutterer.isStuttering(this)) {
+				std::fill(silence.begin(), silence.end(), StereoSample{});
+				processStutter(silence, paramManager, false);
+			}
+			if (delayRoute == TailRoute::Hidden && !transition.delayTail.asleep() && segmentState.doDelay) {
+				std::fill(silence.begin(), silence.end(), StereoSample{});
+				delay.process(silence, segmentState);
+			}
+			if (modRoute == TailRoute::Hidden && !transition.modTail.asleep() && modFXType != ModFXType::NONE) {
+				std::fill(silence.begin(), silence.end(), StereoSample{});
+				processRoutedModFX(silence, modFXType, modFXRate, modFXDepth, *postFXVolume, paramManager,
+				                   modFXType != ModFXType::GRAIN, 0, offset, {}, true);
+			}
+		}
+		if (transition.delayTail.advance(delayRoute, count)) {
+			delay.discardBuffers();
+			segmentState.doDelay = false;
+		}
+		const auto retireMod = [&] {
+			if (grainFX) grainFX->retireRoutingTail();
+			else modfx.resetMemory();
+			transition.combRemaining = 0;
+		};
+		if (transition.modTail.advance(modRoute, count)) retireMod();
+		const auto retireStutter = [&] {
+			if (!stutterer.isStuttering(this)) return;
+			stutterer.endStutterAndRestoreValue();
+			exitUIMode(UI_MODE_STUTTERING);
+		};
+		transition.stutterTail.advance(stutterRoute, count);
+		if (transition.stutterTail.asleep()) retireStutter();
+		applyTransitionGain(segment, transition);
+		// A Bus module replaces the implicit track send, including when it is
+		// disconnected. Choose per segment because a route may switch mid-block.
+		const int32_t normalReverbAmount = routing->normalReverb(reverbSendAmount);
+		if (routing->reverbBuffer && normalReverbAmount != 0 && (!active || (!active->explicitReverb && !active->legacyOutputStages))) {
+			// A custom graph already contains its level changes. Match an explicit send from Output.
+			const int32_t sendVolume = (!active || active->defaultRoute || legacyPreFX(active)) ? *postFXVolume : (1 << 27);
+			const int32_t amount = multiply_32x32_rshift32(sendVolume, normalReverbAmount) << 5;
+			for (size_t i = 0; i < segment.size(); ++i)
+				routing->reverbBuffer[offset + i] += multiply_32x32_rshift32(segment[i].l + segment[i].r, amount) << 1;
+		}
+		if (!active || active->defaultRoute) {
+			if (routing->domain == RoutingState::Domain::Audio && routing->captureRecorder)
+				routing->captureRecorder(routing->outputStageOwner, segment);
+			if (routing->processLevelPan) routing->processLevelPan(routing->outputStageOwner, segment, transition.graphMode(), offset);
+			if (routing->processCompressor) routing->processCompressor(routing->outputStageOwner, segment, segmentRouting.compressorWindowFrames);
+			if (routing->domain == RoutingState::Domain::Sound && routing->captureRecorder)
+				routing->captureRecorder(routing->outputStageOwner, segment);
+		}
+		else if (!active->explicitRecorder && routing->captureRecorder)
+			routing->captureRecorder(routing->outputStageOwner, segment);
+		offset += count;
+		if (transition.atSwitch()) {
+			const auto* next = transition.pending();
+			const bool previousDelay = Transition::usesDelay(transition.current());
+			const bool nextDelay = Transition::usesDelay(transition.pending());
+			if (previousDelay != nextDelay) {
+				const bool activate = nextDelay && segmentState.delayFeedbackAmount >= 256;
+				if (routing->delayHandoff->adopt(delay, routing->generation, activate) != DelayHandoff::Result::Applied) {
+					transition.rejectSwitch();
+					continue;
+				}
+				if (activate) {
+					delay.repeatsUntilAbandon = 1;
+					delay.setupWorkingState(segmentState, playbackHandler.getTimePerInternalTickInverse(true),
+					                        anySoundComingIn && Transition::feedsDelay(next));
+				}
+				else segmentState.doDelay = false;
+			}
+			if (next && !next->defaultRoute) {
+				if (modRoute != TailRoute::Absent && next->modRoute == TailRoute::Absent) retireMod();
+				if (stutterRoute != TailRoute::Absent && next->stutterRoute == TailRoute::Absent) retireStutter();
+			}
+		}
+		transition.finishSegment();
+	}
+	if (stutterer.isStuttering(this)) stutterer.finishBlock();
+}
+
+void ModControllableAudio::renderFXGraph(std::span<StereoSample> buffer, const Delay::State& delayWorkingState,
+                                         ParamManager* paramManager, const deluge::fx_routing::Plan& plan,
+                                         std::span<StereoSample> scratch, deluge::fx_routing::GainRamps& gains,
+                                         ModFXType modFXType, int32_t rate, int32_t depth, int32_t* postFXVolume,
+                                         bool anySoundComingIn, q31_t reverbSendAmount, bool modFXAlreadyProcessed,
+                                         uint32_t reverbOffset, int32_t* reverbBuffer,
+                                         deluge::fx_routing::Transition& transition,
+                                         const deluge::fx_routing::RenderContext& routing, bool legacyGrainWholeBlock) {
+	const bool preFXAlreadyProcessed = plan.legacyPreFXAtInput || plan.legacyPreFXWithBusModFX || routing.legacySound(&plan);
+	if (plan.explicitPreFX && !routing.processPreFXStage) {
+		std::fill(buffer.begin(), buffer.end(), StereoSample{});
+		return;
+	}
+	if ((plan.explicitLevelPan && !routing.processLevelPan) || (plan.explicitCompressor && !routing.processCompressor)
+	    || (plan.explicitRecorder && !routing.captureRecorder)) {
+		std::fill(buffer.begin(), buffer.end(), StereoSample{}); return;
+	}
+	if (!reverbBuffer) {
+		for (unsigned i = 0; i < plan.count; ++i) {
+			if (plan.instructions[i].op == deluge::fx_routing::Op::ReverbBus) {
+				std::fill(buffer.begin(), buffer.end(), StereoSample{});
+				return;
+			}
+		}
+	}
+	if (!deluge::fx_routing::execute(plan, buffer, scratch, gains,
+	    [&](auto audio, const deluge::fx_routing::ControlRuntime* control) {
+	        processEqualizer(audio, paramManager, control);
+	    },
+	    [&](auto audio, auto wet) {
+	        // An upstream tail can still feed Delay after the dry source was unplugged.
+	        if (plan.delayRoute == deluge::fx_routing::TailRoute::Draining && delayWorkingState.doDelay
+	            && std::any_of(audio.begin(), audio.end(), [](auto s) { return s.l || s.r; }))
+	            delay.setTimeToAbandon(delayWorkingState);
+	        delay.process(audio, delayWorkingState, wet);
+	    },
+	    [&](auto audio) { processStutter(audio, paramManager, false); },
+	    [&](auto audio, auto wet) {
+	        if (modFXAlreadyProcessed) return;
+	        if (plan.modRoute == deluge::fx_routing::TailRoute::Draining) {
+	            const bool input = std::any_of(audio.begin(), audio.end(), [](auto s) { return s.l || s.r; });
+	            if (modFXType == ModFXType::GRAIN) {
+	                processRoutedModFX(audio, modFXType, rate, depth, *postFXVolume, paramManager,
+	                                   input, reverbSendAmount, reverbOffset, wet, true);
+	                return;
+	            }
+	            // Comb effects normally bypass silent input. Run until a full buffer
+	            // passes without a meaningful output, including gaps between echoes.
+	            if (input) transition.combRemaining = kModFXBufferSize;
+	            if (!transition.combRemaining) return;
+	            processRoutedModFX(audio, modFXType, rate, depth, *postFXVolume, paramManager,
+	                               true, reverbSendAmount, reverbOffset, wet, true);
+	            if (std::any_of(audio.begin(), audio.end(), [](auto s) {
+	                    return s.l > 64 || s.l < -64 || s.r > 64 || s.r < -64;
+	                })) transition.combRemaining = kModFXBufferSize;
+	            else transition.combRemaining -= std::min<size_t>(transition.combRemaining, audio.size());
+	            return;
+	        }
+	        if (legacyGrainWholeBlock)
+	            processGrainFX(audio, rate, depth, postFXVolume, paramManager->getUnpatchedParamSet(), anySoundComingIn,
+	                           reverbSendAmount, reverbOffset, wet, true);
+	        else processRoutedModFX(audio, modFXType, rate, depth, *postFXVolume, paramManager,
+	                                anySoundComingIn, reverbSendAmount, reverbOffset, wet, true);
+	    },
+	    [&](auto audio) {
+	        const bool legacySend = plan.legacyPreFXAtInput || plan.legacyPreFXWithBusModFX || routing.legacySound(&plan);
+	        const int32_t sendVolume = legacySend ? *postFXVolume : (1 << 27);
+	        int32_t send = routing.normalReverb(reverbSendAmount);
+	        if (routing.control) {
+	            const int64_t offset = routing.control->apply(0, deluge::fx_routing::Port::ReverbAmount);
+	            send = std::clamp<int64_t>(send + ((send * offset) >> 31), 0, INT32_MAX);
+	        }
+	        const int32_t amount = multiply_32x32_rshift32(sendVolume, send) << 5;
+	        for (auto& sample : audio) sample = {multiply_32x32_rshift32(sample.l + sample.r, amount) << 1, 0};
+	    },
+	    [&](auto audio) {
+	        auto fade = transition.fadeCursor();
+	        for (size_t i = 0; i < audio.size(); ++i)
+	            reverbBuffer[i] += static_cast<int32_t>((static_cast<int64_t>(audio[i].l) * fade.nextGain()) >> 16);
+	    },
+	    [&](auto audio) { if (!preFXAlreadyProcessed) { int32_t volume = *postFXVolume; routing.processPreFXStage(routing.preFXOwner, deluge::fx_routing::PreFXStage::Saturation, audio, &volume); } },
+	    [&](auto audio) { if (!preFXAlreadyProcessed) { int32_t volume = *postFXVolume; routing.processPreFXStage(routing.preFXOwner, deluge::fx_routing::PreFXStage::Filters, audio, &volume); } },
+	    [&](auto audio) { if (!preFXAlreadyProcessed) { int32_t volume = *postFXVolume; routing.processPreFXStage(routing.preFXOwner, deluge::fx_routing::PreFXStage::BitReduction, audio, &volume); } },
+	    [&](auto audio) {
+	        // In the fixed order the send precedes Level/Pan. The finished output already includes that gain.
+	        const int32_t send = routing.normalReverb(reverbSendAmount);
+	        if (plan.legacyOutputStages && !plan.explicitReverb && reverbBuffer && send) {
+	            const int32_t amount = multiply_32x32_rshift32(*postFXVolume, send) << 5;
+	            auto fade = transition.fadeCursor();
+	            for (size_t i = 0; i < audio.size(); ++i) {
+	                const int32_t wet = multiply_32x32_rshift32(audio[i].l + audio[i].r, amount) << 1;
+	                reverbBuffer[i] += static_cast<int32_t>((static_cast<int64_t>(wet) * fade.nextGain()) >> 16);
+	            }
+	        }
+	        routing.processLevelPan(routing.outputStageOwner, audio, transition.graphMode(), reverbOffset);
+	    },
+	    [&](auto audio) { routing.processCompressor(routing.outputStageOwner, audio, routing.compressorWindowFrames); },
+	    [&](auto audio) { routing.captureRecorder(routing.outputStageOwner, audio); }, routing.control)) {
+		// Publication reserves scratch first. Fail closed if that invariant is broken.
+		std::fill(buffer.begin(), buffer.end(), StereoSample{});
+	}
+}
+
+void ModControllableAudio::processRoutedModFX(std::span<StereoSample> buffer, ModFXType type, int32_t rate,
+                                              int32_t depth, int32_t postFXVolume, ParamManager* paramManager,
+                                              bool anySoundComingIn, q31_t reverbSendAmount, uint32_t reverbOffset,
+                                              std::span<StereoSample> reverbOutput, bool graphReverb) {
+	int32_t adjusted = postFXVolume;
+	auto* params = paramManager->getUnpatchedParamSet();
+	if (type == ModFXType::GRAIN)
+		processGrainFX(buffer, rate, depth, &adjusted, params, anySoundComingIn, reverbSendAmount, reverbOffset,
+		               reverbOutput, graphReverb);
+	else
+		modfx.processModFX(buffer, type, rate, depth, &adjusted, params, anySoundComingIn);
+	if (postFXVolume <= 0 || adjusted == postFXVolume) return;
+	const int64_t gain = std::clamp<int64_t>((static_cast<int64_t>(adjusted) * (int64_t{1} << 27)) / postFXVolume, 0, INT32_MAX);
+	for (auto& sample : buffer) {
+		sample.l = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.l) * gain) >> 27, INT32_MIN, INT32_MAX));
+		sample.r = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.r) * gain) >> 27, INT32_MIN, INT32_MAX));
+	}
+}
+
+void ModControllableAudio::processEqualizer(std::span<StereoSample> buffer, ParamManager* paramManager,
+                                           const deluge::fx_routing::ControlRuntime* control) {
+	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 	// EQ -------------------------------------------------------------------------------------
-	bool thisDoBass = hasBassAdjusted(paramManager);
-	bool thisDoTreble = hasTrebleAdjusted(paramManager);
+	// Use the same parameter value for the band-enable decision and its gain.
+	using deluge::fx_routing::Port;
+	auto value = [&](auto param, Port port) {
+		const int32_t base = unpatchedParams->getValue(param);
+		return control ? control->apply(base, port) : base;
+	};
+	const int32_t bassValue = value(params::UNPATCHED_BASS, Port::EqualizerBass);
+	const int32_t trebleValue = value(params::UNPATCHED_TREBLE, Port::EqualizerTreble);
+	bool thisDoBass = bassValue != 0;
+	bool thisDoTreble = trebleValue != 0;
 
 	// Bass. No-change represented by 0. Off completely represented by -536870912
-	int32_t positive = (unpatchedParams->getValue(params::UNPATCHED_BASS) >> 1) + 1073741824;
+	int32_t positive = (bassValue >> 1) + 1073741824;
 	int32_t bassAmount = (multiply_32x32_rshift32_rounded(positive, positive) << 1) - 536870912;
 
 	// Treble. No-change represented by 536870912
-	positive = (unpatchedParams->getValue(params::UNPATCHED_TREBLE) >> 1) + 1073741824;
+	positive = (trebleValue >> 1) + 1073741824;
 	int32_t trebleAmount = multiply_32x32_rshift32_rounded(positive, positive) << 1;
 
 	if (thisDoBass || thisDoTreble) {
 
 		if (thisDoBass) {
-			bassFreq = getExp(120000000, (unpatchedParams->getValue(params::UNPATCHED_BASS_FREQ) >> 5) * 6);
+			bassFreq = getExp(120000000, (value(params::UNPATCHED_BASS_FREQ, Port::EqualizerBassFreq) >> 5) * 6);
 		}
 
 		if (thisDoTreble) {
-			trebleFreq = getExp(700000000, (unpatchedParams->getValue(params::UNPATCHED_TREBLE_FREQ) >> 5) * 6);
+			trebleFreq = getExp(700000000, (value(params::UNPATCHED_TREBLE_FREQ, Port::EqualizerTrebleFreq) >> 5) * 6);
 		}
 
 		for (StereoSample& sample : buffer) {
 			doEQ(thisDoBass, thisDoTreble, &sample.l, &sample.r, bassAmount, trebleAmount);
 		}
 	}
-
-	// Delay ----------------------------------------------------------------------------------
-	delay.process(buffer, delayWorkingState);
 }
 void ModControllableAudio::processGrainFX(std::span<StereoSample> buffer, int32_t modFXRate, int32_t modFXDepth,
                                           int32_t* postFXVolume, UnpatchedParamSet* unpatchedParams,
-                                          bool anySoundComingIn, q31_t verbAmount) {
+                                          bool anySoundComingIn, q31_t verbAmount, uint32_t reverbOffset,
+                                          std::span<StereoSample> reverbOutput, bool graphReverb) {
 	// this shouldn't be possible but just in case
 	if (anySoundComingIn && !grainFX) [[unlikely]] {
 		enableGrain();
@@ -207,7 +504,8 @@ void ModControllableAudio::processGrainFX(std::span<StereoSample> buffer, int32_
 		grainFX->processGrainFX(buffer, modFXRate, modFXDepth,
 		                        unpatchedParams->getValue(params::UNPATCHED_MOD_FX_OFFSET),
 		                        unpatchedParams->getValue(params::UNPATCHED_MOD_FX_FEEDBACK), postFXVolume,
-		                        anySoundComingIn, currentSong->calculateBPM(), reverbSendAmountAndPostFXVolume);
+		                        anySoundComingIn, currentSong->calculateBPM(), reverbSendAmountAndPostFXVolume, reverbOffset,
+		                        reverbOutput, graphReverb);
 	}
 }
 
@@ -1311,10 +1609,10 @@ void ModControllableAudio::beginStutter(ParamManagerForTimeline* paramManager) {
 	}
 }
 
-void ModControllableAudio::processStutter(std::span<StereoSample> buffer, ParamManager* paramManager) {
+void ModControllableAudio::processStutter(std::span<StereoSample> buffer, ParamManager* paramManager, bool finishBlock) {
 	if (stutterer.isStuttering(this)) {
 		stutterer.processStutter(buffer, paramManager, currentSong->getInputTickMagnitude(),
-		                         playbackHandler.getTimePerInternalTickInverse());
+		                         playbackHandler.getTimePerInternalTickInverse(), finishBlock);
 	}
 }
 

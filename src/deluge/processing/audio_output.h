@@ -19,8 +19,13 @@
 
 #include "definitions_cxx.hpp"
 #include "gui/ui/ui.h"
+#include "model/fx_routing/routing_state.h"
 #include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/output.h"
+#include "processing/fx_routing/delay_handoff.h"
+#include "processing/fx_routing/transition.h"
+#include "processing/fx_routing/overdub_reservation.h"
+#include "processing/fx_routing/audio_routing_owner.h"
 #include "modulation/envelope.h"
 #include "util/container/enum_to_string_map.hpp"
 
@@ -60,11 +65,88 @@ public:
 	uint8_t* getModKnobMode() override { return &modKnobMode; }
 
 	void cutAllSound() override;
+	void clearRuntimeFXState() override;
 	void getThingWithMostReverb(Sound** soundWithMostReverb, ParamManagerForTimeline** paramManagerWithMostReverb,
 	                            Kit** kitWithMostReverb, int32_t* highestReverbAmountFound);
 
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
+	[[nodiscard]] deluge::project_compatibility::LocalSaveSchema requiredSaveSchema() const override;
+	deluge::fx_routing::Error setRoutingPatch(const deluge::fx_routing::Patch& patch, bool unpublished = false);
+	class PreparedRoutingEdit {
+	public:
+		PreparedRoutingEdit() = default;
+		PreparedRoutingEdit(const PreparedRoutingEdit&) = delete;
+		PreparedRoutingEdit& operator=(const PreparedRoutingEdit&) = delete;
+		~PreparedRoutingEdit();
+		bool canCommit() const;
+		deluge::fx_routing::Error commit();
+	private:
+		friend class AudioOutput;
+		deluge::fx_routing::Patch patch_{};
+		deluge::fx_routing::Plan plan_{};
+		deluge::fx_routing::DelayHandoff handoffSlot_{};
+		AudioOutput* owner_{};
+		Song* song_{};
+		Clip* clip_{};
+		StereoSample* scratch_{};
+		deluge::fx_routing::RoutingState::Storage* storage_{};
+		deluge::fx_routing::RoutingRetirement* retirement_{};
+		uint32_t rate_{}, generation_{};
+		uint64_t identity_{};
+		bool handoff_{}, live_{}, rendered_{}, unpublished_{}, activation_{}, enable_{};
+	};
+	deluge::fx_routing::Error prepareRoutingPatch(const deluge::fx_routing::Patch& patch,
+	                                              PreparedRoutingEdit& prepared, bool unpublished = false);
+	deluge::fx_routing::Error prepareRoutingActivation(bool enabled, PreparedRoutingEdit& prepared);
+	std::span<StereoSample> routingScratch();
+	uint32_t routingDelayRateSnapshot();
+	void serviceRoutingResources();
+	static void reclaimRetiredRoutingResources();
+	// Calls that acquire or inspect this pointer must hold audio exclusion. A
+	// registry pin protects the owner across yields, never this AudioOutput.
+	static deluge::fx_routing::AudioRoutingRegistry& routingOwnerRegistry();
+	deluge::fx_routing::AudioRoutingOwner* routingOwnerLocked() const { return routingOwner_; }
+	// A null Song attaches an unpublished load target offline; otherwise the
+	// caller has already linked this Output into the supplied Song.
+	bool attachRoutingOwnerLocked(deluge::fx_routing::AudioRoutingOwner* owner, Song* song = nullptr);
+	bool routingOwnerJoinSongLocked(Song* song);
+	bool routingOwnerLeaveSongLocked(Song* song);
+	void routingOwnerInvalidateMembershipLocked();
+	uint32_t routingMembershipSnapshotLocked() const { return routingMembershipEpoch_; }
+	bool routingMembershipCurrentLocked(uint32_t epoch, const Song* song) const {
+		return epoch != UINT32_MAX && epoch == routingMembershipEpoch_ && !routingMembershipInvalid_
+		       && song && routingSong_ == song;
+	}
+	// Selected-target callers validate and pin under one bounded exclusion. A
+	// returned owner must be unpinned under the same exclusion after use.
+	static deluge::fx_routing::AudioRoutingOwner* pinSelectedRoutingOwnerLocked(
+	    Song* expectedSong, Clip* expectedClip, AudioOutput* expectedOutput, uint64_t expectedIdentity);
+	static bool attachSelectedRoutingOwnerLocked(Song* expectedSong, Clip* expectedClip,
+	                                             AudioOutput* expectedOutput, uint64_t expectedIdentity, uint32_t expectedMembership,
+	                                             deluge::fx_routing::AudioRoutingOwner* owner);
+	// Source must be independent of a live Output throughout this call. Result
+	// is unpublished; its caller must attach it or discard it after validation.
+	static deluge::fx_routing::Error prepareUnpublishedRoutingOwner(
+	    const deluge::fx_routing::Patch& detachedPatch, bool enabled,
+	    deluge::fx_routing::AudioRoutingOwner*& result);
+	// Caller holds a registry pin on owner for the whole call and owns an
+	// independent patch. A removed track is detected before every dereference.
+	static deluge::fx_routing::Error applyPinnedRoutingPatch(
+	    Song* expectedSong, deluge::fx_routing::AudioRoutingOwner& owner,
+	    const deluge::fx_routing::Patch& detachedPatch);
+	// Caller pins both owners before entry. Copies via a detached snapshot and
+	// never publishes a partial edit when source or destination changes.
+	static deluge::fx_routing::Error copyPinnedRoutingPatch(
+	    Song* expectedSong, deluge::fx_routing::AudioRoutingOwner& source,
+	    deluge::fx_routing::AudioRoutingOwner& destination);
+	// Caller holds a registry pin for the full call; service may allocate or
+	// free and must run outside audio exclusion and the audio callback.
+	static void servicePinnedRoutingOwner(deluge::fx_routing::AudioRoutingOwner& owner);
+	bool graphPlaybackEnabled() const;
+	bool takeOverdubRouting(AudioOutput& source);
+	[[gnu::noinline]] bool takeLegacyOverdubRouting(AudioOutput& source);
+	deluge::fx_routing::RoutingState fxRouting;
 	void deleteBackedUpParamManagers(Song* song) override;
 	bool setActiveClip(ModelStackWithTimelineCounter* modelStack,
 	                   PgmChangeSend maySendMIDIPGMs = PgmChangeSend::ONCE) override;
@@ -87,6 +169,21 @@ public:
 	char const* getXMLTag() override { return "audioTrack"; }
 
 	Envelope envelope;
+	deluge::fx_routing::AudioRoutingOwner* routingOwner_{};
+	Song* routingSong_{};
+	uint32_t routingMembershipEpoch_{};
+	bool routingMembershipInvalid_{};
+	StereoSample* fxRoutingScratch_{};
+	deluge::fx_routing::DelayHandoff fxDelayHandoff_{};
+	deluge::fx_routing::Transition fxTransition_{};
+	deluge::fx_routing::GainRamps fxGainRamps_{};
+	const deluge::fx_routing::Plan* fxGainPlan_{};
+	uint32_t fxRoutingGeneration_{};
+	uint64_t fxIdentity_{};
+	bool fxRendered_{};
+	deluge::fx_routing::OverdubReservationSlot fxOverdubReserve_{};
+	deluge::fx_routing::OverdubReservation* fxConsumedReserve_{};
+	deluge::fx_routing::RoutingRetirement* fxRetirement_{};
 
 	int32_t amplitudeLastTime;
 

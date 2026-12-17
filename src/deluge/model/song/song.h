@@ -305,6 +305,7 @@ public:
 	                                                        ParamManager* stealInto = nullptr);
 	void backUpParamManager(ModControllableAudio* modControllable, Clip* clip, ParamManagerForTimeline* paramManager,
 	                        bool shouldStealExpressionParamsToo = false);
+	bool snapshotBackedUpDelayRateLocked(ModControllableAudio* modControllable, int32_t& rawRate);
 	void moveInstrumentToHibernationList(Instrument* instrument);
 	void deleteOrHibernateOutputIfNoClips(Output* output);
 	void removeInstrumentFromHibernationList(Instrument* instrument);

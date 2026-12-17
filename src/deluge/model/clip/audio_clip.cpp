@@ -19,6 +19,7 @@
 #include "clip.h"
 #include "definitions_cxx.hpp"
 #include "dsp/timestretch/time_stretcher.h"
+#include "gui/ui/fx_routing_editor.h"
 #include "gui/views/automation_view.h"
 #include "gui/waveform/waveform_renderer.h"
 #include "io/debug/log.h"
@@ -65,6 +66,7 @@ AudioClip::AudioClip() : Clip(ClipType::AUDIO) {
 }
 
 AudioClip::~AudioClip() {
+	fxRoutingEditor.invalidateClip(this);
 	if (recorder) {
 		FREEZE_WITH_ERROR("E278");
 	}
@@ -306,6 +308,14 @@ bool AudioClip::cloneOutput(ModelStackWithTimelineCounter* modelStack) {
 
 	AudioOutput* newOutput = modelStack->song->createNewAudioOutput();
 	if (!newOutput) {
+		return false;
+	}
+	// Allocate routing resources before cloneFrom changes the source monitoring mode.
+	auto* sourceOutput = static_cast<AudioOutput*>(output);
+	const bool routingReady = newOutput->takeOverdubRouting(*sourceOutput);
+	if (!routingReady) {
+		modelStack->song->removeOutputFromMainList(newOutput);
+		modelStack->song->deleteOutput(newOutput);
 		return false;
 	}
 

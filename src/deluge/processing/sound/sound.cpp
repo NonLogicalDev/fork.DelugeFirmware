@@ -33,6 +33,11 @@
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
 #include "model/clip/instrument_clip.h"
+#include "model/fx_routing/render_context.h"
+#include "processing/fx_routing/sound_routing_owner.h"
+#include "processing/fx_routing/output_level.h"
+#include "processing/fx_routing/sound_retirement_generation.h"
+#include "OSLikeStuff/timers_interrupts/timers_interrupts.h"
 #include "model/instrument/kit.h"
 #include "model/model_stack.h"
 #include "model/sample/sample.h"
@@ -56,6 +61,8 @@
 #include "processing/sound/sound_instrument.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/flash_storage.h"
+#include "storage/fx_routing_codec.h"
+#include "storage/save_scratch.h"
 #include "storage/multi_range/multi_wave_table_range.h"
 #include "storage/multi_range/multisample_range.h"
 #include "storage/storage_manager.h"
@@ -84,6 +91,119 @@ constexpr Patcher::Config kPatcherConfigForSound = {
     .endParams = params::kNumParams,
     .globality = GLOBALITY_GLOBAL,
 };
+
+namespace {
+bool soundRoutingAudioBusy() { return AudioEngine::audioRoutineLocked; }
+deluge::fx_routing::SoundRetirementGeneration soundRetirementGeneration{};
+deluge::fx_routing::SoundRoutingOwner::RetirementQueue retiredSoundRouting{
+    soundRoutingAudioBusy, ENTER_CRITICAL_SECTION, EXIT_CRITICAL_SECTION};
+deluge::fx_routing::SoundRoutingOwner::ServiceQueue soundRoutingService{
+    soundRoutingAudioBusy, ENTER_CRITICAL_SECTION, EXIT_CRITICAL_SECTION};
+}
+
+Sound::~Sound() {
+	ENTER_CRITICAL_SECTION();
+	soundRetirementGeneration.beginListChangeLocked();
+	if (routingOwner_) {
+		auto* owner = routingOwner_;
+		routingOwner_ = nullptr;
+		if (!retiredSoundRouting.retireLocked(*owner, &delay)) FREEZE_WITH_ERROR("SFXR");
+	}
+	EXIT_CRITICAL_SECTION();
+	std::erase(AudioEngine::sounds, this);
+	ENTER_CRITICAL_SECTION();
+	soundRetirementGeneration.endListChangeLocked();
+	EXIT_CRITICAL_SECTION();
+}
+
+bool Sound::attachRoutingOwner(deluge::fx_routing::SoundRoutingOwner* owner) {
+	if (!owner) return false;
+	ENTER_CRITICAL_SECTION();
+	const bool accepted = attachRoutingOwnerLocked(owner);
+	EXIT_CRITICAL_SECTION();
+	return accepted;
+}
+
+bool Sound::attachRoutingOwnerLocked(deluge::fx_routing::SoundRoutingOwner* owner) {
+	if (!owner || routingOwner_ || AudioEngine::audioRoutineLocked || !owner->markAttached()) return false;
+	routingOwner_ = owner;
+	return true;
+}
+
+uint32_t Sound::routingRetirementGeneration() {
+	return soundRetirementGeneration.snapshot();
+}
+
+bool Sound::routingRetirementGenerationIsCurrent(uint32_t previous) {
+	return soundRetirementGeneration.current(previous);
+}
+
+void Sound::reclaimRetiredRoutingOwners() { retiredSoundRouting.reclaimQuiescent(); }
+void Sound::serviceRoutingOwners() { soundRoutingService.serviceQuiescent(); }
+
+deluge::project_compatibility::LocalSaveSchema Sound::requiredSoundSaveSchema() const {
+	using deluge::project_compatibility::LocalSaveSchema;
+	return routingOwner_ && routingOwner_->hasCustomPatch() ? LocalSaveSchema::SOUND_FX_ROUTING : LocalSaveSchema::NONE;
+}
+
+uint32_t Sound::routingDelayRateSnapshot() const {
+	return delay.effectiveRate(paramFinalValues[params::GLOBAL_DELAY_RATE - params::FIRST_GLOBAL],
+	                           playbackHandler.getTimePerInternalTickInverse(true));
+}
+
+Error Sound::readRoutingFromFile(Deserializer& reader) {
+	using namespace deluge::fx_routing;
+	// Deserialization and edit preparation are large; keep them off the load call stack.
+	void* patchMemory = GeneralMemoryAllocator::get().allocExternal(sizeof(Patch));
+	if (!patchMemory) return ::Error::INSUFFICIENT_RAM;
+	auto* patch = new (patchMemory) Patch{};
+	::Error result = readRouting(reader, *patch, RoutingState::Domain::Sound);
+	if (result == ::Error::NONE) result = installRoutingPatch(*patch);
+	patch->~Patch();
+	delugeDealloc(patchMemory);
+	return result;
+}
+
+Error Sound::installRoutingPatch(const deluge::fx_routing::Patch& patch) {
+	using namespace deluge::fx_routing;
+	if (RoutingState::isCanonical(patch, RoutingState::Domain::Sound)) return ::Error::NONE;
+	SoundRoutingOwner::Allocator allocator{
+	    [](size_t size) { return GeneralMemoryAllocator::get().allocExternal(size); },
+	    [](void* memory) { delugeDealloc(memory); }};
+	constexpr size_t scratchBytes = (kMaxBuffers - 1) * SSI_TX_BUFFER_NUM_SAMPLES * sizeof(StereoSample);
+	SoundRoutingOwner* owner = nullptr;
+	auto status = SoundRoutingOwner::createPreparedForLive(allocator, scratchBytes, patch, owner);
+	if (status != deluge::fx_routing::Error::None) {
+		return status == deluge::fx_routing::Error::NoMemory ? ::Error::INSUFFICIENT_RAM : ::Error::FILE_CORRUPTED;
+	}
+	if (!attachRoutingOwner(owner)) {
+		owner->discardUnattached();
+		return ::Error::UNSPECIFIED;
+	}
+	return ::Error::NONE;
+}
+
+Error Sound::cloneRoutingFrom(const Sound& other) {
+	deluge::fx_routing::Patch snapshot{};
+	// An audio interrupt can retire the owner. Copy the bounded patch while retirement is excluded;
+	// no allocation or reference to the owner remains after leaving the critical section.
+	ENTER_CRITICAL_SECTION();
+	const bool custom = other.routingOwner_ && other.routingOwner_->hasCustomPatch();
+	if (custom) snapshot = other.routingOwner_->patch();
+	EXIT_CRITICAL_SECTION();
+	if (!custom) return Error::NONE;
+	return installRoutingPatch(snapshot);
+}
+
+void Sound::clearRuntimeFXState() {
+	ModControllableAudio::clearRuntimeFXState();
+	if (routingOwner_) {
+		// The owning Output is not available here. Preserve the mode currently
+		// in effect; its normal coordinator handles any later mode change.
+		routingOwner_->panicCurrentMode();
+		soundRoutingService.enqueue(*routingOwner_);
+	}
+}
 
 Sound::Sound() : patcher(kPatcherConfigForSound, globalSourceValues, paramFinalValues) {
 	unpatchedParamKind_ = params::Kind::UNPATCHED_SOUND;
@@ -128,7 +248,13 @@ Sound::Sound() : patcher(kPatcherConfigForSound, globalSourceValues, paramFinalV
 	paramLPF.p = PARAM_LPF_OFF;
 
 	doneReadingFromFile();
+	ENTER_CRITICAL_SECTION();
+	soundRetirementGeneration.beginListChangeLocked();
+	EXIT_CRITICAL_SECTION();
 	AudioEngine::sounds.push_back(this);
+	ENTER_CRITICAL_SECTION();
+	soundRetirementGeneration.endListChangeLocked();
+	EXIT_CRITICAL_SECTION();
 }
 
 void Sound::initParams(ParamManager* paramManager) {
@@ -142,6 +268,7 @@ void Sound::initParams(ParamManager* paramManager) {
 	unpatchedParams->kind = params::Kind::UNPATCHED_SOUND;
 
 	unpatchedParams->params[params::UNPATCHED_PORTAMENTO].setCurrentValueBasicForSetup(-2147483648);
+	unpatchedParams->params[params::UNPATCHED_GRAPH_POST_PAN].setCurrentValueBasicForSetup(0);
 
 	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
 	patchedParams->params[params::LOCAL_VOLUME].setCurrentValueBasicForSetup(0);
@@ -228,6 +355,8 @@ void Sound::setupAsSample(ParamManagerForTimeline* paramManager) {
 }
 
 Error Sound::clonePersistentStateFrom(Sound& other) {
+	if (routingOwner_) return Error::BUG; // Clipboard clones must start with a fresh Sound.
+	if (Error error = cloneRoutingFrom(other); error != Error::NONE) return error;
 	ModControllableAudio::cloneFrom(&other);
 
 	for (int32_t s = 0; s < kNumSources; s++) {
@@ -1435,10 +1564,6 @@ PatchCableAcceptance Sound::maySourcePatchToParam(PatchSource s, uint8_t p, Para
 
 	case params::LOCAL_CARRIER_0_FEEDBACK:
 		if (synthMode != SynthMode::FM) {
-			if (synthMode == SynthMode::SUBTRACTIVE && isDrumOsc(sources[0].oscType)) {
-				return isSourceActiveEver(0, paramManager) ? PatchCableAcceptance::ALLOWED
-				                                           : PatchCableAcceptance::EDITABLE;
-			}
 			return PatchCableAcceptance::DISALLOWED;
 		}
 		return (isSourceActiveEver(0, paramManager)
@@ -2443,7 +2568,8 @@ void Sound::process_postarp_notes(ModelStackWithSoundFlags* modelStackWithSoundF
 
 void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSample> output, int32_t* reverbBuffer,
                    int32_t sideChainHitPending, int32_t reverbAmountAdjust, bool shouldLimitDelayFeedback,
-                   int32_t pitchAdjust, SampleRecorder* recorder) {
+	                   int32_t pitchAdjust, SampleRecorder* recorder, const deluge::fx_routing::RenderContext* routing,
+	                   Output* routingOutput) {
 
 	if (skippingRendering) {
 		compressor.gainReduction = 0;
@@ -2554,6 +2680,16 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	}
 	process_postarp_notes(modelStackWithSoundFlags, arpSettings, instruction);
 
+	auto* ownerForService = routing ? nullptr : routingOwner_;
+	deluge::fx_routing::RenderContext ownerRouting{};
+	if (!routing && routingOwner_) {
+		const bool enabled = routingOutput && deluge::fx_routing::graphEnabled(
+		    routingOutput->fxRoutingMode(), runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLFXRouting));
+		ownerRouting = routingOwner_->beginRender(enabled);
+		if (ownerRouting.transition->graphMode()
+		    || ownerRouting.transition->stage() != deluge::fx_routing::Transition::Stage::Stable) routing = &ownerRouting;
+	}
+
 	// Setup delay
 	Delay::State delayWorkingState{};
 	delayWorkingState.delayFeedbackAmount = paramFinalValues[params::GLOBAL_DELAY_FEEDBACK - params::FIRST_GLOBAL];
@@ -2563,7 +2699,10 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	}
 	delayWorkingState.userDelayRate = paramFinalValues[params::GLOBAL_DELAY_RATE - params::FIRST_GLOBAL];
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
-	delay.setupWorkingState(delayWorkingState, timePerTickInverse, !voices_.empty());
+	if (!routing || deluge::fx_routing::Transition::usesDelay(routing->transition->current())) {
+		const bool fed = !routing || deluge::fx_routing::Transition::feedsDelay(routing->transition->current());
+		delay.setupWorkingState(delayWorkingState, timePerTickInverse, fed && !voices_.empty());
+	}
 	delayWorkingState.analog_saturation = 8;
 
 	// Render each voice into a local buffer here
@@ -2665,23 +2804,86 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	int32_t modFXDepth = paramFinalValues[params::GLOBAL_MOD_FX_DEPTH - params::FIRST_GLOBAL];
 	int32_t modFXRate = paramFinalValues[params::GLOBAL_MOD_FX_RATE - params::FIRST_GLOBAL];
 
-	processSRRAndBitcrushing(sound_stereo, &postFXVolume, paramManager);
-	processFX(sound_stereo, modFXType_, modFXRate, modFXDepth, delayWorkingState, &postFXVolume, paramManager,
-	          !voices_.empty(), reverbSendAmount >> 1);
-	processStutter(sound_stereo, paramManager);
-
-	processReverbSendAndVolume(sound_stereo, reverbBuffer, postFXVolume, postReverbVolume, reverbSendAmount, 0, true);
-
-	q31_t compThreshold = paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_COMPRESSOR_THRESHOLD);
+	struct PreFXOwner { Sound* sound; ParamManager* params; int32_t* volume; } preFX{this, paramManager, &postFXVolume};
+	const q31_t compThreshold = paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_COMPRESSOR_THRESHOLD);
 	compressor.setThreshold(compThreshold);
-	if (compThreshold > 0) {
+	struct OutputStages {
+		Sound* sound;
+		ParamManager* params;
+		int32_t* volume;
+		int32_t postReverbVolume, previous;
+		q31_t threshold;
+		SampleRecorder* recorder;
+		size_t blockSize;
+		RMSFeedbackCompressor::RenderWindow window{};
+	} outputStages{this, paramManager, &postFXVolume, postReverbVolume, postReverbVolumeLastTime,
+	               compThreshold, recorder, sound_stereo.size()};
+	deluge::fx_routing::RenderContext localRouting{};
+	if (routing) {
+		localRouting = *routing;
+		localRouting.domain = deluge::fx_routing::RoutingState::Domain::Sound;
+		localRouting.reverbBuffer = reverbBuffer;
+		localRouting.normalReverbAmount = &reverbSendAmount;
+		localRouting.preFXOwner = &preFX;
+		localRouting.outputStageOwner = &outputStages;
+		localRouting.processLevelPan = [](void* context, std::span<StereoSample> audio, bool graphMode, size_t offset) {
+			auto& stage = *static_cast<OutputStages*>(context);
+			const int32_t pan = graphMode ? stage.params->getUnpatchedParamSet()->getValue(params::UNPATCHED_GRAPH_POST_PAN) >> 1 : 0;
+			deluge::fx_routing::processOutputLevel(audio, *stage.volume, stage.postReverbVolume, stage.previous,
+			                                       pan, AudioEngine::renderInStereo, offset, stage.blockSize);
+		};
+		localRouting.processCompressor = [](void* context, std::span<StereoSample> audio, size_t frames) {
+			auto& stage = *static_cast<OutputStages*>(context);
+			auto& compressor = stage.sound->compressor;
+			if (stage.threshold <= 0) { compressor.reset(); return; }
+			if ((!stage.window.active && !compressor.beginWindow(stage.window, frames, 1 << 27, 1 << 27, *stage.volume >> 3))
+			    || !compressor.renderSegment(stage.window, audio)) { std::fill(audio.begin(), audio.end(), StereoSample{}); return; }
+			if (!stage.window.remaining) compressor.finishWindow(stage.window);
+		};
+		localRouting.captureRecorder = [](void* context, std::span<StereoSample> audio) {
+			auto* recorder = static_cast<OutputStages*>(context)->recorder;
+			if (recorder && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING)
+				recorder->feedAudio(audio, true, 2);
+		};
+		localRouting.processPreFX = [](void* context, std::span<StereoSample> audio) {
+			auto& owner = *static_cast<PreFXOwner*>(context);
+			owner.sound->processSRRAndBitcrushing(audio, owner.volume, owner.params);
+		};
+		localRouting.processPreFXStage = [](void* context, deluge::fx_routing::PreFXStage stage,
+		                                      std::span<StereoSample> audio, int32_t* volume) {
+			if (stage != deluge::fx_routing::PreFXStage::BitReduction) return;
+			auto& owner = *static_cast<PreFXOwner*>(context);
+			const int32_t before = *volume;
+			owner.sound->processSRRAndBitcrushing(audio, volume, owner.params);
+			if (before <= 0 || before == *volume) return;
+			const int64_t gain = std::clamp<int64_t>((static_cast<int64_t>(*volume) * (int64_t{1} << 27)) / before, 0, INT32_MAX);
+			for (auto& sample : audio) {
+				sample.l = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.l) * gain) >> 27, INT32_MIN, INT32_MAX));
+				sample.r = static_cast<int32_t>(std::clamp<int64_t>((static_cast<int64_t>(sample.r) * gain) >> 27, INT32_MIN, INT32_MAX));
+			}
+		};
+		auto customPreFX = [&](const deluge::fx_routing::Plan* plan) {
+			return plan && !plan->defaultRoute && !localRouting.legacySound(plan);
+		};
+		localRouting.dynamicPreFX = customPreFX(localRouting.transition->current()) || customPreFX(localRouting.transition->pending());
+	}
+	else processSRRAndBitcrushing(sound_stereo, &postFXVolume, paramManager);
+	processFX(sound_stereo, modFXType_, modFXRate, modFXDepth, delayWorkingState, &postFXVolume, paramManager,
+	          !voices_.empty(), reverbSendAmount >> 1, routing ? &localRouting : nullptr);
+	if (ownerForService) soundRoutingService.enqueue(*ownerForService);
+	if (!routing) processStutter(sound_stereo, paramManager);
+
+	if (!routing) processReverbSendAndVolume(sound_stereo, reverbBuffer, postFXVolume, postReverbVolume,
+	                           routing ? 0 : reverbSendAmount, 0, true);
+
+	if (!routing && compThreshold > 0) {
 		compressor.renderVolNeutral(sound_stereo, postFXVolume);
 	}
-	else {
+	else if (!routing) {
 		compressor.reset();
 	}
 
-	if (recorder && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
+	if (!routing && recorder && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
 		// we need to double it because for reasons I don't understand audio clips max volume is half the sample volume
 		recorder->feedAudio(sound_stereo, true, 2);
 	}
@@ -3296,7 +3498,7 @@ void Sound::readParamsFromFile(Deserializer& reader, ParamManagerForTimeline* pa
 // defaultParams into it) arpSettings optional - no need if you're loading a new V2.0+ song where Instruments are all
 // separate from Clips and won't store any arp stuff
 Error Sound::readFromFile(Deserializer& reader, ModelStackWithModControllable* modelStack,
-                          int32_t readAutomationUpToPos, ArpeggiatorSettings* arpSettings) {
+                          int32_t readAutomationUpToPos, ArpeggiatorSettings* arpSettings, Output* routingOutput) {
 
 	modulatorTranspose[1] = 0;
 	oscRetriggerPhase.fill(0);
@@ -3306,7 +3508,24 @@ Error Sound::readFromFile(Deserializer& reader, ModelStackWithModControllable* m
 
 	ParamManagerForTimeline paramManager;
 
+	bool routingSeen = false;
+	bool routingModeSeen = false;
+	auto routingMode = deluge::fx_routing::RoutingMode::FixedChain;
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
+		if (routingOutput && !strcmp(tagName, "fxRoutingMode")) {
+			if (routingModeSeen) return Error::FILE_CORRUPTED;
+			routingModeSeen = true;
+			const char* value = reader.readTagOrAttributeValue();
+			if (!value || !deluge::fx_routing::parseRoutingMode(value, routingMode)) return Error::FILE_CORRUPTED;
+			reader.exitTag("fxRoutingMode");
+			continue;
+		}
+		if (!strcmp(tagName, "fxRouting")) {
+			if (routingSeen) return Error::FILE_CORRUPTED;
+			routingSeen = true;
+			if (Error error = readRoutingFromFile(reader); error != Error::NONE) return error;
+			continue;
+		}
 		Error result = readTagFromFileOrError(reader, tagName, &paramManager, readAutomationUpToPos, arpSettings,
 		                                      modelStack->song);
 		if (result == Error::NONE) {}
@@ -3318,6 +3537,23 @@ Error Sound::readFromFile(Deserializer& reader, ModelStackWithModControllable* m
 		}
 	}
 
+	if (routingOutput) {
+		if (routingMode == deluge::fx_routing::RoutingMode::Graph && !routingOwner_) {
+			using namespace deluge::fx_routing;
+			SoundRoutingOwner::Allocator allocator{
+			    [](size_t size) { return GeneralMemoryAllocator::get().allocExternal(size); },
+			    [](void* memory) { delugeDealloc(memory); }};
+			auto* owner = SoundRoutingOwner::create(allocator, (kMaxBuffers - 1) * SSI_TX_BUFFER_NUM_SAMPLES * sizeof(StereoSample));
+			if (!owner) return ::Error::INSUFFICIENT_RAM;
+			if (!attachRoutingOwner(owner)) {
+				owner->discardUnattached();
+				return ::Error::UNSPECIFIED;
+			}
+		}
+		ENTER_CRITICAL_SECTION();
+		routingOutput->setFxRoutingModeLocked(routingMode);
+		EXIT_CRITICAL_SECTION();
+	}
 	// old FM patches can have a filter mode saved in them even though it wouldn't have rendered at the time
 	if (synthMode == SynthMode::FM && song_firmware_version < FirmwareVersion::community({1, 2, 0})) {
 		hpfMode = FilterMode::OFF;
@@ -3873,6 +4109,10 @@ bool Sound::readParamTagFromFile(Deserializer& reader, char const* tagName, Para
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_PORTAMENTO, readAutomationUpToPos);
 		reader.exitTag("portamento");
 	}
+	else if (!strcmp(tagName, "fxGraphPostPan")) {
+		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_GRAPH_POST_PAN, readAutomationUpToPos);
+		reader.exitTag("fxGraphPostPan");
+	}
 	else if (!strcmp(tagName, "compressorShape")) {
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_SIDECHAIN_SHAPE,
 		                           readAutomationUpToPos);
@@ -4161,6 +4401,7 @@ void Sound::writeParamsToFile(Serializer& writer, ParamManager* paramManager, bo
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 
 	unpatchedParams->writeParamAsAttribute(writer, "portamento", params::UNPATCHED_PORTAMENTO, writeAutomation);
+	unpatchedParams->writeParamAsAttribute(writer, "fxGraphPostPan", params::UNPATCHED_GRAPH_POST_PAN, writeAutomation);
 	unpatchedParams->writeParamAsAttribute(writer, "compressorShape", params::UNPATCHED_SIDECHAIN_SHAPE,
 	                                       writeAutomation);
 
@@ -4263,8 +4504,29 @@ void Sound::writeParamsToFile(Serializer& writer, ParamManager* paramManager, bo
 	ModControllableAudio::writeParamTagsToFile(writer, paramManager, writeAutomation);
 }
 
+size_t Sound::requiredSoundSaveScratchBytes() const {
+	ENTER_CRITICAL_SECTION();
+	const bool custom = routingOwner_ && routingOwner_->hasCustomPatch();
+	EXIT_CRITICAL_SECTION();
+	return custom ? sizeof(deluge::fx_routing::Patch) : 0;
+}
+
 void Sound::writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager,
-                        ArpeggiatorSettings* arpSettings, const char* pathAttribute) {
+                        ArpeggiatorSettings* arpSettings, const char* pathAttribute,
+                        deluge::storage::SaveScratch* scratch) {
+	struct Snapshot {
+		deluge::fx_routing::Patch* value{};
+		~Snapshot() { if (value) value->~Patch(); }
+	} snapshot;
+	if (scratch) {
+		if (auto* memory = scratch->get<deluge::fx_routing::Patch>())
+			snapshot.value = new (memory) deluge::fx_routing::Patch{};
+	}
+	ENTER_CRITICAL_SECTION();
+	const bool custom = routingOwner_ && routingOwner_->hasCustomPatch();
+	if (custom && snapshot.value) *snapshot.value = routingOwner_->patch();
+	EXIT_CRITICAL_SECTION();
+	if (custom && !snapshot.value) { writer.reportWriteFailure(Error::INSUFFICIENT_RAM); return; }
 
 	writer.writeAttribute("polyphonic", polyphonyModeToString(polyphonic));
 	writer.writeAttribute("voicePriority", util::to_underlying(voicePriority));
@@ -4292,6 +4554,9 @@ void Sound::writeToFile(Serializer& writer, bool savingSong, ParamManager* param
 	writer.writeAttribute("maxVoices", maxVoiceCount);
 
 	writer.writeOpeningTagEnd();
+
+	if (custom) deluge::fx_routing::writeRouting(writer, *snapshot.value);
+	if (snapshot.value) { snapshot.value->~Patch(); snapshot.value = nullptr; }
 
 	writeSourceToFile(writer, 0, "osc1");
 	writeSourceToFile(writer, 1, "osc2");

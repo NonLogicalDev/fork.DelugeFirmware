@@ -21,6 +21,7 @@
 #include "memory/general_memory_allocator.h"
 #include "model/clip/instrument_clip.h"
 #include "model/model_stack.h"
+#include "model/action/routing_param_epoch.h"
 #include "model/song/song.h"
 #include "modulation/midi/midi_param_collection.h"
 #include "modulation/params/param_collection.h"
@@ -42,6 +43,7 @@ ParamManager::ParamManager() {
 }
 
 ParamManager::~ParamManager() {
+	ScopedRoutingParamMutation mutation;
 	destructAndForgetParamCollections();
 }
 
@@ -55,6 +57,7 @@ ParamManagerForTimeline* ParamManagerForTimeline::toForTimeline() {
 }
 
 Error ParamManager::setupMIDI() {
+	ScopedRoutingParamMutation mutation;
 	void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(MIDIParamCollection));
 	if (!memory) {
 		return Error::INSUFFICIENT_RAM;
@@ -69,6 +72,7 @@ Error ParamManager::setupMIDI() {
 }
 
 Error ParamManager::setupUnpatched() {
+	ScopedRoutingParamMutation mutation;
 	void* memoryUnpatched = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(UnpatchedParamSet));
 	if (!memoryUnpatched) {
 		return Error::INSUFFICIENT_RAM;
@@ -83,6 +87,7 @@ Error ParamManager::setupUnpatched() {
 }
 
 Error ParamManager::setupWithPatching() {
+	ScopedRoutingParamMutation mutation;
 	void* memoryUnpatched = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(UnpatchedParamSet));
 	if (!memoryUnpatched) {
 		return Error::INSUFFICIENT_RAM;
@@ -113,6 +118,7 @@ ramError2:
 
 // Make sure other isn't NULL before you call this, you muppet.
 void ParamManager::stealParamCollectionsFrom(ParamManager* other, bool stealExpressionParams) {
+	ScopedRoutingParamMutation mutation;
 	if (!other) {
 		FREEZE_WITH_ERROR("E413");
 	}
@@ -176,6 +182,7 @@ void ParamManager::stealParamCollectionsFrom(ParamManager* other, bool stealExpr
 
 Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool copyAutomation,
                                               bool cloneExpressionParams, int32_t reverseDirectionWithLength) {
+	ScopedRoutingParamMutation mutation;
 
 	ParamCollectionSummary mpeParamsOrNullHere = *getExpressionParamSetSummary();
 	// Paul: Prevent MPE data from not getting exchanged with a newly allocated pointer if we allocate the same params
@@ -286,11 +293,13 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 
 // This is only called once - for NoteRows after cloning an InstrumentClip.
 Error ParamManager::beenCloned(int32_t reverseDirectionWithLength) {
+	ScopedRoutingParamMutation mutation;
 	return cloneParamCollectionsFrom(this, true, true, reverseDirectionWithLength); // *Does* clone expression params
 }
 
 // Does *not* forget MPE params
 void ParamManager::forgetParamCollections() {
+	ScopedRoutingParamMutation mutation;
 	// Copy the whole summary, not just the pointer - otherwise the expression set inherits the automated/interpolating
 	// flags of whatever main collection was in slot 0, and FOR_EACH_FLAGGED_PARAM would index past its params
 	summaries[0] = *getExpressionParamSetSummary();
@@ -303,6 +312,7 @@ void ParamManager::forgetParamCollections() {
 
 // This one deletes MPE params too
 void ParamManager::destructAndForgetParamCollections() {
+	ScopedRoutingParamMutation mutation;
 	ParamCollectionSummary* summary = summaries;
 	while (summary->paramCollection) {
 		summary->paramCollection->~ParamCollection();
@@ -315,6 +325,7 @@ void ParamManager::destructAndForgetParamCollections() {
 }
 
 void ParamManager::destructAndForgetMainParamCollections() {
+	ScopedRoutingParamMutation mutation;
 	for (int32_t i = 0; i < expressionParamSetOffset; i++) {
 		if (summaries[i].paramCollection) {
 			summaries[i].paramCollection->~ParamCollection();
@@ -326,6 +337,7 @@ void ParamManager::destructAndForgetMainParamCollections() {
 
 // Returns whether there is one / one could be created.
 bool ParamManager::ensureExpressionParamSetExists(bool forDrum) {
+	ScopedRoutingParamMutation mutation;
 	int32_t offset = getExpressionParamSetOffset();
 	if (!summaries[offset].paramCollection) {
 
@@ -362,6 +374,7 @@ ParamManagerForTimeline::ParamManagerForTimeline() {
 
 // Even if it's just expression params.
 void ParamManagerForTimeline::ensureSomeParamCollections() {
+	ScopedRoutingParamMutation mutation;
 	if (!summaries[0].paramCollection) {
 		FREEZE_WITH_ERROR("E408");
 	}

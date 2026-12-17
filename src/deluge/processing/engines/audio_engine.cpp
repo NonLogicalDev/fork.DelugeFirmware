@@ -48,6 +48,8 @@
 #include "modulation/envelope.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/audio_output.h"
+#include "processing/fx_routing/audio_routing_owner.h"
+#include "model/clip/audio_clip.h"
 #include "processing/engines/cv_engine.h"
 #include "processing/live/live_input_buffer.h"
 #include "processing/metronome/metronome.h"
@@ -1127,7 +1129,8 @@ void renderSamplePreview(size_t numSamples) { // Previewing sample
 		ModelStackWithThreeMainThings* modelStack = setupModelStackWithThreeMainThingsButNoNoteRow(
 		    modelStackMemory, currentSong, sampleForPreview, NULL, paramManagerForSamplePreview);
 
-		sampleForPreview->render(modelStack, renderingBuffer, reverbBuffer.data(), sideChainHitPending);
+		sampleForPreview->render(modelStack, renderingBuffer, reverbBuffer.data(), sideChainHitPending,
+		                         134217728, false, kMaxSampleValue, nullptr, nullptr, nullptr);
 	}
 }
 void renderSongFX(size_t numSamples) { // LPF and stutter for song (must happen after reverb mixed in, which is why it's
@@ -1778,10 +1781,45 @@ void doRecorderCardRoutines() {
 	}
 }
 
+// Service can allocate, allowing a track to leave the Song. Keep only the
+// detached owner alive and stop the walk if the registry changed.
+static void serviceRoutingBus(deluge::fx_routing::AudioRoutingRegistry& registry, bool kit) {
+	ENTER_CRITICAL_SECTION();
+	const auto generation = registry.snapshotLocked();
+	auto walk = registry.firstPinnedLocked(generation);
+	EXIT_CRITICAL_SECTION();
+	while (walk.node) {
+		auto* owner = static_cast<deluge::fx_routing::AudioRoutingOwner*>(walk.node);
+		if (kit) owner->servicePinned();
+		else AudioOutput::servicePinnedRoutingOwner(*owner);
+		ENTER_CRITICAL_SECTION();
+		walk = registry.nextPinnedLocked(*owner, generation);
+		registry.unpinLocked(*owner);
+		EXIT_CRITICAL_SECTION();
+	}
+}
+
 void slowRoutine() {
 	if (sdRoutineLock) {
 		// can happen if the SD routine is yielding
 		return;
+	}
+	// Routing transitions retire Delay buffers in the render callback. Reclaim
+	// them here, never while that callback may still be using the output.
+	if (!audioRoutineLocked) {
+		AudioOutput::reclaimRetiredRoutingResources();
+		Kit::serviceKitRoutingRetirements();
+		Sound::serviceRoutingOwners();
+		Sound::reclaimRetiredRoutingOwners();
+		serviceRoutingBus(AudioOutput::routingOwnerRegistry(), false);
+		serviceRoutingBus(Kit::kitRoutingOwnerRegistry(), true);
+	}
+	if (!audioRoutineLocked && currentSong) {
+		for (int32_t i = currentSong->sessionClips.getNumElements() - 1; i >= 0; --i) {
+			Clip* clip = currentSong->sessionClips.getClipAtIndex(i);
+			if (clip->type == ClipType::AUDIO && static_cast<AudioClip*>(clip)->routingOverdubRefused
+			    && clip->isPendingOverdub) currentSong->removeSessionClip(clip, i, true);
+		}
 	}
 	// The RX buffer is much bigger than the TX, and we get our timing from the TX buffer's sending.
 	// However, if there's an audio glitch, and also at start-up, it's possible we might have missed an entire cycle

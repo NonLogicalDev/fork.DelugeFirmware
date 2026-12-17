@@ -1701,6 +1701,29 @@ Clip* SessionView::createNewClip(OutputType outputType, int32_t yDisplay) {
 	return clip;
 }
 
+// Insertion and Clip destruction can yield. Only follow a live Song list entry,
+// and reject an unrelated track that reused the original Output's address.
+struct PendingAudioTrack {
+	Song* song;
+	uint64_t identity;
+
+	Output* find() const {
+		if (!identity || !song || currentSong != song) return nullptr;
+		for (auto* output = song->firstOutput; output; output = output->next) {
+			if (output->type == OutputType::AUDIO && static_cast<AudioOutput*>(output)->fxIdentity_ == identity)
+				return output;
+		}
+		return nullptr;
+	}
+
+	void discard(AudioClip* clip) const {
+		if (auto* output = find(); output && output->getActiveClip() == clip) output->detachActiveClip(song);
+		clip->~AudioClip();
+		delugeDealloc(clip);
+		if (auto* output = find()) song->deleteOrHibernateOutputIfNoClips(output);
+	}
+};
+
 Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
 	actionLogger.deleteAllLogs();
 
@@ -1726,9 +1749,9 @@ Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
 	setupNewClip(newClip);
 
 	// Insert and Resync New Clip
+	const PendingAudioTrack pending{currentSong, static_cast<AudioOutput*>(newClip->output)->fxIdentity_};
 	if (!insertAndResyncNewClip(newClip, yDisplay)) {
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
+		pending.discard(newClip);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
@@ -3828,9 +3851,16 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 		((InstrumentClip*)newClip)->onKeyboardScreen = false;
 	}
 
+	const bool newAudioTrack = !sourceClip && !targetOutput && newClip->type == ClipType::AUDIO;
+	const PendingAudioTrack pending{currentSong, newAudioTrack ? static_cast<AudioOutput*>(newClip->output)->fxIdentity_ : 0};
 	if (currentSong->sessionClips.insertClipAtIndex(newClip, 0) != Error::NONE) {
-		newClip->~Clip();
-		delugeDealloc(newClip);
+		if (newAudioTrack) {
+			pending.discard(static_cast<AudioClip*>(newClip));
+		}
+		else {
+			newClip->~Clip();
+			delugeDealloc(newClip);
+		}
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
@@ -3868,6 +3898,7 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 
 		else if (sourceClip->type == ClipType::AUDIO) {
 			AudioClip* newAudioClip = (AudioClip*)newClip;
+			bool createdOutput = false;
 
 			if (targetOutput == nullptr) {
 				AudioOutput* newOutput = currentSong->createNewAudioOutput();
@@ -3876,10 +3907,26 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 				}
 				else {
 					targetOutput = newOutput;
+					createdOutput = true;
 				}
 			}
 
 			if (targetOutput && targetOutput != sourceClip->output && targetOutput->type == OutputType::AUDIO) {
+				auto* targetAudio = static_cast<AudioOutput*>(targetOutput);
+				auto* sourceAudio = static_cast<AudioOutput*>(sourceClip->output);
+				auto routingError = targetAudio->setRoutingPatch(sourceAudio->fxRouting.patch());
+				if (routingError != deluge::fx_routing::Error::None) {
+					if (createdOutput) {
+						currentSong->removeOutputFromMainList(targetAudio);
+						currentSong->deleteOutput(targetAudio);
+					}
+					currentSong->sessionClips.deleteAtIndex(0);
+					newClip->~Clip();
+					delugeDealloc(newClip);
+					if (routingError == deluge::fx_routing::Error::NoMemory) display->displayError(Error::INSUFFICIENT_RAM);
+					else display->displayPopup("ROUTING BUSY");
+					return nullptr;
+				}
 				((AudioOutput*)targetOutput)->cloneFrom((AudioOutput*)(sourceClip->output));
 				newAudioClip->setOutput(modelStack, targetOutput);
 			}

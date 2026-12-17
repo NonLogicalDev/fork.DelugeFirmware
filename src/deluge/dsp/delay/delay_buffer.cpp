@@ -19,11 +19,12 @@
 #include "dsp/stereo_sample.h"
 #include "mem_functions.h"
 #include "memory/memory_allocator_interface.h"
+#include "memory/general_memory_allocator.h"
 #include <cmath>
 #include <optional>
 
 // Returns error status
-Error DelayBuffer::init(uint32_t rate, uint32_t failIfThisSize, bool includeExtraSpace) {
+Error DelayBuffer::init(uint32_t rate, uint32_t failIfThisSize, bool includeExtraSpace, bool maySteal) {
 
 	// Uart::println("init buffer");
 	auto [size, make_precise] = getIdealBufferSizeFromRate(rate);
@@ -44,7 +45,8 @@ Error DelayBuffer::init(uint32_t rate, uint32_t failIfThisSize, bool includeExtr
 
 	sizeIncludingExtra = size_ + (includeExtraSpace ? delaySpaceBetweenReadAndWrite : 0);
 
-	start_ = (StereoSample*)allocLowSpeed(sizeIncludingExtra * sizeof(StereoSample));
+	start_ = static_cast<StereoSample*>(maySteal ? allocLowSpeed(sizeIncludingExtra * sizeof(StereoSample))
+	                                            : GeneralMemoryAllocator::get().allocExternal(sizeIncludingExtra * sizeof(StereoSample)));
 
 	if (start_ == nullptr) {
 		return Error::INSUFFICIENT_RAM;

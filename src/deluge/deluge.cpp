@@ -53,6 +53,7 @@
 #include "lib/printf.h" // IWYU pragma: keep this over rides printf with a non allocating version
 #include "memory/general_memory_allocator.h"
 #include "model/clip/instrument_clip.h"
+#include "model/action/routing_snapshot_epoch.h"
 #include "model/clip/instrument_clip_minder.h"
 #include "model/output.h"
 #include "model/settings/runtime_feature_settings.h"
@@ -396,7 +397,10 @@ void setupBlankSong() {
 	setRootUILowLevel(&instrumentClipView); // Prevents crash. (Wait, I'd like to know more about what crash...)
 	preLoadedSong->ensureAtLeastOneSessionClip();
 
-	currentSong = preLoadedSong;
+	{
+		ScopedRoutingSnapshotMutation mutation;
+		currentSong = preLoadedSong;
+	}
 	preLoadedSong = nullptr;
 
 	AudioEngine::getReverbParamsFromSong(currentSong);
@@ -1055,7 +1059,10 @@ void deleteOldSongBeforeLoadingNew() {
 	view.activeModControllableModelStack.paramManager = nullptr;
 
 	Song* toDelete = currentSong;
-	currentSong = nullptr;
+	{
+		ScopedRoutingSnapshotMutation mutation;
+		currentSong = nullptr;
+	}
 	void* toDealloc = dynamic_cast<void*>(toDelete);
 	toDelete->~Song();
 	delugeDealloc(toDelete);

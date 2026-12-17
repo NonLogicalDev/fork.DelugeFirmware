@@ -20,6 +20,7 @@
 #include "mem_functions.h"
 #include "model/action/action_logger.h"
 #include "model/clip/clip.h"
+#include "model/fx_routing/patch.h"
 #include "model/instrument/kit.h"
 #include "model/song/project_compatibility.h"
 #include "storage/local_schema_choke.h"
@@ -131,21 +132,20 @@ Error SoundDrum::loadAllSamples(bool mayActuallyReadFiles) {
 	return Sound::loadAllAudioFiles(mayActuallyReadFiles);
 }
 
-void SoundDrum::writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
-                                                      deluge::storage::SaveScratch*) {
-	writeToFileAsInstrument(savingSong, paramManager);
-}
+size_t SoundDrum::requiredSaveScratchAlignment() const { return alignof(deluge::fx_routing::Patch); }
 
-void SoundDrum::writeToFileAsInstrument(bool savingSong, ParamManager* paramManager) {
+void SoundDrum::writeToFileAsInstrument(bool savingSong, ParamManager* paramManager,
+                                        deluge::storage::SaveScratch* scratch) {
 	Serializer& writer = GetSerializer();
 	writer.writeOpeningTagBeginning("sound", true);
 	writer.writeFirmwareVersion();
 	uint8_t savedChokeGroup = deluge::choke_group::normalize(chokeGroup);
 	deluge::project_compatibility::writeCompatibilityMarker(
-	    writer, deluge::project_compatibility::requiredSchemaForChokeGroup(savedChokeGroup));
+	    writer, deluge::project_compatibility::maximumRequiredSchema(
+	                deluge::project_compatibility::requiredSchemaForChokeGroup(savedChokeGroup), requiredSoundSaveSchema()));
 	deluge::choke_group::writeIfNonDefault(savedChokeGroup,
 	                                       [&](uint8_t group) { writer.writeAttribute("chokeGroup", group); });
-	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, NULL);
+	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, NULL, scratch);
 
 	if (savingSong) {}
 
@@ -153,12 +153,17 @@ void SoundDrum::writeToFileAsInstrument(bool savingSong, ParamManager* paramMana
 }
 
 void SoundDrum::writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) {
+	writeToFileWithSaveScratch(writer, savingSong, paramManager, nullptr);
+}
+
+void SoundDrum::writeToFileWithSaveScratch(Serializer& writer, bool savingSong, ParamManager* paramManager,
+                                           deluge::storage::SaveScratch* scratch) {
 	writer.writeOpeningTagBeginning("sound", true);
 	writeDrumTagsToFile(writer);
 	deluge::choke_group::writeIfNonDefault(chokeGroup,
 	                                       [&](uint8_t group) { writer.writeAttribute("chokeGroup", group); });
 
-	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, path.get());
+	Sound::writeToFile(writer, savingSong, paramManager, &arpSettings, path.get(), scratch);
 
 	if (savingSong) {
 		Drum::writeMIDICommandsToFile(writer);

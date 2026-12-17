@@ -16,6 +16,8 @@
  */
 
 #include "model/song/song.h"
+#include "model/action/routing_snapshot_epoch.h"
+#include "model/action/routing_param_epoch.h"
 #include "definitions_cxx.hpp"
 #include "dsp/reverb/reverb.hpp"
 #include "gui/l10n/l10n.h"
@@ -138,6 +140,7 @@ OutputType getCurrentOutputType() {
 using namespace deluge;
 
 Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
+	ScopedRoutingSnapshotMutation mutation;
 	outputClipInstanceListIsCurrentlyInvalid = false;
 	insideWorldTickMagnitude = FlashStorage::defaultMagnitude;
 	insideWorldTickMagnitudeOffsetFromBPM = 0;
@@ -210,6 +213,7 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 }
 
 Song::~Song() {
+	ScopedRoutingSnapshotMutation mutation;
 
 	// Delete existing Clips, if any
 	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
@@ -252,6 +256,32 @@ extern gui::menu_item::KeyRange defaultKeyMenu;
 
 Clip* Song::getCurrentClip() {
 	return currentClip;
+}
+
+namespace {
+// Caller holds audio exclusion across both the list mutation and this update.
+// If membership was already inconsistent, retain the graph but prevent stale
+// transactions from treating the owner as part of any Song.
+void joinAudioRoutingLocked(Song* song, Output* output) {
+	if (output->type == OutputType::KIT) {
+		auto* kit = static_cast<Kit*>(output);
+		if (!kit->joinKitRoutingLocked(song)) kit->invalidateKitRoutingMembershipLocked();
+		return;
+	}
+	if (output->type != OutputType::AUDIO) return;
+	auto* audio = static_cast<AudioOutput*>(output);
+	if (!audio->routingOwnerJoinSongLocked(song)) audio->routingOwnerInvalidateMembershipLocked();
+}
+void leaveAudioRoutingLocked(Song* song, Output* output) {
+	if (output->type == OutputType::KIT) {
+		auto* kit = static_cast<Kit*>(output);
+		if (!kit->leaveKitRoutingLocked(song)) kit->invalidateKitRoutingMembershipLocked();
+		return;
+	}
+	if (output->type != OutputType::AUDIO) return;
+	auto* audio = static_cast<AudioOutput*>(output);
+	if (!audio->routingOwnerLeaveSongLocked(song)) audio->routingOwnerInvalidateMembershipLocked();
+}
 }
 
 // It's not super clear to me why this isn't done as part of the constructor.
@@ -299,7 +329,10 @@ void Song::deleteAllOutputs(Output** prevPointer) {
 		AudioEngine::logAction("s6");
 		AudioEngine::routineWithClusterLoading();
 		Output* toDelete = *prevPointer;
+		ENTER_CRITICAL_SECTION();
+		leaveAudioRoutingLocked(this, toDelete);
 		*prevPointer = toDelete->next;
+		EXIT_CRITICAL_SECTION();
 
 		// toDelete is already unlinked, so this only visits outputs that are still alive
 		clearRecordingFromReferencesTo(toDelete);
@@ -311,6 +344,7 @@ void Song::deleteAllOutputs(Output** prevPointer) {
 }
 
 void Song::deleteAllBackedUpParamManagers(bool shouldAlsoEmptyVector) {
+	ScopedRoutingParamMutation mutation;
 	for (int32_t i = 0; i < backedUpParamManagers.getNumElements(); i++) {
 		AudioEngine::routineWithClusterLoading();
 		BackedUpParamManager* backedUp = (BackedUpParamManager*)backedUpParamManagers.getElementAddress(i);
@@ -323,6 +357,7 @@ void Song::deleteAllBackedUpParamManagers(bool shouldAlsoEmptyVector) {
 }
 
 void Song::deleteAllBackedUpParamManagersWithClips() {
+	ScopedRoutingParamMutation mutation;
 
 	// We'll aim to repeatedly find the longest runs possible of ones with Clips, to delete all in one go
 
@@ -2065,8 +2100,11 @@ loadOutput:
 						if (newOutput->type != OutputType::AUDIO) {
 							static_cast<Instrument*>(newOutput)->mightExistOnCard = true;
 						}
+						ENTER_CRITICAL_SECTION();
 						*lastPointer = newOutput;
+						joinAudioRoutingLocked(this, newOutput);
 						lastPointer = &newOutput->next;
+						EXIT_CRITICAL_SECTION();
 						reader.match('}');
 					}
 
@@ -3217,6 +3255,7 @@ void Song::setTempoFromParams(int32_t magnitude, int8_t whichValue, bool shouldL
 }
 
 void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRemoval instrumentRemovalInstruction) {
+	ScopedRoutingSnapshotMutation mutation;
 
 	if (!songBeingDestroyedToo) {
 		// Callers must remove any ClipInstances referencing this Clip first, or the arrangement is left pointing at
@@ -3350,6 +3389,11 @@ uint32_t Song::getTimePerTimerTickRounded() {
 
 void Song::addOutput(Output* output, bool atStart) {
 
+	Output** prevPointer = &firstOutput;
+	if (!atStart) {
+		while (*prevPointer) prevPointer = &(*prevPointer)->next;
+	}
+	ENTER_CRITICAL_SECTION();
 	if (atStart) {
 		output->next = firstOutput;
 		firstOutput = output;
@@ -3357,13 +3401,11 @@ void Song::addOutput(Output* output, bool atStart) {
 		arrangementYScroll++;
 	}
 	else {
-		Output** prevPointer = &firstOutput;
-		while (*prevPointer) {
-			prevPointer = &(*prevPointer)->next;
-		}
 		*prevPointer = output;
 		output->next = nullptr;
 	}
+	joinAudioRoutingLocked(this, output);
+	EXIT_CRITICAL_SECTION();
 
 	if (output->soloingInArrangementMode) {
 		anyOutputsSoloingInArrangement = true;
@@ -3418,7 +3460,10 @@ int32_t Song::removeOutputFromMainList(
 		outputIndex++;
 	}
 
+	ENTER_CRITICAL_SECTION();
+	leaveAudioRoutingLocked(this, output);
 	*prevPointer = output->next;
+	EXIT_CRITICAL_SECTION();
 
 	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
 
@@ -3855,6 +3900,7 @@ void Song::setupPatchingForAllParamManagers() {
 // Supply stealInto to have it delete the "backed up" element, putting the contents into stealInto.
 ParamManager* Song::getBackedUpParamManagerForExactClip(ModControllableAudio* modControllable, Clip* clip,
                                                         ParamManager* stealInto) {
+	ScopedRoutingParamMutation mutation{stealInto != nullptr};
 
 	uint32_t keyWords[2];
 	keyWords[0] = (uint32_t)modControllable;
@@ -3886,6 +3932,7 @@ ParamManager* Song::getBackedUpParamManagerForExactClip(ModControllableAudio* mo
 // Supply stealInto to have it delete the "backed up" element, putting the contents into stealInto.
 ParamManager* Song::getBackedUpParamManagerPreferablyWithClip(ModControllableAudio* modControllable, Clip* clip,
                                                               ParamManager* stealInto) {
+	ScopedRoutingParamMutation mutation{stealInto != nullptr};
 
 	int32_t iAnyClip =
 	    backedUpParamManagers.search((uint32_t)modControllable, GREATER_OR_EQUAL); // Search just by first word
@@ -3928,11 +3975,35 @@ returnFirstForModControllableEvenIfNotRightClip:
 	}
 }
 
+bool Song::snapshotBackedUpDelayRateLocked(ModControllableAudio* modControllable, int32_t& rawRate) {
+	if (!modControllable) return false;
+	const uint32_t clipEpoch = routingSnapshotEpoch.snapshotLocked();
+	const uint32_t epoch = routingParamEpoch.snapshotLocked();
+	if (!routingSnapshotEpoch.currentLocked(clipEpoch) || !routingParamEpoch.currentLocked(epoch)) return false;
+	// lower_bound over a non-negative int32 count takes at most 31 iterations.
+	// Avoid rangeBegin + rangeEnd overflow in the general-purpose search.
+	int32_t lo = 0;
+	int32_t hi = backedUpParamManagers.getNumElements();
+	if (hi < 0) return false;
+	const int32_t key = static_cast<int32_t>(reinterpret_cast<uintptr_t>(modControllable));
+	while (lo < hi) {
+		const int32_t middle = lo + (hi - lo) / 2;
+		if (backedUpParamManagers.getKeyAtIndex(middle) < key) lo = middle + 1;
+		else hi = middle;
+	}
+	if (lo >= backedUpParamManagers.getNumElements()) return false;
+	auto* entry = static_cast<BackedUpParamManager*>(backedUpParamManagers.getElementAddress(lo));
+	if (entry->modControllable != modControllable || !entry->paramManager.containsAnyMainParamCollections()) return false;
+	rawRate = entry->paramManager.getUnpatchedParamSet()->getValue(params::UNPATCHED_DELAY_RATE);
+	return routingSnapshotEpoch.currentLocked(clipEpoch) && routingParamEpoch.currentLocked(epoch);
+}
+
 // Steals stuff.
 // shouldStealExpressionParamsToo should only be true to save expression params from being destructed (e.g. if the
 // Clip is being destructed).
 void Song::backUpParamManager(ModControllableAudio* modControllable, Clip* clip, ParamManagerForTimeline* paramManager,
                               bool shouldStealExpressionParamsToo) {
+	ScopedRoutingParamMutation mutation;
 
 	if (!paramManager->containsAnyMainParamCollections()) {
 		return;
@@ -3984,6 +4055,7 @@ doStealing:
 }
 
 void Song::deleteBackedUpParamManagersForClip(Clip* clip) {
+	ScopedRoutingParamMutation mutation;
 
 	AudioEngine::logAction("Song::deleteBackedUpParamManagersForClip");
 
@@ -3996,6 +4068,16 @@ void Song::deleteBackedUpParamManagersForClip(Clip* clip) {
 		if (backedUp->clip == clip) {
 
 			AudioEngine::routineWithClusterLoading();
+			// The audio service can re-enter and move, insert, or remove array
+			// elements. Do not retain an element pointer or index across it.
+			// Start again so an insertion before the old index is not missed.
+			i = 0;
+			while (i < backedUpParamManagers.getNumElements()
+			       && ((BackedUpParamManager*)backedUpParamManagers.getElementAddress(i))->clip != clip) {
+				++i;
+			}
+			if (i >= backedUpParamManagers.getNumElements()) break;
+			backedUp = (BackedUpParamManager*)backedUpParamManagers.getElementAddress(i);
 
 			// We ideally want to just set the Clip to NULL. We can just do this if the previous element didn't have
 			// the same ModControllable
@@ -4015,7 +4097,9 @@ void Song::deleteBackedUpParamManagersForClip(Clip* clip) {
 
 				// Destruct backed up param manager in case it also had expression params
 				backedUp->~BackedUpParamManager();
-				backedUpParamManagers.deleteAtIndex(i);
+				// Keep the vacant slot so the following insertion cannot need to
+				// allocate or reclaim memory while a local manager is in flight.
+				backedUpParamManagers.deleteAtIndex(i, 1, false);
 
 				// ...and then go find the first one that had this ModControllable
 				int32_t j = backedUpParamManagers.search((uint32_t)modControllable, GREATER_OR_EQUAL, 0,
@@ -4053,6 +4137,7 @@ void Song::deleteBackedUpParamManagersForClip(Clip* clip) {
 					}
 				}
 			}
+			i = 0; // Revisit earlier positions if the audio service inserted one.
 		}
 		else {
 			i++;
@@ -4095,6 +4180,7 @@ void Song::deleteBackedUpParamManagersForClip(Clip* clip) {
 }
 
 void Song::deleteBackedUpParamManagersForModControllable(ModControllableAudio* modControllable) {
+	ScopedRoutingParamMutation mutation;
 
 	int32_t iAnyClip =
 	    backedUpParamManagers.search((uint32_t)modControllable, GREATER_OR_EQUAL); // Search by first word only
@@ -5316,8 +5402,12 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 
 	Output** prevPointer;
 	for (prevPointer = &firstOutput; *prevPointer != oldOutput; prevPointer = &(*prevPointer)->next) {}
+	ENTER_CRITICAL_SECTION();
+	leaveAudioRoutingLocked(this, oldOutput);
 	newOutput->next = oldOutput->next;
 	*prevPointer = newOutput;
+	joinAudioRoutingLocked(this, newOutput);
+	EXIT_CRITICAL_SECTION();
 
 	// Migrate all ClipInstances from oldInstrument to newInstrument
 	newOutput->clipInstances.swapStateWith(&oldOutput->clipInstances);

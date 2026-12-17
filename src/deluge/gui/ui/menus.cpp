@@ -27,6 +27,7 @@
 #include "gui/menu_item/audio_clip/sample_marker_editor.h"
 #include "gui/menu_item/audio_clip/set_clip_length_equal_to_sample_length.h"
 #include "gui/menu_item/audio_clip/transpose.h"
+#include "gui/menu_item/audio_clip/audio_track_mode.h"
 #include "gui/menu_item/audio_compressor/compressor_params.h"
 #include "gui/menu_item/audio_compressor/compressor_values.h"
 #include "gui/menu_item/audio_interpolation.h"
@@ -910,6 +911,7 @@ PLACE_SDRAM_BSS Submenu audioClipActionsMenu{
 };
 
 PLACE_SDRAM_BSS audio_clip::AudioSourceSelector audioSourceSelectorMenu{STRING_FOR_AUDIO_SOURCE};
+PLACE_SDRAM_BSS audio_clip::AudioTrackMode audioTrackModeMenu{STRING_FOR_MODE};
 PLACE_SDRAM_BSS audio_clip::SpecificSourceOutputSelector specificOutputSelectorMenu{STRING_FOR_TRACK};
 PLACE_SDRAM_BSS audio_clip::Transpose audioClipTransposeMenu{STRING_FOR_TRANSPOSE};
 
@@ -1783,6 +1785,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuAudioClip{
     {
         &audioClipActionsMenu,
         &audioSourceSelectorMenu,
+        &audioTrackModeMenu,
         &specificOutputSelectorMenu,
         &audioClipMasterMenu,
         &audioCompMenu,

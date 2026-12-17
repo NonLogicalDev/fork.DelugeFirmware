@@ -62,6 +62,18 @@ public:
 	/// the compressor being involved.
 	void renderVolNeutral(std::span<StereoSample> buffer, q31_t finalVolume);
 
+	// Caller-owned block state. No allocation and no persistent per-processor
+	// storage is required when the graph divides a hardware block into segments.
+	struct RenderWindow {
+		size_t total{}, remaining{};
+		q31_t incrementL{}, incrementR{}, sum{};
+		float reduction{};
+		bool active{};
+	};
+	bool beginWindow(RenderWindow& window, size_t frames, q31_t volAdjustL, q31_t volAdjustR, q31_t finalVolume);
+	bool renderSegment(RenderWindow& window, std::span<StereoSample> buffer);
+	bool finishWindow(RenderWindow& window);
+
 	/// Compute an updated envelope value, using the attack time constant if desired > current and the release time
 	/// constant otherwise.
 	[[nodiscard]] float runEnvelope(float current, float desired, float numSamples) const;

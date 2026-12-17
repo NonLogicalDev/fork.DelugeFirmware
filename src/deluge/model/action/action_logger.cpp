@@ -88,7 +88,6 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	if (!currentSong) {
 		return nullptr;
 	}
-	deleteLog(AFTER);
 
 	// If not on a View, not allowed!
 	// Exception for sound editor note editor UI which can edit notes on the grid
@@ -101,6 +100,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	}
 
 	Action* newAction;
+	bool actionNeedsCommit = false;
 
 	// If recording arrangement...
 	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
@@ -134,13 +134,6 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	// If we can't do that...
 	else {
 
-		deleteLastActionIfEmpty();
-
-		// Make sure we close off any existing action
-		if (firstAction[BEFORE]) {
-			firstAction[BEFORE]->openForAdditions = false;
-		}
-
 		// And make a new one
 		void* actionMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(Action));
 
@@ -171,11 +164,6 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		newAction->numClipStates = numClips;
 
-		// Only now put the new action into the list of undo actions - because in the above steps, we may have decided
-		// to delete it and get out (if we ran out of RAM while creating the ActionClipStates)
-		newAction->nextAction = firstAction[BEFORE];
-		firstAction[BEFORE] = newAction;
-
 		// And fill out all the snapshot stuff that the Action captures at a song-wide level
 		newAction->yScrollSongView[BEFORE] = currentSong->getYScrollSongViewWithoutPendingOverdubs();
 		newAction->xScrollClip[BEFORE] = currentSong->xScroll[NAVIGATION_CLIP];
@@ -194,6 +182,20 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		newAction->view = getCurrentUI();
 		newAction->currentClip = getCurrentClip();
+		actionNeedsCommit = true;
+	}
+
+	// Preserve history until the new action and all its clip snapshots exist.
+	if (actionNeedsCommit) {
+		deleteLastActionIfEmpty();
+		if (firstAction[BEFORE]) {
+			firstAction[BEFORE]->openForAdditions = false;
+		}
+	}
+	deleteLog(AFTER);
+	if (actionNeedsCommit) {
+		newAction->nextAction = firstAction[BEFORE];
+		firstAction[BEFORE] = newAction;
 	}
 
 	updateAction(newAction);

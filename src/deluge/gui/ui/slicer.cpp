@@ -45,6 +45,7 @@
 #include "storage/flash_storage.h"
 #include "storage/multi_range/multisample_range.h"
 #include "util/functions.h"
+#include "gui/ui/slicer_playhead.h"
 #include <algorithm>
 #include <cstring>
 
@@ -157,36 +158,41 @@ bool Slicer::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSid
 const uint8_t zeroes[] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 void Slicer::graphicsRoutine() {
-
+	const bool isRegionMode = slicerMode == SLICER_MODE_REGION;
 	int32_t newTickSquare = 255;
 	VoiceSample* voiceSample = nullptr;
 	SamplePlaybackGuide* guide = nullptr;
-
-	MultisampleRange* range;
 	Kit* kit = getCurrentKit();
-	SoundDrum* drum = (SoundDrum*)kit->firstDrum;
+	SoundDrum* drum = deluge::gui::slicer_playhead::getSource(isRegionMode)
+	                          == deluge::gui::slicer_playhead::Source::BROWSER_PREVIEW
+	                      ? AudioEngine::sampleForPreview
+	                      : (kit ? static_cast<SoundDrum*>(kit->firstDrum) : nullptr);
+	Sample* displayedSample = waveformBasicNavigator.sample;
 
-	if (getCurrentClip()->type == ClipType::INSTRUMENT && drum->hasActiveVoices()) {
-		range = (MultisampleRange*)drum->sources[0].getOrCreateFirstRange();
+	if (displayedSample && drum && drum->hasActiveVoices() && drum->sources[0].ranges.getNumElements() > 0) {
+		auto* range = static_cast<MultisampleRange*>(drum->sources[0].ranges.getElement(0));
+		AudioFileHolder* holder = range->getAudioFileHolder();
 
-		auto valid_voices_view = drum->voices() | std::views::filter([&](const Sound::ActiveVoice& voice) {
-			                         // Ensure correct MultisampleRange.
-			                         return voice->guides[0].audioFileHolder == range->getAudioFileHolder();
-		                         });
+		// Slicer can leave both the browser preview and a selected Kit row sounding. Only the source owned by this
+		// Slicer mode may move the cursor, and only while it is playing the waveform currently on screen.
+		if (holder->audioFile == displayedSample) {
+			auto validVoices = drum->voices() | std::views::filter([holder](const Sound::ActiveVoice& voice) {
+				                   return voice->guides[0].audioFileHolder == holder;
+			                   });
 
-		if (!valid_voices_view.empty()) {
-			const Sound::ActiveVoice& voice = *std::ranges::max_element(valid_voices_view, {}, &Voice::orderSounded);
-
-			VoiceUnisonPartSource* part = &voice->unisonParts[drum->numUnison >> 1].sources[0];
-			if (part != nullptr && part->active) {
-				voiceSample = part->voiceSample;
-				guide = &voice->guides[soundEditor.currentSourceIndex];
+			if (!validVoices.empty()) {
+				const Sound::ActiveVoice& voice = *std::ranges::max_element(validVoices, {}, &Voice::orderSounded);
+				VoiceUnisonPartSource* part = &voice->unisonParts[drum->numUnison >> 1].sources[0];
+				if (part->active) {
+					voiceSample = part->voiceSample;
+					guide = &voice->guides[0];
+				}
 			}
 		}
 	}
 
-	if (voiceSample != nullptr) {
-		int32_t samplePos = voiceSample->getPlaySample((Sample*)range->sampleHolder.audioFile, guide);
+	if (voiceSample) {
+		int32_t samplePos = voiceSample->getPlaySample(displayedSample, guide);
 		if (samplePos >= waveformBasicNavigator.xScroll) {
 			newTickSquare = (samplePos - waveformBasicNavigator.xScroll) / waveformBasicNavigator.xZoom;
 			if (newTickSquare >= kDisplayWidth) {
@@ -196,11 +202,9 @@ void Slicer::graphicsRoutine() {
 	}
 
 	uint8_t tickSquares[kDisplayHeight];
-	memset(tickSquares, 255, kDisplayHeight);
-	tickSquares[kDisplayHeight - 1] = newTickSquare;
-	tickSquares[kDisplayHeight - 2] = newTickSquare;
-	tickSquares[kDisplayHeight - 3] = newTickSquare;
-	tickSquares[kDisplayHeight - 4] = newTickSquare;
+	for (int32_t row = 0; row < kDisplayHeight; row++) {
+		tickSquares[row] = deluge::gui::slicer_playhead::isWaveformRow(isRegionMode, row) ? newTickSquare : 255;
+	}
 
 	PadLEDs::setTickSquares(tickSquares, zeroes);
 }
@@ -420,6 +424,8 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 		}
 
 		display->setNextTransitionDirection(-1);
+		// Forget Slicer's cursor before the browser redraws its own pads; that redraw supplies the next LED send.
+		PadLEDs::clearTickSquares(false);
 		close();
 	}
 	else {
@@ -719,6 +725,8 @@ ramError2:
 	instrumentClipView.recalculateColours();
 
 	display->setNextTransitionDirection(-1);
+	// This closes both Browser and Slicer, so clear Slicer's cursor before Instrument Clip View redraws.
+	PadLEDs::clearTickSquares(false);
 	sampleBrowser.exitAndNeverDeleteDrum();
 	uiNeedsRendering(&instrumentClipView);
 }

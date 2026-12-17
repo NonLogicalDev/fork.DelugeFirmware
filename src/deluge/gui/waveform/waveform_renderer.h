@@ -28,6 +28,9 @@ class Sample;
 class MultisampleRange;
 class SampleRecorder;
 struct WaveformRenderData;
+namespace deluge::gui::waveform {
+struct OledWaveformRenderData;
+}
 
 struct MarkerColumn {
 	int32_t pos; // Unscrolled
@@ -44,6 +47,9 @@ public:
 	                      RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
 	                      SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
 	                      bool reversed = false, int32_t xEnd = kDisplayWidth);
+	void renderFullScreenFromData(Sample* sample, RGB thisImage[][kDisplayWidth + kSideBarWidth],
+	                              WaveformRenderData* data, std::optional<RGB> rgb = std::nullopt,
+	                              bool reversed = false, int32_t xEnd = kDisplayWidth);
 	/// @brief Renders a Sample's waveform as one row of brightness, as song row view shows it.
 	///
 	/// Doesn't wait on the SD card unless @p recorder is set: Clusters not in memory are enqueued, and until they've
@@ -97,6 +103,8 @@ public:
 	/// Must be called before deleting Samples without checking their reasons, as
 	/// AudioFileManager::deleteAnyTempRecordedSamplesFromMemory() does.
 	void releaseAllLoads();
+	bool findPeaksPerOledBucket(Sample* sample, int64_t xScroll, uint64_t xZoom,
+	                            deluge::gui::waveform::OledWaveformRenderData* data);
 
 	int8_t collapseAnimationToWhichRow;
 

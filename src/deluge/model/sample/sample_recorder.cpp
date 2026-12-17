@@ -57,9 +57,8 @@ SampleRecorder::~SampleRecorder() {
 	if (sample != nullptr) {
 		detachSample();
 	}
-	// Only set when recording from a specific track
-	if (outputRecordingFrom != nullptr) {
-		outputRecordingFrom->removeRecorder();
+	if (outputRecordingFrom) {
+		outputRecordingFrom->removeRecorder(this);
 	}
 }
 
@@ -911,7 +910,7 @@ void SampleRecorder::finishCapturing() {
 		getRootUI()->sampleNeedsReRendering(sample);
 	}
 	if (outputRecordingFrom) {
-		outputRecordingFrom->removeRecorder();
+		outputRecordingFrom->removeRecorder(this);
 	}
 }
 

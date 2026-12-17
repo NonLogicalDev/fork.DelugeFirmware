@@ -6,6 +6,8 @@ namespace deluge::l10n {
 // Strings that can be localized
 enum class String : size_t {
 	EMPTY_STRING,
+	STRING_FOR_COMMUNITY_RESET_FAILED,
+	STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP,
 
 	// Errors
 	STRING_FOR_ERROR_INSUFFICIENT_RAM,

@@ -19,6 +19,7 @@
 #include "gui/l10n/l10n.h"
 #include "hid/display/display.h"
 #include "model/song/song.h"
+#include "model/settings/community_reset_files.h"
 #include "storage/storage_manager.h"
 #include "util/d_string.h"
 #include <cstring>
@@ -220,16 +221,35 @@ void RuntimeFeatureSettings::init() {
 }
 
 void RuntimeFeatureSettings::factoryReset(bool showPopup) {
+	using namespace deluge::settings;
+	char legacyBackup[80]{};
+	char currentBackup[80]{};
+	auto backup = [&](const char* path, bool legacy) {
+		auto rename = [](const char* from, const char* to) {
+			const FRESULT result = f_rename(from, to);
+			if (result == FR_EXIST) return FileAction::Exists;
+			if (result == FR_OK) return FileAction::Done;
+			if (result == FR_NO_FILE || result == FR_NO_PATH) return FileAction::Missing;
+			return FileAction::Failed;
+		};
+		return legacy ? backupCommunityFile(path, legacyBackup, rename) : backupCommunityFile(path, currentBackup, rename);
+	};
+	const auto files = resetCommunitySettingsFiles(
+	    backup, [&] { return f_rename(legacyBackup, kLegacyCommunityFile) == FR_OK; }, RUNTIME_FEATURE_SETTINGS_FILE);
+	if (files != ResetFilesResult::Success) {
+		display->displayPopup(l10n::get(files == ResetFilesResult::RecoveryNeeded
+		    ? l10n::String::STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP
+		    : l10n::String::STRING_FOR_COMMUNITY_RESET_FAILED));
+		return;
+	}
 	if (showPopup) {
 		display->displayPopup(display->haveOLED() ? l10n::get(l10n::String::STRING_FOR_RESET_COMMUNITY_FEATURES)
 		                                          : l10n::get(l10n::String::STRING_FOR_FACTORY_RESET));
 	}
 
-	f_unlink(RUNTIME_FEATURE_SETTINGS_FILE);
 	unknownSettings.empty();
 	startupSong.clear();
 	init();
-	readSettingsFromFile();
 }
 
 void RuntimeFeatureSettings::readSettingsFromFile() {

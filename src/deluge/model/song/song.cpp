@@ -6051,7 +6051,7 @@ void Song::midiCableBendRangeUpdatedViaMessage(ModelStack* modelStack, MIDICable
 	}
 }
 
-Error Song::addInstrumentsToFileItems(OutputType outputType) {
+Error Song::addInstrumentsToFileItems(OutputType outputType, const LoadFilter* filter) {
 	bool doingHibernatingOnes;
 	Output* thisOutput;
 	if (false) {
@@ -6075,6 +6075,10 @@ doHibernatingInstruments:
 
 		// If different path, it's not relevant.
 		if (!thisInstrument->dirPath.equals(&Browser::currentDir)) {
+			continue;
+		}
+
+		if (filter && !filter->matches(thisInstrument->name.get(), false)) {
 			continue;
 		}
 

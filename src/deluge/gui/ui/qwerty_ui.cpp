@@ -267,8 +267,17 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 			}
 
 			else if (!currentUIMode) {
-				currentUIMode = UI_MODE_HOLDING_BACKSPACE;
-				processBackspace();
+				if (display->haveOLED() && usesLoadFilter()) {
+					if (sdRoutineLock) {
+						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+					}
+					editLoadFilter('\b');
+					currentUIMode = UI_MODE_HOLDING_BACKSPACE;
+				}
+				else {
+					currentUIMode = UI_MODE_HOLDING_BACKSPACE;
+					processBackspace();
+				}
 				uiTimerManager.setTimer(TimerName::UI_SPECIFIC, 500);
 			}
 		}
@@ -323,7 +332,7 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 				}
 
 				// First character must be alphanumerical
-				if (!enteredTextEditPos) {
+				if (!enteredTextEditPos && !(display->haveOLED() && usesLoadFilter())) {
 					if ((newChar >= 'A' && newChar <= 'Z') || (newChar >= '0' && newChar <= '9')) {
 					} // Then everything's fine
 					else {
@@ -352,6 +361,15 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 							newChar = '^';
 						}
 					}
+				}
+
+				if (display->haveOLED() && usesLoadFilter()) {
+					if (currentUIMode == UI_MODE_LOADING_BUT_ABORT_IF_SELECT_ENCODER_TURNED || sdRoutineLock) {
+						predictionInterrupted = true;
+						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+					}
+					editLoadFilter(newChar);
+					return ActionResult::DEALT_WITH;
 				}
 
 				// If this char was already predicted, that's easy and we can just move forward
@@ -474,6 +492,9 @@ void QwertyUI::processBackspace() {
 }
 
 ActionResult QwertyUI::horizontalEncoderAction(int32_t offset) {
+	if (display->haveOLED() && usesLoadFilter()) {
+		return ActionResult::DEALT_WITH;
+	}
 	int32_t length = enteredText.getLength();
 	if (offset > 0) {
 
@@ -507,7 +528,15 @@ doDisplayText:
 
 ActionResult QwertyUI::timerCallback() {
 	if (currentUIMode == UI_MODE_HOLDING_BACKSPACE) {
-		processBackspace();
+		if (display->haveOLED() && usesLoadFilter()) {
+			if (!sdRoutineLock) {
+				editLoadFilter('\b');
+				currentUIMode = UI_MODE_HOLDING_BACKSPACE;
+			}
+		}
+		else {
+			processBackspace();
+		}
 		uiTimerManager.setTimer(TimerName::UI_SPECIFIC, display->haveOLED() ? 80 : 125);
 	}
 

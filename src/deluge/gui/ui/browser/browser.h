@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "gui/ui/browser/load_filter.h"
 #include "gui/ui/qwerty_ui.h"
 #include "hid/button.h"
 #include "io/debug/log.h"
@@ -79,7 +80,7 @@ public:
 	static FileItem* getCurrentFileItem();
 	Error readFileItemsForFolder(char const* filePrefixHere, bool allowFolders, char const** allowedFileExtensionsHere,
 	                             char const* filenameToStartAt, int32_t newMaxNumFileItems,
-	                             int32_t newCatalogSearchDirection = CATALOG_SEARCH_BOTH);
+	                             int32_t newCatalogSearchDirection = CATALOG_SEARCH_BOTH, const LoadFilter* filter = nullptr);
 	Error setFileByFullPath(OutputType outputType, char const* fullPath);
 	void sortFileItems();
 	FileItem* getNewFileItem();
@@ -137,6 +138,8 @@ public:
 	bool isBanksVisible() override;
 
 protected:
+	LoadFilter loadFilter;
+	void editLoadFilter(char key) override;
 	Error setEnteredTextFromCurrentFilename();
 	Error goUpOneDirectoryLevel();
 	virtual Error arrivedInNewFolder(int32_t direction, char const* filenameToStartAt = nullptr,
@@ -159,7 +162,7 @@ protected:
 	                                       char const* filenameToStartAt, char const* defaultDirToAlsoTry,
 	                                       bool allowFoldersint,
 	                                       Availability availabilityRequirement = Availability::ANY,
-	                                       int32_t newCatalogSearchDirection = CATALOG_SEARCH_RIGHT);
+	                                       int32_t newCatalogSearchDirection = CATALOG_SEARCH_RIGHT, const LoadFilter* filter = nullptr);
 	void favouritesChanged();
 
 	static int32_t fileIndexSelected; // If -1, we have not selected any real file/folder. Maybe there are no files, or

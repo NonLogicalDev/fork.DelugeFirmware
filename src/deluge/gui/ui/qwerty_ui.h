@@ -38,6 +38,8 @@ public:
 	static String enteredText;
 
 protected:
+	virtual bool usesLoadFilter() const { return false; }
+	virtual void editLoadFilter(char key) {}
 	bool opened() override;
 	virtual bool predictExtendedText() { return true; } // Returns whether we're allowed that new character.
 	void drawKeys();

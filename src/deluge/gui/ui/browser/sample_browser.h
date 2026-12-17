@@ -78,6 +78,7 @@ public:
 	bool canDisplayFavourites() override { return true; }
 
 protected:
+	bool usesLoadFilter() const override { return true; }
 	void enterKeyPress() override;
 	void exitAction() override;
 	ActionResult backButtonAction() override;

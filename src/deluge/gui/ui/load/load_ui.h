@@ -26,5 +26,6 @@ public:
 	void focusRegained() override;
 
 protected:
+	bool usesLoadFilter() const override { return true; }
 	virtual void searchMemoryForBetterFile(int32_t offset, char* bestFilenameFound) {}
 };

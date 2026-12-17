@@ -100,6 +100,7 @@ struct SessionMacro {
 	uint8_t section{0};
 };
 
+class LoadFilter;
 class Song final : public TimelineCounter {
 public:
 	Song();
@@ -379,7 +380,7 @@ public:
 	void setDefaultVelocityForAllInstruments(uint8_t newDefaultVelocity);
 	void midiCableBendRangeUpdatedViaMessage(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone,
 	                                         int32_t whichBendRange, int32_t bendSemitones);
-	Error addInstrumentsToFileItems(OutputType outputType);
+	Error addInstrumentsToFileItems(OutputType outputType, const LoadFilter* filter = nullptr);
 
 	uint32_t getQuarterNoteLength();
 	uint32_t getBarLength();

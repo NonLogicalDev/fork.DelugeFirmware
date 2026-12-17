@@ -81,6 +81,7 @@ Browser::Browser() {
 }
 
 bool Browser::opened() {
+	loadFilter.clear();
 	numCharsInPrefix = 0; // For most browsers, this just stays at 0.
 	arrivedAtFileByTyping = false;
 	allowedFileExtensions = allowedFileExtensionsXML;
@@ -261,7 +262,7 @@ deleteFromRightSide:
 
 Error Browser::readFileItemsForFolder(char const* filePrefixHere, bool allowFolders,
                                       char const** allowedFileExtensionsHere, char const* filenameToStartAt,
-                                      int32_t newMaxNumFileItems, int32_t newCatalogSearchDirection) {
+                                      int32_t newMaxNumFileItems, int32_t newCatalogSearchDirection, const LoadFilter* filter) {
 
 	AudioEngine::logAction("readFileItemsForFolder");
 
@@ -319,6 +320,10 @@ extensionNotSupported:
 					goto extensionNotSupported; // If reached end of list
 				}
 			}
+		}
+
+		if (filter && !filter->matches(staticFNO.fname, !isFolder)) {
+			continue;
 		}
 
 		FileItem* thisItem = getNewFileItem();
@@ -487,13 +492,13 @@ Error Browser::setFileByFullPath(OutputType outputType, char const* fullPath) {
 Error Browser::readFileItemsFromFolderAndMemory(Song* song, OutputType outputType, char const* filePrefixHere,
                                                 char const* filenameToStartAt, char const* defaultDirToAlsoTry,
                                                 bool allowFolders, Availability availabilityRequirement,
-                                                int32_t newCatalogSearchDirection) {
+                                                int32_t newCatalogSearchDirection, const LoadFilter* filter) {
 	// filenameToStartAt should have .XML at the end of it.
 	bool triedCreatingFolder = false;
 
 tryReadingItems:
 	Error error = readFileItemsForFolder(filePrefixHere, allowFolders, allowedFileExtensions, filenameToStartAt,
-	                                     FILE_ITEMS_MAX_NUM_ELEMENTS, newCatalogSearchDirection);
+	                                     FILE_ITEMS_MAX_NUM_ELEMENTS, newCatalogSearchDirection, filter);
 	if (error != Error::NONE) {
 
 		// If folder didn't exist, try our alternative one if there is one.
@@ -531,7 +536,7 @@ tryReadingItems:
 	}
 
 	if (song && outputType != OutputType::NONE) {
-		error = song->addInstrumentsToFileItems(outputType);
+		error = song->addInstrumentsToFileItems(outputType, filter);
 		if (error != Error::NONE) {
 			return error;
 		}
@@ -667,6 +672,7 @@ private:
 // If OLED, then you should make sure renderUIsForOLED() gets called after this.
 // outputTypeToLoad must be set before calling this.
 Error Browser::arrivedInNewFolder(int32_t direction, char const* filenameToStartAt, char const* defaultDirToAlsoTry) {
+	loadFilter.clear();
 	arrivedAtFileByTyping = false;
 
 	if (!qwertyAlwaysVisible) {
@@ -1027,7 +1033,7 @@ tryReadingItems:
 			newCatalogSearchDirection = offset > 0 ? CATALOG_SEARCH_RIGHT_INCLUSIVE : CATALOG_SEARCH_LEFT_INCLUSIVE;
 			error =
 			    readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, filenameBeforeReload.get(),
-			                                     NULL, true, Availability::ANY, newCatalogSearchDirection);
+			                                     NULL, true, Availability::ANY, newCatalogSearchDirection, &loadFilter);
 			if (error != Error::NONE) {
 gotErrorAfterAllocating:
 				D_PRINTLN("error while reloading, emptying file items");
@@ -1053,7 +1059,7 @@ searchFromOneEnd:
 				D_PRINTLN("reloading and wrap");
 				error =
 				    readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, NULL, NULL, true,
-				                                     Availability::ANY, newCatalogSearchDirection); // Load from start
+				                                     Availability::ANY, newCatalogSearchDirection, &loadFilter); // Load from start
 				if (error != Error::NONE) {
 					goto gotErrorAfterAllocating;
 				}
@@ -1139,6 +1145,39 @@ searchFromOneEnd:
 	displayText();
 	// currentFileChanged uses the value as a scroll-animation direction, so give it only the sign.
 	currentFileChanged(offset > 0 ? 1 : (offset < 0 ? -1 : 0));
+}
+
+void Browser::editLoadFilter(char key) {
+	if (!loadFilter.edit(key)) {
+		return;
+	}
+	shouldInterpretNoteNames = shouldInterpretNoteNamesForThisBrowser;
+	octaveStartsFromA = false;
+	currentUIMode = UI_MODE_PREDICTING_QWERTY_TEXT;
+	predictionInterrupted = false;
+	fileIndexSelected = -1;
+	scrollPosVertical = scrollPosHorizontal = enteredTextEditPos = 0;
+	enteredText.clear();
+	auto error = readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, nullptr, nullptr,
+	                                              true, Availability::ANY, CATALOG_SEARCH_RIGHT, &loadFilter);
+	if (error == Error::NONE && fileItems.getNumElements()) {
+		fileIndexSelected = 0;
+		error = setEnteredTextFromCurrentFilename();
+	}
+	if (error != Error::NONE) {
+		fileIndexSelected = -1;
+		emptyFileItems();
+		display->displayError(error);
+	}
+	displayText();
+	if (fileIndexSelected >= 0) {
+		currentFileChanged(0);
+	}
+	else {
+		AudioEngine::stopAnyPreviewing();
+	}
+	currentUIMode = UI_MODE_NONE;
+	predictionInterrupted = false;
 }
 
 bool Browser::predictExtendedText() {
@@ -1305,7 +1344,23 @@ void Browser::currentFileDeleted() {
 }
 
 void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	canvas.drawScreenTitle(title);
+	if (loadFilter.empty()) {
+		canvas.drawScreenTitle(title);
+	}
+	else {
+		constexpr int width = OLED_MAIN_WIDTH_PIXELS / kTextTitleSpacingX;
+		char header[width + 1] = "> ";
+		auto term = std::string_view(loadFilter.text());
+		if (term.size() > width - 2) {
+			term.remove_prefix(term.size() - (width - 2));
+		}
+		term.copy(header + 2, width - 2);
+		canvas.drawScreenTitle(header);
+		if (fileIndexSelected < 0) {
+			canvas.drawString("No matches", 1, OLED_MAIN_TOPMOST_PIXEL + 15, kTextSpacingX, kTextSpacingY);
+			return;
+		}
+	}
 
 	int32_t textStartX = 14;
 	int32_t iconStartX = 1;
@@ -1626,7 +1681,7 @@ ActionResult Browser::padAction(int32_t x, int32_t y, int32_t on) {
 					display->displayPopup(l10n::get(l10n::String::STRING_FOR_ERROR_FILE_NOT_FOUND));
 				}
 				if (favouritesManager.isEmpty(x)) {
-					if (!getCurrentFileItem()->isFolder) {
+					if (getCurrentFileItem() && !getCurrentFileItem()->isFolder) {
 						favouritesManager.setFavourite(x, FavouritesManager::favouriteDefaultColor, filePath.get());
 						favouritesChanged();
 					}
@@ -1682,6 +1737,9 @@ ActionResult Browser::verticalEncoderAction(int32_t offset, bool inCardRoutine) 
 }
 
 ActionResult Browser::mainButtonAction(bool on) {
+	if (on && !loadFilter.empty() && fileIndexSelected < 0) {
+		return ActionResult::DEALT_WITH;
+	}
 	// Press down
 	if (on) {
 		if (currentUIMode == UI_MODE_NONE) {
@@ -1713,6 +1771,10 @@ ActionResult Browser::mainButtonAction(bool on) {
 ActionResult Browser::backButtonAction() {
 	if (sdRoutineLock) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+	if (!loadFilter.empty()) {
+		editLoadFilter(0);
+		return ActionResult::DEALT_WITH;
 	}
 	Error error = goUpOneDirectoryLevel();
 	if (error != Error::NONE) {

@@ -16,6 +16,7 @@
  */
 
 #include "gui/ui/save/save_instrument_preset_ui.h"
+#include "storage/save_scratch_firmware.h"
 #include "definitions_cxx.hpp"
 #include "gui/context_menu/overwrite_file.h"
 #include "gui/l10n/l10n.h"
@@ -151,6 +152,11 @@ bool SaveInstrumentPresetUI::performSave(bool mayOverwrite) {
 		display->displayLoadingAnimation();
 	}
 	Instrument* instrumentToSave = getCurrentInstrument();
+	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
+	                                       deluge::storage::firmwareSaveScratchAllocator(),
+	                                       instrumentToSave->requiredSaveScratchBytes(),
+	                                       instrumentToSave->requiredSaveScratchAlignment());
+	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
 
 	bool isDifferentSlot = !enteredText.equalsCaseIrrespective(&instrumentToSave->name);
 
@@ -204,7 +210,7 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	instrumentToSave->writeToFile(getCurrentClip(), currentSong);
+	instrumentToSave->writeToFile(getCurrentClip(), currentSong, lease.get());
 
 	char const* endString;
 	switch (outputTypeToLoad) {

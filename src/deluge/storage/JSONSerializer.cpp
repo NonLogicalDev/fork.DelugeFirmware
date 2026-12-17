@@ -39,6 +39,7 @@ JsonSerializer::JsonSerializer() {
 
 void JsonSerializer::reset() {
 	resetWriter();
+	clearLogicalWriteFailure();
 	// Reset formatting as well as comma state when reusing a writer.
 	indentAmount = 0;
 	firstItemHasBeenWritten = false;
@@ -207,6 +208,10 @@ void JsonSerializer::printIndents() {
 }
 
 Error JsonSerializer::closeFileAfterWriting(char const* path, char const* beginningString, char const* endString) {
+	if (logicalWriteFailure() != Error::NONE) {
+		const Error closeError = closeAfterWriting(nullptr, nullptr, nullptr);
+		return closeError != Error::NONE ? closeError : logicalWriteFailure();
+	}
 	return closeAfterWriting(path, beginningString, NULL);
 }
 

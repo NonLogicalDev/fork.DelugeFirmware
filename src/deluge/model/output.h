@@ -44,6 +44,7 @@ class LearnedMIDI;
 class ParamManager;
 class Serializer;
 class Deserializer;
+namespace deluge::storage { struct SaveScratch; }
 
 inline const char* outputTypeToString(OutputType type) {
 	switch (type) {
@@ -160,9 +161,15 @@ public:
 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos);
 
 	virtual bool readTagFromFile(Deserializer& reader, char const* tagName);
-	void writeToFile(Clip* clipForSavingOutputOnly, Song* song);
+	void writeToFile(Clip* clipForSavingOutputOnly, Song* song, deluge::storage::SaveScratch* scratch = nullptr);
 	virtual bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
 	                             Song* song); // Returns true if it's ended the opening tag and gone into the sub-tags
+	virtual size_t requiredSaveScratchBytes() const { return 0; }
+	virtual size_t requiredSaveScratchAlignment() const { return 1; }
+	virtual bool writeDataToFileWithSaveScratch(Serializer& writer, Clip* clip, Song* song,
+	                                          deluge::storage::SaveScratch*) {
+		return writeDataToFile(writer, clip, song);
+	}
 
 	virtual Error loadAllAudioFiles(bool mayActuallyReadFiles) { return Error::NONE; }
 	virtual void loadCrucialAudioFilesOnly() {} // Caller must check that there is an activeClip.

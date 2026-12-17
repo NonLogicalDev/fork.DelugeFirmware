@@ -119,6 +119,10 @@ protected:
 
 class Serializer {
 public:
+	void reportWriteFailure(Error error) {
+		if (logicalWriteFailure_ == Error::NONE && error != Error::NONE) logicalWriteFailure_ = error;
+	}
+	Error logicalWriteFailure() const { return logicalWriteFailure_; }
 	virtual void writeAttribute(char const* name, int32_t number, bool onNewLine = true) = 0;
 	virtual void writeAttribute(char const* name, char const* value, bool onNewLine = true) = 0;
 	virtual void writeAttributeHex(char const* name, int32_t number, int32_t numChars, bool onNewLine = true) = 0;
@@ -151,6 +155,12 @@ public:
 	}
 
 	void writeAbsoluteSyncLevelToFile(Song* song, char const* name, SyncLevel internalValue, bool onNewLine);
+
+protected:
+	void clearLogicalWriteFailure() { logicalWriteFailure_ = Error::NONE; }
+
+private:
+	Error logicalWriteFailure_ = Error::NONE;
 };
 
 class XMLSerializer : public Serializer, public FileWriter {

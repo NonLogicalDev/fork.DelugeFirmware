@@ -49,6 +49,7 @@ XMLSerializer::XMLSerializer() {
 
 void XMLSerializer::reset() {
 	resetWriter();
+	clearLogicalWriteFailure();
 	// FileWriter's counter is separate from this serializer's private counter.
 	indentAmount = 0;
 }
@@ -188,5 +189,9 @@ void XMLSerializer::writeArrayEnding(char const* tag, bool shouldPrintIndents, b
 }
 
 Error XMLSerializer::closeFileAfterWriting(char const* path, char const* beginningString, char const* endString) {
+	if (logicalWriteFailure() != Error::NONE) {
+		const Error closeError = closeAfterWriting(nullptr, nullptr, nullptr);
+		return closeError != Error::NONE ? closeError : logicalWriteFailure();
+	}
 	return closeAfterWriting(path, beginningString, endString);
 }

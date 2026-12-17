@@ -16,6 +16,7 @@
  */
 
 #include "gui/ui/save/save_kit_row_ui.h"
+#include "storage/save_scratch_firmware.h"
 #include "definitions_cxx.hpp"
 #include "gui/context_menu/overwrite_file.h"
 #include "gui/l10n/l10n.h"
@@ -91,6 +92,11 @@ gotError:
 }
 
 bool SaveKitRowUI::performSave(bool mayOverwrite) {
+	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
+	                                       deluge::storage::firmwareSaveScratchAllocator(),
+	                                       soundDrumToSave->requiredSaveScratchBytes(),
+	                                       soundDrumToSave->requiredSaveScratchAlignment());
+	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
 	if (display->have7SEG()) {
 		display->displayLoadingAnimation();
 	}
@@ -140,7 +146,7 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	soundDrumToSave->writeToFileAsInstrument(false, paramManagerToSave);
+	soundDrumToSave->writeToFileAsInstrumentWithSaveScratch(false, paramManagerToSave, lease.get());
 
 	char const* endString = "\n</sound>\n";
 

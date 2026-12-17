@@ -32,6 +32,7 @@ class ModelStackWithTimelineCounter;
 class ParamManager;
 class ParamManagerForTimeline;
 class Song;
+namespace deluge::storage { struct SaveScratch; }
 
 /*
  * Kits are made up of multiple Drums. Even when they are not drum sounds, the class is called Drum, for better or
@@ -76,6 +77,10 @@ public:
 	virtual void prepareDrumToHaveNoActiveClip() {}
 
 	virtual void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) = 0;
+	virtual size_t requiredSaveScratchBytes() const { return 0; }
+	virtual size_t requiredSaveScratchAlignment() const { return 1; }
+	virtual void writeToFileWithSaveScratch(Serializer& writer, bool savingSong, ParamManager* manager,
+	                                        deluge::storage::SaveScratch*) { writeToFile(writer, savingSong, manager); }
 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) = 0;
 	virtual void drumWontBeRenderedForAWhile();
 	virtual std::string getDrumName() = 0;

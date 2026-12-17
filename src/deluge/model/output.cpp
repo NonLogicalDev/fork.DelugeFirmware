@@ -237,7 +237,7 @@ ParamManager* Output::getParamManager(Song* song) {
 	}
 }
 
-void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
+void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song, deluge::storage::SaveScratch* scratch) {
 
 	Serializer& writer = GetSerializer();
 	char const* tagName = getXMLTag();
@@ -248,7 +248,7 @@ void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
 		deluge::project_compatibility::writeCompatibilityMarker(writer, requiredSaveSchema());
 	}
 
-	bool endedOpeningTag = writeDataToFile(writer, clipForSavingOutputOnly, song);
+	bool endedOpeningTag = writeDataToFileWithSaveScratch(writer, clipForSavingOutputOnly, song, scratch);
 
 	if (endedOpeningTag) {
 		writer.writeClosingTag(tagName, true, true);

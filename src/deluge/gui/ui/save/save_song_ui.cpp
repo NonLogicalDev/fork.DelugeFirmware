@@ -24,6 +24,7 @@
 #include "hid/led/pad_leds.h"
 #include "io/debug/log.h"
 #include "model/sample/sample.h"
+#include "storage/save_scratch_firmware.h"
 #include "model/settings/runtime_feature_settings.h"
 #include "model/song/song.h"
 #include "storage/audio/audio_file_manager.h"
@@ -115,6 +116,10 @@ void SaveSongUI::focusRegained() {
 }
 
 bool SaveSongUI::performSave(bool mayOverwrite) {
+	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
+	                                       deluge::storage::firmwareSaveScratchAllocator(),
+	                                       currentSong->requiredSaveScratchBytes(), currentSong->requiredSaveScratchAlignment());
+	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
 
 	if (currentlyAccessingCard) {
 		if (ALPHA_OR_BETA_VERSION) {
@@ -473,7 +478,7 @@ gotError:
 	// (Sept 2019) - it seems a crash sometimes occurs sometime after this point. A 0-byte file gets created. Could be
 	// for either overwriting or not.
 
-	currentSong->writeToFile();
+	currentSong->writeToFile(lease.get());
 
 	error = GetSerializer().closeFileAfterWriting(
 	    filePathDuringWrite.get(),

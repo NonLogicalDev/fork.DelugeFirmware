@@ -116,6 +116,11 @@ Error SoundDrum::loadAllSamples(bool mayActuallyReadFiles) {
 	return Sound::loadAllAudioFiles(mayActuallyReadFiles);
 }
 
+void SoundDrum::writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
+                                                      deluge::storage::SaveScratch*) {
+	writeToFileAsInstrument(savingSong, paramManager);
+}
+
 void SoundDrum::writeToFileAsInstrument(bool savingSong, ParamManager* paramManager) {
 	Serializer& writer = GetSerializer();
 	writer.writeOpeningTagBeginning("sound", true);

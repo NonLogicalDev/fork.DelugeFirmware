@@ -35,6 +35,7 @@
 #include "io/midi/device_specific/specific_midi_device.h"
 #include "io/midi/midi_engine.h"
 #include "memory/general_memory_allocator.h"
+#include "storage/save_scratch_firmware.h"
 #include "model/action/action_logger.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/clip_instance.h"
@@ -1146,17 +1147,35 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
 }
 
 void Song::writeTemplateSong(const char* templatePath) {
+	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
+	                                       deluge::storage::firmwareSaveScratchAllocator(), requiredSaveScratchBytes(),
+	                                       requiredSaveScratchAlignment());
+	if (!lease.valid()) return;
 	name.set("DEFAULT");
 	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false, false);
 	if (error != Error::NONE) {
 		return;
 	}
-	writeToFile();
+	writeToFile(lease.get());
 	GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
 	                                      "\n</song>\n");
 }
 
-void Song::writeToFile() {
+size_t Song::requiredSaveScratchBytes() const {
+	size_t required = 0;
+	for (Output* output = firstOutput; output; output = output->next)
+		required = std::max(required, output->requiredSaveScratchBytes());
+	return required;
+}
+
+size_t Song::requiredSaveScratchAlignment() const {
+	size_t required = 1;
+	for (Output* output = firstOutput; output; output = output->next)
+		required = std::max(required, output->requiredSaveScratchAlignment());
+	return required;
+}
+
+void Song::writeToFile(deluge::storage::SaveScratch* scratch) {
 
 	setupClipIndexesForSaving();
 	Serializer& writer = GetSerializer();
@@ -1299,7 +1318,7 @@ weAreInArrangementEditorOrInClipInstance:
 
 	writer.writeArrayStart("instruments");
 	for (Output* thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
-		thisOutput->writeToFile(nullptr, this);
+		thisOutput->writeToFile(nullptr, this, scratch);
 	}
 	writer.writeArrayEnding("instruments");
 	writer.writeArrayStart("sections");

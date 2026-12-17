@@ -49,6 +49,8 @@ public:
 	Error loadAllSamples(bool mayActuallyReadFiles) override;
 	void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) override;
 	void writeToFileAsInstrument(bool savingSong, ParamManager* paramManager);
+	void writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
+	                                            deluge::storage::SaveScratch* scratch);
 	std::string getDrumName() override;
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	void choke(ModelStackWithSoundFlags* modelStack) override;

@@ -1,0 +1,29 @@
+[layer]
+depends-on = ["0203-foundation-local-save-schema"]
+
+[vcs]
+commit-msg = """
+foundation: reserve scratch memory before saving
+
+Allow an Output or Kit row to specify the temporary memory and alignment that its
+serializer needs. Reserve one buffer before opening the destination, and pass it
+through Song and Output serialization. Reuse the buffer for sequential objects.
+Outputs and rows that need no scratch memory keep their existing save behavior.
+
+Cover Song saves, instrument presets, Kit-row presets, and startup template saves.
+Reject a nested save while a lease is active. If allocation or alignment fails,
+stop before opening the destination. Release the lease on every return path.
+
+Let a serializer report a logical write failure separately from a card failure.
+Close the writer before returning the logical error, and clear the error when the
+serializer is reset. This lets an unprepared serialization caller fail instead of
+silently reporting a successful incomplete file.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

@@ -1,0 +1,115 @@
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+index 683a266488695a08987cdd4a0e203114acb517a6..fea64dca59dc8a407ba6e6335f109f896a4d6901 100644
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -3,6 +3,8 @@
+   "language_name": "English",
+   "strings": {
+     "EMPTY_STRING": "",
++    "STRING_FOR_COMMUNITY_RESET_FAILED": "Settings not reset",
++    "STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP": "Reset failed; restore root backup",
+     "STRING_FOR_ERROR_INSUFFICIENT_RAM": "Insufficient RAM",
+     "STRING_FOR_ERROR_INSUFFICIENT_RAM_FOR_FOLDER_CONTENTS_SIZE": "Too many files in folder",
+     "STRING_FOR_ERROR_SD_CARD": "SD card error",
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+index 0032e81ac6a46001f8e3bff24a6224b50a06696e..5bcd61db998161cc4f72f65bdb0faadaf2e9c07b 100644
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -16,6 +16,8 @@ PLACE_SDRAM_DATA Language english{
+     "English",
+     {
+         {EMPTY_STRING, ""},
++        {STRING_FOR_COMMUNITY_RESET_FAILED, "Settings not reset"},
++        {STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP, "Reset failed; restore root backup"},
+         {STRING_FOR_ERROR_INSUFFICIENT_RAM, "Insufficient RAM"},
+         {STRING_FOR_ERROR_INSUFFICIENT_RAM_FOR_FOLDER_CONTENTS_SIZE, "Too many files in folder"},
+         {STRING_FOR_ERROR_SD_CARD, "SD card error"},
+diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
+index 2024bd2f7ab400570ca6b707234f68de959be6cb..a55482009a67bcb861cba9c5bfbc7f6e7f24b495 100644
+--- a/src/deluge/gui/l10n/g_seven_segment.cpp
++++ b/src/deluge/gui/l10n/g_seven_segment.cpp
+@@ -15,6 +15,8 @@ using enum String;
+ PLACE_SDRAM_DATA Language seven_segment{
+     "Seven Segment",
+     {
++        {STRING_FOR_COMMUNITY_RESET_FAILED, "FAIL"},
++        {STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP, "RSTR"},
+         {STRING_FOR_ERROR_INSUFFICIENT_RAM, "RAM"},
+         {STRING_FOR_ERROR_INSUFFICIENT_RAM_FOR_FOLDER_CONTENTS_SIZE, "RAM"},
+         {STRING_FOR_ERROR_SD_CARD, "CARD"},
+diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
+index bc5dd6c8cfbfaf8eb0f3d86fe34dafaa2a0684f5..00f29a67c54a1b8bedcb3d0139c1c0cda5bfb72c 100644
+--- a/src/deluge/gui/l10n/seven_segment.json
++++ b/src/deluge/gui/l10n/seven_segment.json
+@@ -3,6 +3,8 @@
+     "language_name": "Seven Segment",
+     "fallback": "english",
+     "strings": {
++        "STRING_FOR_COMMUNITY_RESET_FAILED": "FAIL",
++        "STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP": "RSTR",
+         "STRING_FOR_ERROR_INSUFFICIENT_RAM": "RAM",
+         "STRING_FOR_ERROR_INSUFFICIENT_RAM_FOR_FOLDER_CONTENTS_SIZE": "RAM",
+         "STRING_FOR_ERROR_SD_CARD": "CARD",
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+index 2039f041fbf4428c095004bffcaff279fa6e0e6d..cd068d1c88c002ad7469c8582457224537064873 100644
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -6,6 +6,8 @@ namespace deluge::l10n {
+ // Strings that can be localized
+ enum class String : size_t {
+ 	EMPTY_STRING,
++	STRING_FOR_COMMUNITY_RESET_FAILED,
++	STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP,
+ 
+ 	// Errors
+ 	STRING_FOR_ERROR_INSUFFICIENT_RAM,
+diff --git a/src/deluge/model/settings/runtime_feature_settings.cpp b/src/deluge/model/settings/runtime_feature_settings.cpp
+index 962255e86ac52d0dc4774b801e0b66faed2b1af8..3afb677b8001e40c4ea844dfe714514c9ffa0854 100644
+--- a/src/deluge/model/settings/runtime_feature_settings.cpp
++++ b/src/deluge/model/settings/runtime_feature_settings.cpp
+@@ -19,6 +19,7 @@
+ #include "gui/l10n/l10n.h"
+ #include "hid/display/display.h"
+ #include "model/song/song.h"
++#include "model/settings/community_reset_files.h"
+ #include "storage/storage_manager.h"
+ #include "util/d_string.h"
+ #include <cstring>
+@@ -220,16 +221,35 @@ void RuntimeFeatureSettings::init() {
+ }
+ 
+ void RuntimeFeatureSettings::factoryReset(bool showPopup) {
++	using namespace deluge::settings;
++	char legacyBackup[80]{};
++	char currentBackup[80]{};
++	auto backup = [&](const char* path, bool legacy) {
++		auto rename = [](const char* from, const char* to) {
++			const FRESULT result = f_rename(from, to);
++			if (result == FR_EXIST) return FileAction::Exists;
++			if (result == FR_OK) return FileAction::Done;
++			if (result == FR_NO_FILE || result == FR_NO_PATH) return FileAction::Missing;
++			return FileAction::Failed;
++		};
++		return legacy ? backupCommunityFile(path, legacyBackup, rename) : backupCommunityFile(path, currentBackup, rename);
++	};
++	const auto files = resetCommunitySettingsFiles(
++	    backup, [&] { return f_rename(legacyBackup, kLegacyCommunityFile) == FR_OK; }, RUNTIME_FEATURE_SETTINGS_FILE);
++	if (files != ResetFilesResult::Success) {
++		display->displayPopup(l10n::get(files == ResetFilesResult::RecoveryNeeded
++		    ? l10n::String::STRING_FOR_COMMUNITY_RESET_RESTORE_ROOT_BACKUP
++		    : l10n::String::STRING_FOR_COMMUNITY_RESET_FAILED));
++		return;
++	}
+ 	if (showPopup) {
+ 		display->displayPopup(display->haveOLED() ? l10n::get(l10n::String::STRING_FOR_RESET_COMMUNITY_FEATURES)
+ 		                                          : l10n::get(l10n::String::STRING_FOR_FACTORY_RESET));
+ 	}
+ 
+-	f_unlink(RUNTIME_FEATURE_SETTINGS_FILE);
+ 	unknownSettings.empty();
+ 	startupSong.clear();
+ 	init();
+-	readSettingsFromFile();
+ }
+ 
+ void RuntimeFeatureSettings::readSettingsFromFile() {

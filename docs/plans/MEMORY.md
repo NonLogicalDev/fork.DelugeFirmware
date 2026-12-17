@@ -1,12 +1,18 @@
 # Deluge layer project map
 
+The [effects routing plan](theme-001-community-firmware/active/plan-59%20modular%20effects%20routing.md) records the
+Audio-track implementation, its unclosed full-track reference and hardware checks, and the active extension to Synth
+and Kit owners. The local definitions contain uncommitted work; verify their state before replaying or publishing.
+
 The current 27 layers were composed and published to [layerctl/preview](https://github.com/NonLogicalDev/fork.DelugeFirmware/tree/layerctl/preview) on 2026-11-17. [Publication record](theme-001-community-firmware/active/plan-56%20Publish%20layerctl%20preview.md) contains the verified commit, replay checks and temporary workspace paths. This is a source preview, not a new firmware build. Default `main` and existing firmware workspaces were preserved. This map entry was checked against current definitions, layerctl replay and GitHub refs; older project evidence below was not re-audited.
 
 Read [owner instructions](AGENTS.md) and verify [ownership](OWNERS.md) before owner work. [README](README.md) links the project records. The [conversion execution state](theme-002-deluge-conversion/EXEC_STATE.md) tracks the definitions, retained history, and completed upstream-source and script conversion. The [worktree inventory](_owner/state/worktrees.md) records both the source checkout and definition worktree. [Task zero](theme-000-meta/EXEC_STATE.md) maintains this plan home.
 
 The definitions live in this repository’s `layers/`; original commit and branch metadata are in `provenance.json`, and feature notes are in `DEVIATIONS.md`. Layerctl is at https://github.com/bracesdev/layerctl; the existing local checkout is named `util.layerctl`.
 
-Last audited: 2026-11-11. Evidence: the prior owner plan, current checkout, user direction, and verified upstream refs. Re-audit when the project map or checkout changes.
+Routing entry checked: 2026-12-13 against the current checkout, owner register, routing plan and user direction. The
+older project entries retain their prior audit date of 2026-11-11 and may be stale. Recheck when the workstream or
+checkout changes and before handing off substantial work.
 
 The base layer includes the original local Nix environment as an overlay; see the [completed consolidation](theme-002-deluge-conversion/completed/plan-04%20Include%20Nix%20environment%20in%20base.md).
 

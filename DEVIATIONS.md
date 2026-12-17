@@ -40,6 +40,10 @@ The fork contains thirty-two deviations:
 30. Edit envelope times with coarse and fine resolution.
 31. Synthesize drum sounds with the DR1 oscillator.
 32. Edit Pulse Width with coarse and fine resolution.
+33. Start recording while auditioning.
+34. Route track effects.
+35. Choose the audio track mode.
+36. Choose either Supersaw variant on either oscillator.
 
 The following rule applies to every entry: implementing or checking a contract does not authorize flashing, device installation, release publication, or upstream submission. Those actions require separate human direction; flashing and device checks require a person with the Deluge.
 
@@ -300,18 +304,26 @@ Silence every current sound source and effect, including runaway samples and fee
 
 ### Purpose
 
-Duplicate a Sound Drum with or without its row notes, and undo accidental Kit-row moves.
+Copy a Sound Drum row, choose which parts to paste, and undo accidental Kit-row moves.
 
 ### Behavior
 
 #### Copy and paste
 
-- In Kit Clip View, hold an assigned Sound Drum's Audition pad and press Learn to copy its instrument without changing the source.
-- This first copy includes the sample or synthesis definition, sample bounds, loop settings, sound parameters, and MIDI mappings. It excludes ordinary row notes and playback defaults.
-- Press Learn again within the normal short double-press interval, still holding the same source, to replace the copy with the instrument plus ordinary notes and row defaults, including mute, loop length, direction, probability, iterance, fill, and colour.
-- Hold the target's Audition pad, then Shift + Learn, to paste. A full copy replaces its instrument, notes, and row defaults. An instrument-only copy replaces its Sound Drum and sound parameters while keeping the target's notes and row defaults.
+- In Kit Clip View, hold one Sound Drum's Audition pad and press Learn once. Copy the instrument, notes and row
+  settings together. Keep the copy available for repeated pastes. Do not require a second press or a timer.
+- Hold the destination Audition pad first, then press Shift + Learn. End auditioning and remember that destination.
+  Release the controls in any order. Turn Select in the Paste row menu and press Select to confirm. Back cancels.
+  Do not change the destination before confirmation or redirect a paste to a different Clip or drum.
+- Offer these options in order:
+  - Instrument: replace the sound, including sample bounds, loops, parameters and MIDI mappings. Keep notes and row settings.
+  - Notes: replace only the note sequence with its per-note properties. Preserve the sound, automation and row settings.
+    Keep timing independent of zoom. Trim to a shorter loop without stretching or repeating. An empty sequence clears
+    the notes. Support Undo and Redo. Block this option during arrangement recording.
+  - Everything: replace the instrument, notes and row settings (mute, loop length, direction, probability, iterance,
+    fill and colour).
 - Order distinguishes paste from MIDI unlearn: Shift + Learn before holding an Audition target starts normal unlearn. Once MIDI Learn is active, copy and paste must not take its Learn input.
-- An empty target creates a row. An existing Sound Drum target stops before replacement.
+- On an empty pad offer Instrument and Everything only. Create the row on confirmation. Stop an old drum before replacement.
 - Prepare all resources before changing the destination. Allocation failure leaves it unchanged.
 - Source and destination remain independent: later edits to file references, sample markers, loops, sound parameters, notes, or row settings affect only the edited drum.
 - Both must belong to the open Kit in the current song. The clipboard is neither saved nor shared across Kits or songs.
@@ -328,7 +340,7 @@ Duplicate a Sound Drum with or without its row notes, and undo accidental Kit-ro
 ### Compatibility
 
 - Audition + Horizontal still edits row length; held Horizontal still rotates a row. Learn + Horizontal retains its note and automation clipboard behavior and does not invoke this copy/paste feature.
-- Copy no sound or row-parameter automation. A successful paste clears undo history; it does not offer partial undo.
+- Copy no sound or row-parameter automation. Only Instrument and Everything clear Undo history.
 - Preserve Kit master settings, other rows, source data, sample files, project saving, and MIDI playback.
 - Keep the reorder gesture, direction, and row-shifting behavior. Do not replace it with drag-and-drop or extend it across Clips or Kits.
 - Do not add persistent or cross-Kit copying, or MIDI/Gate cloning.
@@ -337,7 +349,7 @@ Duplicate a Sound Drum with or without its row notes, and undo accidental Kit-ro
 
 - Review resource preparation and verify an allocation failure cannot partly change the destination.
 - The host unit-test suite and a local Release build must pass.
-- On a physical Deluge, check full copies to empty and assigned Sound Drum targets, exact marker and loop transfer, independent edits, full note transfer, instrument-only preservation of target notes, MIDI/Gate rejection, ordinary Horizontal controls, feedback, and save/reload.
+- On a physical Deluge, check full copies to empty and assigned Sound Drum targets, exact marker and loop transfer, independent edits, full note transfer, instrument-only preservation of target notes, Notes with Undo and Redo, cancellation, MIDI/Gate rejection, ordinary Horizontal controls, feedback, and save/reload.
 - Check reorder, Undo, Redo, and an earlier unrelated Undo action.
 
 ## 11. Optional incoming MIDI sustain pedal
@@ -348,7 +360,7 @@ Let an external MIDI sustain pedal hold notes on an internal Deluge Synth, inclu
 
 ### Behavior
 
-- Community Features contains a persisted `MIDI Sustain Pedal` setting that defaults to Off.
+- Community Features contains a persisted `NL MIDI Sustain Pedal` setting that defaults to Off.
 - With the setting Off, incoming CC64 and incoming note-offs retain their established behavior.
 - With the setting On, CC64 values 64–127 sustain notes after the player releases their keys. This applies to a matched external MIDI input on an internal Synth track. Values 0–63 release only the notes whose keys have already been released.
 - A note that remains physically held when the pedal is released continues sounding normally. If the player replays a pitch before releasing the pedal, a later pedal release must not stop the new held note.
@@ -737,7 +749,7 @@ Let MIDI Clips run as independent step sequencers for modular software such as V
 
 #### Controls and priority
 
-- Community Features contains an External Step MIDI Clips setting that defaults to Off.
+- Community Features contains an `NL External Step MIDI Clips` setting that defaults to Off.
 - Session MIDI-Out Clips have a Clock setting with Song and External Step modes. External Step is a MIDI Clip clock mode, not a new Output type.
 - Keep existing and new MIDI Clips in Song mode unless the player selects External Step while the Community Feature is On.
 - A saved External Step Clip keeps its Clock settings accessible when the Community Feature is Off, so the player can select Song mode. The Clip remains stopped until then and never falls back to Song timing.
@@ -975,9 +987,19 @@ Show and edit the Song's musical key in one compact Scale menu. Keep view-specif
 - In idle melodic Instrument Clip, Keyboard and Clip Automation views, Shift + Scale opens a menu containing Root and Mode instead of the former immediate scale-cycle action. The same gesture opens the shared Song menu in idle Session Rows and Grid, Arranger, Arranger Automation and Performance views.
 - Root selects one of the twelve pitch classes. Use the established Song root-selection behavior, which preserves note pitches and may infer a different mode from the existing notes. After an edit, read both values from the Song. Root and mode are linked; do not silently transpose the Song.
 - Mode selects an enabled preset or an available saved User scale using the existing Song scale-mapping and validity rules. Display the actual current mode, including custom state, without changing it merely to fit the list. Rejected changes leave the previous musical state intact.
-- Select rotation chooses Root or Mode, Select press enters value editing, and rotation edits the selected value. Back leaves value editing first, then returns to the originating view. OLED shows the two items and their actual values; seven-segment hardware uses readable names and values through its established display conventions.
+- Use the established horizontal-menu layout and highlighting for Root, Mode, and Filter. Synth, Kit, and MIDI select
+  Root, Mode, and Filter respectively; turning Select changes the selected value. Back returns to the originating view.
+  Show the full Mode name at the top when Mode is selected. Seven-segment hardware exposes the same items and values.
+- Filter restricts Mode candidates without changing the current Song scale. Provide All, Modes, Other 7, 6 Note,
+  5 Note, and User. Modes contains Major, Minor, Dorian, Phrygian, Lydian, Mixolydian, and Locrian; the other groups
+  cover the remaining preset scale sizes or the saved User scale. Apply the existing enabled and note-count rules too.
+  A filter with no eligible scale reports that state and leaves the Song unchanged. An excluded current scale stays
+  visible until the player selects another. Keep the filter for the running session without adding saved Song data.
 - Consume the opening Scale press through its release, even if Shift is released first or the menu has already closed. One menu-opening gesture must not also cycle a scale or toggle Scale mode.
-- Keep Root and Mode compact near the top of the OLED, where the recessed display remains readable. Pads remain undimmed. Pass every pad event and Vertical turn to the underlying native view, preserving that view's modifiers, playing, editing, scrolling and navigation. Do not create a separate audition mode or pad-release policy. Only refresh this menu's display if it remains current after native input.
+- Keep Root, Mode, and Filter compact near the top of the OLED, where the recessed display remains readable. Pads remain
+  undimmed. Pass every pad event and Vertical turn to the underlying native view, preserving that view's modifiers,
+  playing, editing, scrolling and navigation. Do not create a separate audition mode or pad-release policy. Only
+  refresh this menu's display if it remains current after native input.
 - Refuse Root and Mode edits while pads or native editing gestures are active. Show a brief request to release the pads, preserving the mapping used when they were pressed. Do not stop held notes or synthesize releases to make a key edit possible.
 - Preserve ordinary undo for native actions through the menu, returning to the originating musical view rather than to the menu. If the current keyboard layout cannot represent the edited key, keep that key and select a compatible layout with visible feedback instead of silently replacing the scale.
 - Opening, viewing and closing the menu do not change root, mode, Clip scale-mode membership, notes, playback or undo history. No-op and rejected edits do not clear undo. Actual accepted edits retain the established musical semantics and existing undo limitations; this feature does not add scale-edit undo support.
@@ -1022,24 +1044,65 @@ Make short envelope transients easier to adjust without changing existing patche
 ## 31. Drum synthesis with DR1
 
 DR1 is a sample-free Oscillator 1 type for Synth sounds and Kit Sound Drum rows. Selecting it and pressing Select opens
-a menu for Kick, Snare, Clap, Closed Hat, Open Hat, Maraca, Rim, Claves, Crash, Cowbell, Tom, and Conga. Each note
-triggers an independent drum voice. Existing oscillator pitch, level, Decay, Punch, and Color controls remain available
-through their established shortcuts and automation. The ordinary voice envelope, filters, and effects shape the result.
+a menu for Kick, Snare, Clap, Closed Hat, Open Hat, Maraca, Rim, Claves, Crash, Cowbell, Tom, Conga, Synth Kick,
+Synth Snare and Kickall. Each note triggers an independent drum voice. Keep the shortcuts and automation for pitch,
+level, Decay, Punch and Color. The ordinary voice envelope, filters and effects shape the result.
 
-The models generate their own hits without sample files. Kick combines a pitched body, pitch sweep, and noise transient.
-Snare mixes pitched skin and filtered wire noise; Clap shapes noise into three close bursts. Hats and Crash combine
+Keep the first twelve model numbers. Existing Kick and Snare rows adopt the Plaits analog sounds. Append Synth Kick
+and Synth Snare after Conga. Selecting a different model retains the current control values and automation.
+
+- At zero transpose tune the Kit kicks to 52 Hz, snares to 183 Hz and Kickall to 45 Hz after Init. Preserve chromatic tracking.
+  Let the four Plaits models decay without a second drum envelope. Stop after 50 ms of near silence or fade at 16 s.
+- On Kick, Punch adds attack FM in the first quarter, self FM in the second and overdrive in the upper half.
+  Synth Kick splits Punch evenly between sweep depth and duration. Tone sets brightness and strike level.
+- Snap changes the balance of five shell modes on Snare and the pitch sweep and oscillator reset on Synth Snare.
+  Noise spans shell alone to wires alone. Decay controls both tails. Keep the Plaits wire hold of 40–70 ms.
+- Use one set of controls per model. Do not add separate trims for settings that Punch, Snap, Noise or Decay
+  already control. Expose Accent on all models except Kickall, Strike Time on Clap through Conga and Time on Kickall.
+- Show Model, oscillator level, Transpose and Init on the first horizontal page. Put model tuning on the next page.
+  Step Kickall Tune Hz from 27.5 to 123.471 Hz in 96 equal pitch intervals. Start each turn from the actual frequency.
+  Keep saved values, MIDI and automation linear in Hz. On both Plaits drum pairs, step Freq st in semitones from −48 to +48.
+  Keep the two lanes separate. Init centers the Plaits Frequency lane unless
+  automated. Notes and Transpose shift the tuned pitch without changing the control. Use Deluge patch amounts for depth.
+- Support automation and MIDI Learn for all five lanes. Show only relevant lanes in Automation View.
+  Keep Kit row automation separate. Preserve mappings and recorded movements on Song reload.
+  Clip opens the selected detail lane. Shift + Select clears its automation. Learn plus an incoming CC assigns
+  the controller. Shift + Learn removes the assignment without deleting automation. Init skips automated values.
+- Browsing preserves settings. Init resets only unautomated controls for the selected model.
+  Run Init directly in list and horizontal menus. Report skipped automation or a failed write. Start Plaits
+  at Decay 25, both macros 25, and Accent 40. For Kickall, set Tune to 45 Hz, Shape to 6, Time to 4, Pitch bend to
+  14.5 and Decay to 15.00. Preserve the exact values between encoder steps. Do not change Transpose.
+- Append Kickall after Synth Snare. Pitch bend sets a sweep from zero to 10 kHz above the played pitch. Shape
+  moves from sine toward square. Decay sets the volume decay from 75 ms to four seconds. Only Kickall shows
+  Time. Turn Select for whole Bend units or hold Select and turn for 0.01 steps. Show two decimals.
+  Bend follows a cubic curve (1,250 Hz at 25). Time varies linearly from 7.5 ms to one second.
+  With Pitch bend at zero, Time has no effect. Save and copy Time with the sound.
+- For each Plaits model, compare the first 20 ms at minimum and maximum Punch or Snap with Decay at 25. The attack must
+  change clearly. Check Tone or Noise separately.
+- On Clap through Conga use the full range of both macros. Let Strike Time change the duration of the initial burst,
+  bend or attack boost without changing the body decay. Accent sets hit strength. Store and copy both with the sound.
+  Init sets Accent to 40, Strike Time and unautomated macros to 25. Preserve automation, pitch and level.
+- At Decay 25, the body falls by 60 dB in approximately 320 ms for Clap, 105 ms for Closed Hat, 640 ms for Open Hat,
+  150 ms for Maraca, 110 ms for Rim, 180 ms for Claves, 1450 ms for Crash, 480 ms for Cowbell, 620 ms for Tom and
+  370 ms for Conga. Ten steps up double the time. Ten steps down halve it.
+
+Clap shapes noise into three close bursts. Hats and Crash combine
 noise with metallic oscillators. Maraca uses filtered noise; Rim and Claves mix pitched components with a short noise
 transient; Cowbell combines two pitched components; Tom and Conga combine a pitched body, overtone, and pitch transient.
 Decay, attack or punch, color, and pitch must each have an audible effect. A short retrigger crossfade limits clicks.
 
 The horizontal DR1 menu provides model, level, pitch, decay and model-specific names for the remaining controls. Kick
-has Punch and Drive; Snare has Snap and Noise; Clap has Tone, Burst and Bright; hats and Crash have Attack and Metal.
+has Punch and Tone; Snare has Snap and Noise; Clap has Tone, Burst and Bright; hats and Crash have Attack and Metal.
 These names describe existing model controls, not separate parameters. DR1 Decay uses the full stored parameter range,
-with the earlier zero value in the middle of the displayed control. This makes shorter decays available while preserving
-the sound of existing stored values.
+with the earlier zero value in the middle of the displayed control. This makes shorter decays available.
 
-Save model identity with the sound and retain it through copy and reload. Preserve the original five model numbers and
-sound behavior; assign new models distinct numbers after them. Invalid saved model values select Kick. The experimental
+DR1 Color uses the first carrier-feedback parameter. Accept its normal eligible modulation sources when Oscillator 1 is
+an active DR1 in subtractive mode; keep it editable when that oscillator is inactive. Preserve the existing feedback
+modulation rules for FM and reject this destination for ordinary non-FM oscillators. The existing restriction on the
+Note source for Kit Sound Drums remains unchanged.
+
+Save model identity with the sound and retain it through copy and reload. Preserve all 15 model numbers.
+Existing sounds can change with the new macro ranges. Invalid saved model values select Kick. The experimental
 `000-ENGINE` Kit uses the same 16 row names and ordering as `000 TR-808`, with tuned low, medium, and high Tom and Conga
 variants. Keep the extra Kick, Snare, and Hat variations after those 16 rows so existing patterns can match by name.
 
@@ -1051,10 +1114,243 @@ Verify selecting and editing each model on OLED and 7SEG, the established grid s
 
 For ordinary oscillator Pulse Width, and for DR1's Decay control that uses the same parameter, display the familiar 0–50 control with two decimal places. Turning Select changes approximately one whole unit; holding Select while turning changes approximately 0.01 unit and consumes the press. Keep the saved parameter value as the source of edits, including values between displayed steps. Opening the menu, zero movement, and turns outward at the endpoints must not change the sound or stored value.
 
-Keep the ordinary oscillator's existing 0–50 range and waveform behavior. Fine adjustment adds precision; the DR1 feature separately extends its Decay range. Preserve ordinary sound parameters, automation, MIDI control, patching and existing Songs and Kits. Render the waveform graphic on horizontal ordinary-oscillator menus at the same scale, and show the decimal value for DR1.
+Keep the ordinary oscillator's existing 0–50 range and waveform behavior. Fine adjustment adds precision; the DR1 feature separately extends its Decay range. Preserve ordinary sound parameters, automation, MIDI control, patching and existing Songs and Kits. Render the waveform graphic on horizontal ordinary-oscillator menus at the same scale, and show DR1 Decay as a bar like Snap. Show the decimal value while editing.
 
 Check coarse and fine steps, both endpoints, off-grid saved values, both display types, horizontal and vertical menus, automation, and oscillator playback. Device readability and sound require hardware testing.
+
+## 33. Record while auditioning
+
+While the transport is running in Keyboard or Instrument Clip view, a plain Record press starts or stops note recording
+into the current Instrument Clip when the Clip is active in the Song, active on its output, and armed for recording.
+Capture the press before Kit audition handling can open the drum creator. Consume the matching Record release, and
+prevent pad presses during that gesture from starting output resampling. The pads still play and record normally.
+
+When recording starts, add already-held, sounding, eligible keyboard notes and audition rows at the current Clip
+position without retriggering them. Use their audition velocities and existing note placement, quantization, and undo
+behavior. Include generated chord notes. A pad started as preview-only remains excluded even if Horizontal was released.
+Track only successfully recorded starts. When a held pad is released, end its recorded note normally.
+
+When recording stops with notes held, end the recorded notes at the current position while leaving their audition
+voices sounding. Keep the physical gesture active but clear its recorded-note ownership so a later release cannot write
+another note-off. Preserve this ownership independently for each note or row, including failed recording attempts.
+
+Keep Shift + Record for output recording and preserve stopped-transport Kit drum creation. During playback in the two
+performance views, Record plus a pad is note recording rather than the previous output-resampling shortcut. Leave
+count-in, inactive or disarmed Clips, other views, and the existing Play behavior unchanged. No new song data is stored.
+
+## 34. Experimental track effects routing
+
+Make the existing effects of Audio and Synth tracks, Kit buses and Kit Sound rows routable. Each track has a Fixed Chain
+mode and an FX Graph mode. Kit rows and the bus share the track mode but keep separate graphs. Use Affect Entire for the
+bus and select a Sound row with Affect Entire off for its graph. Song effects are outside this editor. Graph-specific parameter and connection
+automation is not supported. Existing native parameters remain distinct from graph wiring and preset data.
+
+Expose Track FX mode and FX Routing in the track's Clip FX menu when the NL FX Routing Community Feature is enabled.
+Require FX Graph mode before opening the editor. Reject mode changes while transport runs, including count-in and
+tempo-less recording; reject a change when the target cannot safely transition. Keep the existing mode and graph on
+failure. For the Audio hardware test, use an Audio Clip in Player mode.
+
+Include level/pan, compressor and Recorder modules. Recorder selects the signal captured by recording: if it is
+absent, use graph Output; if present with no connected input, capture silence. The default graph connects Recorder at
+the established recording point. Preserve independent left and right connections and existing effect state.
+
+The default Audio and Kit bus layout shows Saturation → Filters → Bit Reduction → Mod FX → EQ → Delay MIX → Stutter →
+Level/Pan → Compressor → Output, plus Recorder, Reverb Send, Reverb Bus and Grain's extra reverb connection. Synth voice
+Saturation and Filters remain before graph input. Songs without routing data use the original fixed
+pipeline. The `NL FX Routing` Community Feature is off by default. When off, playback uses the fixed pipeline and any
+stored custom route is preserved. A track's mode and graph survive Song save and load; legacy Songs default to Fixed
+Chain. Firmware that cannot preserve routing must refuse protected Songs and presets.
+
+FX Routing lists Edit, Reset To Default and Reset To Blank in that order. Edit opens a grid editor
+with IN and OUT endpoints and at most one instance
+of each native audio processor. A player can connect a source and destination in either pad-press order, select an existing cable,
+adjust its level or mute it, and disconnect, insert or bypass an effect. The player can move, remove and re-add modules
+without losing their effect settings. Parameter pads use the native effect controls. Moving a module must not change its
+sound. Each audio cable carries one channel: connect left or right output to either left or right input. The default
+uses separate left and right cables for each stage. Delay MIX contains the dry input and its repeats, and Delay WET
+contains only the repeats. Connecting multiple Delay outputs must not advance the processor twice.
+
+Control → LFO and Control → Value each occupy one pad. Allow multiple sources up to the graph capacity. Connect
+each source to any combination of Bass, Bass Frequency, Treble, Treble Frequency and Reverb Send in either pad order
+or across pages. Reject audio connections to control ports and vice versa. Double-tapping a destination opens its
+native menu. On Level/Pan, place Volume and Pan between the stereo inputs and outputs, including on Synth tracks.
+
+Double-tap an LFO for the native horizontal Rate and Shape menu. Rate spans 0.01–100 Hz. At slow speed Select steps
+by 0.10 Hz and Shift + Select by 0.01 Hz. Offer sine, triangle, square and saw. Double-tap Value for a shared
+−100% to +100% control that starts at zero. Store these settings in Songs and routing presets, but not LFO phase.
+
+Show control depth as −100% to +100%, with zero in the middle. A new connection starts at +100%. Turning Select
+changes depth by one percentage point per step. Negative depth inverts modulation. Combine the sources with the
+current EQ values without changing their automation. Scale the send relative to its base so a zero send remains
+silent. Muting a control cable or setting depth to zero removes
+its contribution. Offer Disconnect and Mute on control cables, not audio insert or bypass actions.
+
+Stutter uses the existing Stutter state and activation controls. Its module has separate left and right inputs, an
+automatable Rate pad, and separate left and right outputs. Its native horizontal menu also exposes Direction and
+Quantize. Adding it does not start Stutter. The default route retains the fixed Stutter stage; a custom non-default
+route runs Stutter only when the module is connected, and must never process it twice.
+
+Mod FX uses the existing track processor, type and parameters, including Grain. Its module provides stereo inputs and
+outputs, a mono Grain reverb output, and pads for Depth, Rate, Feedback and Offset; Type remains in the native horizontal menu. A custom route runs
+Mod FX only when its module is on a path. Apply the processor's gain compensation to that branch rather than to a
+parallel dry branch. The fixed Default path retains its original processing and gain behavior. An exact unity-wired
+serial Mod FX → EQ → Delay route retains the original signal at the recording tap as well as the original output level.
+Grain's extra reverb is a separate mono output in a custom graph. It reaches the shared reverb only through an explicit
+connection to the Reverb Bus; disconnected or muted connections must not leak. The fixed Default and exact serial
+compatibility paths retain their original extra send. Its timing must remain aligned when a block is split. Reverb Send
+appears under Effects with stereo inputs, the existing track Reverb Amount and a mono output. Reverb Bus appears under
+Audio I/O with one mono input. Adding a Bus replaces the automatic track send; removing it restores the automatic send.
+When the graph matches the fixed chain, the automatic send must use the signal before Level/Pan. Removing the Bus
+must not apply the track gain twice. If a custom route has no equivalent pre-fader point, use Output.
+
+On Audio and Kit buses, Saturation, Filters and Bit Reduction are singleton Effects modules with separate left and right inputs and outputs.
+Saturation's existing non-automatable setting is in its menu, without a parameter pad. Filters provides pads for LPF and
+HPF frequency, resonance and morph; its menu also provides filter modes. Bit Reduction provides Bitcrush and Decimation
+parameter pads. These controls use the track's existing settings and automation. In a custom route an omitted or
+disconnected stage is bypassed. The Default route keeps the fixed pre-FX processing. An exact unity-wired legacy-order
+chain preserves the original output and recording level; moving a module without changing its connections must not
+change the sound.
+
+The grid can span pages. The rightmost sidebar column marks pages that contain modules and the current page.
+Tap a sidebar pad to jump to that page in the current bank of eight, including empty pages. Preserve a latched
+endpoint during the jump. Use the OLED header for the connection index and count instead of the grid page. Turn
+Vertical with no pad held to change pages. To connect across pages, tap an endpoint, change pages and tap the other
+endpoint; Back cancels the pending connection. Hold an endpoint and turn Horizontal or Vertical to move its module
+within the page. Reject movement that overlaps another module or extends beyond the grid. A module's page and position
+are saved with the routing and can overlap positions on other pages without changing the sound.
+
+To add a module, tap an empty grid pad and choose a category and available module with Select. The chosen pad marks the
+placement; preview the module footprint before confirming. Reject a footprint that overlaps another module or extends
+beyond the grid. Hide modules that have reached their instance limit. Back returns to the selected category, or the first
+available category if it is no longer offered, then cancels without changing routing.
+
+Select a module pad and press Select to open its horizontal action menu, with Edit first, then Replace and Delete.
+Replace uses the same categorized browser and previews the new module at the old position. Keep compatible channel
+connections, their gain and mute, and the original position. Refuse a replacement if a connection has no equivalent port;
+in particular, an EQ cannot replace a Delay with a connected WET output. A rejected or cancelled replacement leaves the
+original module and its connections unchanged. Replacing a module is one undoable routing edit.
+
+Each module, including Input and Output, has a selectable color or its type's default color. Preview a color before
+confirming it; Back cancels and returns to the module action menu, or to the grid when Input or Output opened Color
+directly. A color change does not alter the module's sound, settings or connections. Save the choice
+with the routing layout and restore it on Undo and Redo. Selected pads, connected peers and the current page reach
+full brightness at the player's grid setting. Scale idle module pads and other occupied pages to 48/255 of their
+active color. Keep incompatible endpoints dim during a gesture. Previewing a color may illuminate the whole module.
+
+Shift + an endpoint latches it for the next compatible endpoint, even on the same page or after returning to the
+first page. Blink only the latched pad every 300 ms. Keep its peers lit. Back cancels the latch. A normal hold still
+moves a module. Accept successive disconnections and reconnections on idle tracks across pages without requiring
+playback between edits. A suspended fade or a pending Delay change must not lock the grid. Keep the playing route
+intact until the engine can switch. During fade-out, switch to the newest destination at silence. During fade-in,
+finish the fade before switching again. Keep each accepted edit in Undo even when only the latest route is heard.
+Disconnecting inputs stops new audio, not stored repeats. Continue processing Delay, Mod FX and Stutter when
+they can reach OUT, Recorder or Reverb Bus. Include Grain's separate send. Let finite tails decay and allow
+infinite feedback to persist without blocking edits. Restoring inputs feeds the existing effect. Moving a module
+must not restart it. Preserve settings and automation.
+
+Fade disconnected outputs to silence. After the last path disappears, advance stored audio silently for up to
+one second of rendered track time. Reconnecting during that interval restores the remaining tail. Discard the
+hidden tail at expiry. Removing or replacing the module ends its tail at the switch. Undo restores wiring, not
+discarded audio. Cutting a send stops new contributions without resetting the Song reverb. Panic clears tails
+immediately. Test with an impulse, finite and infinite feedback, and a separate recorder or reverb branch.
+
+Tap an endpoint to highlight its peers. Turn Select to browse one connection per screen without changing the gain.
+Show the source, destination, gain or control depth, and connection number and total. Back clears the selection.
+Tap the same pad again to open that module's horizontal parameter menu, focused on the touched parameter when applicable.
+Back returns to routing. When the parameter menu is opened through the module action menu's Edit choice, Back returns to
+that action menu instead. Only automatable parameters have pads; other effect settings remain accessible from the menu.
+When a cable is selected, keep its endpoint pads bright after release, including the visible endpoint on another page.
+Back leaves the cable detail and returns to the grid without changing the connection.
+Holding any module pad while turning Horizontal or Vertical moves the module without changing its wiring. The selected
+pad follows the move and remains highlighted after release. A first tap at the moved location selects it; a second tap
+opens its menu.
+
+The first connection to an input starts at unity; later connections start at -12 dB. Summing branches must not wrap on
+overflow, and changing a cable level must not change the Delay's feedback. Reject cycles, invalid endpoints and resource
+requests that cannot be satisfied. Show cable settings on the second pad down. Save/Delete or Select → Disconnect
+removes the selected cable, including the last cable from IN or to OUT. Browsing alone does not enable deletion.
+An unwired OUT channel is silent. Independent Recorder and Reverb Bus paths remain active. Accept, save, load and
+undo disconnected graphs, including graphs without cables. A rejected edit leaves the prior
+wiring, sound and undo history intact. Keep playback, recording and Panic available during editing. Switching routes or
+changing gains during playback must not produce stale echoes, stuck sounds or an unsafe audio-thread allocation.
+
+While a connection is selected, show its source and destination module names and channel ports side by side on OLED.
+Show its gain in dB or its mute state, with a scale that marks both the current gain and 0 dB. Fractional stored gains
+must remain distinguishable. Adjusting the selected connection must not change either endpoint.
+
+Save the accepted route and layout in the Song. Provide named routing presets. Offer resets only in FX Routing.
+Each reset opens a separate prompt with Cancel selected, even after a previous confirmation. Back and Cancel leave
+the graph and Undo history unchanged. Confirm opens the grid with the chosen graph. Reset To Default restores
+the standard graph for that track. Reset To Blank leaves only Input and Output on the top row, with no cables and
+no sound. Both resets support Undo, return to page 1 and keep FX Graph active, with settings and automation intact.
+Preset load requires stopped transport and a quiet target, and accepts only a matching Mod FX type.
+Presets do not contain Clip automation or
+live DSP state. A Song must not depend on the preset file after loading it. Undo and redo restore complete routing edits
+without clearing unrelated history. Cloning a track copies routing without sharing mutable processor history; reject a
+clone if the resources cannot be prepared.
+
+To check the result, connect both IN channels directly to their corresponding OUT channels and separately through Delay WET and EQ to OUT. Cross a left output to a right input and verify the sound moves to the right without leaking left. Reducing EQ Treble must
+darken the echoes while leaving the dry hit unchanged. Restoring Deluge Default must recover the original path without
+resetting the effect settings. Save and reload the Song, including after moving its preset file, and compare the routing
+and sound. Also check old Songs, monitoring, recording, Delay tails, rewiring during playback and Panic.
+
+## 35. Audio track mode menu
+
+An Audio Clip's menu contains Mode immediately after Audio Source. The player can select Player, Sampler, or Looper/FX
+with the Select encoder. The change takes effect as the encoder turns; Back returns to the Audio Clip menu. On a
+four-character display, scroll the mode names and show PLAY, SAMP, or LOOP when the mode changes.
+
+The mode belongs to the Audio track and therefore applies to its Clips. Player does not monitor the track's input;
+Sampler monitors it when the active Clip is empty; Looper/FX monitors it while the track is active, even with a
+recorded Clip. Use the same monitoring and source-ownership behavior as the existing mode shortcut. Keep the mode's
+existing Song representation, Audio Source, recorded samples and effects unchanged. The Audio Clip view Select shortcut
+continues to work when no waveform marker is selected, as does Shift + Select for changing Audio tracks.
+
+Check each menu choice, its monitoring behavior, the existing shortcut, and the selected mode after saving and reloading a
+Song. Check both OLED and four-character displays, including when several Clips share the track.
 
 ## Maintaining this document
 
 Keep this file in the newest local feature revision. Add or update a contract whenever a deviation changes. Each contract must name where the change applies, what it does, what stays unchanged, its edge cases, and how to check it. Keep enough detail to recreate the feature without patch history, private plans, or conversation context. Describe the required result, not code, pseudocode, or an implementation recipe.
+
+## 36. Supersaw
+
+- Offer Supersaw (SSAW) after Analog Saw on either subtractive or ring modulation oscillator. Show a saw icon
+  marked S. Save the type as supersaw. Preserve existing oscillator names, DR1 selection and the FM path.
+- Give each note and unison part one centre saw and up to six independently phased side saws. Add the outer pair
+  first, then the middle and inner pairs. Match the JP-8000 detuning ratios at full scale: −11.002313%, +10.745242%,
+  −6.288439%, +6.216538%, −1.952356% and +1.991221%. Scale them by the square of Spread normalized to 0–0.6.
+- Use Pulse Width for Saws. Turn Select for counts 1–7. Keep seven equal bands on the underlying lane, from seven
+  at zero to one at maximum. Use Wave Index for Spread (0–50). Increase the side level relative to the centre
+  with Spread. Normalize the mixed level and reduce aliasing on higher notes. With one saw, Spread has no effect.
+- Keep patch cables, MIDI control and automation on the original lanes. A fixed Retrigger Phase repeats the attack
+  with the side phases spaced by successive golden-ratio turns. With retrigger off, allow independent starting phases.
+  Suppress oscillator sync when oscillator 2 is a Supersaw. Keep normal sync available when only oscillator 1 is a Supersaw.
+
+### JP Supersaw
+
+- Offer JP Supersaw (JPSA, saw marked J) immediately after Supersaw. Save it independently as jpSupersaw.
+  Share oscillator placement and sync restrictions. Switching types keeps the same modulation and automation lanes.
+- Run seven raw 24-bit saws at 88.2 kHz. Keep the centre in tune. Use the relative side offsets +128, −128,
+  +816, −824, +1408 and −1440. Scale the widest flat offset to −11% at maximum Detune. Apply a quadratic Detune
+  response from 0 to 50 on Wave Index. Keep the side levels independent of Detune.
+- Map Pulse Width to Mix from 0.00 (centre only) to 50.00 (all equal), with a midpoint of 25.00 at neutral.
+  Turn Select for whole units or hold and turn for hundredths. Normalize the combined level. Track pitch with a
+  one-pole high-pass near 70% of the fundamental and low-pass before downsampling. Keep filter history across blocks.
+- With fixed retrigger, start all seven saws at the selected phase and clear filter history. Otherwise allow free phases.
+  Use no chorus or extra pitch modulation. The response curves and filters approximate the JP-8000.
+
+## 37. Filter OLED Load results
+
+Type on the pad keyboard to filter songs, instruments, patterns, MIDI definitions, FX graphs or samples. Show the search
+after **>** above the results. Accept 32 characters and keep the latest characters visible. Do not edit the filename.
+
+- Match letters in order, with gaps allowed. Ignore case and file extensions. Search the whole current folder, including
+  folder names and instruments in memory. Do not search inside subfolders. Keep the usual order and preview behavior.
+- Turn Select to browse only matches, even across list boundaries. Press Select to open the item. Clear the search on
+  folder entry or when the browser opens. With no matches, show **No matches**, stop preview and select nothing.
+- Backspace removes one character and repeats while held. Back clears a search before it navigates. Keep Save, Rename
+  and numeric display behavior unchanged.
+
+Check that **BSDR** finds **Bass Drum** beyond the first 20 files. Append an unmatched letter, press Select and verify
+that nothing loads. Remove the letter and check that the file is available again.

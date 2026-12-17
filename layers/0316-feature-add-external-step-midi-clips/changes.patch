@@ -21,7 +21,7 @@ index 9a01946841..d235e64d70 100644
      "STRING_FOR_CHORD_KEYBOARD_MODE_ROW": "Chord Row Mode",
 -    "STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN": "Chord Column Mode"
 +    "STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN": "Chord Column Mode",
-+    "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "External Step MIDI Clips",
++    "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "NL External Step MIDI Clips",
 +    "STRING_FOR_EXTERNAL_STEP": "External Step",
 +    "STRING_FOR_EXTERNAL_STEP_SIZE": "Step Size",
 +    "STRING_FOR_EXTERNAL_STEP_INPUT": "Step Input",
@@ -43,7 +43,7 @@ index 2bb686a0fa..110760f2de 100644
          {STRING_FOR_DEFAULT_HORIZONTAL_MENU, "Horizontal Menu"},
          {STRING_FOR_CHORD_KEYBOARD_MODE_ROW, "Chord Row Mode"},
          {STRING_FOR_CHORD_KEYBOARD_MODE_COLUMN, "Chord Column Mode"},
-+        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "External Step MIDI Clips"},
++        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "NL External Step MIDI Clips"},
 +        {STRING_FOR_EXTERNAL_STEP, "External Step"},
 +        {STRING_FOR_EXTERNAL_STEP_SIZE, "Step Size"},
 +        {STRING_FOR_EXTERNAL_STEP_INPUT, "Step Input"},
@@ -66,7 +66,7 @@ index fdea45129c..e569912c87 100644
          {STRING_FOR_DEFAULT_USE_LAST_CLIP_TYPE, "LAST"},
          {STRING_FOR_FAVOURITES_EMPTY, "NONE"},
          {STRING_FOR_DEFAULT_HORIZONTAL_MENU, "HORZ"},
-+        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "XSTP"},
++        {STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "NLXS"},
 +        {STRING_FOR_EXTERNAL_STEP, "XSTP"},
 +        {STRING_FOR_EXTERNAL_STEP_SIZE, "SIZE"},
 +        {STRING_FOR_EXTERNAL_STEP_INPUT, "STEP"},
@@ -92,7 +92,7 @@ index c27037880e..1d482116d7 100644
 -        "STRING_FOR_DEFAULT_HORIZONTAL_MENU": "HORZ"
 +        "STRING_FOR_DEFAULT_HORIZONTAL_MENU": "HORZ",
 +
-+        "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "XSTP",
++        "STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS": "NLXS",
 +        "STRING_FOR_EXTERNAL_STEP": "XSTP",
 +        "STRING_FOR_EXTERNAL_STEP_SIZE": "SIZE",
 +        "STRING_FOR_EXTERNAL_STEP_INPUT": "STEP",
@@ -169,9 +169,9 @@ index 95860e81e6..3e7048b37f 100644
 +	using SettingToggle::SettingToggle;
 +
 +	void writeCurrentValue() override {
-+		bool wasEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips);
++		bool wasEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips);
 +		SettingToggle::writeCurrentValue();
-+		bool isEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips);
++		bool isEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips);
 +		if (wasEnabled == isEnabled || !currentSong) {
 +			return;
 +		}
@@ -193,8 +193,8 @@ index 95860e81e6..3e7048b37f 100644
 @@ -99,6 +125,7 @@
  RoundedCornersSettingToggle menuRoundedCorners(RuntimeFeatureSettingType::RoundedCorners);
  Setting menuShortcutOverlay(RuntimeFeatureSettingType::ShortcutOverlay);
- MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::MidiSustainPedal);
-+ExternalStepMidiClipsSetting menuExternalStepMidiClips(RuntimeFeatureSettingType::ExternalStepMidiClips);
+ MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::NLMidiSustainPedal);
++ExternalStepMidiClipsSetting menuExternalStepMidiClips(RuntimeFeatureSettingType::NLExternalStepMidiClips);
  
  std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
      &menuDrumRandomizer,
@@ -1776,13 +1776,10 @@ diff --git a/src/deluge/model/settings/runtime_feature_settings.cpp b/src/deluge
 index fe890c9df3..723f368bac 100644
 --- a/src/deluge/model/settings/runtime_feature_settings.cpp
 +++ b/src/deluge/model/settings/runtime_feature_settings.cpp
-@@ -222,6 +222,11 @@
- 	SetupOnOffSetting(settings[RuntimeFeatureSettingType::MidiSustainPedal],
- 	                  STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "midiSustainPedal",
- 	                  RuntimeFeatureStateToggle::Off);
+@@ -225,3 +225,8 @@
 +
 +	// Externally stepped MIDI Clips
-+	SetupOnOffSetting(settings[RuntimeFeatureSettingType::ExternalStepMidiClips],
++	SetupOnOffSetting(settings[RuntimeFeatureSettingType::NLExternalStepMidiClips],
 +	                  STRING_FOR_COMMUNITY_FEATURE_EXTERNAL_STEP_MIDI_CLIPS, "externalStepMidiClips",
 +	                  RuntimeFeatureStateToggle::Off);
  }
@@ -1792,11 +1789,8 @@ diff --git a/src/deluge/model/settings/runtime_feature_settings.h b/src/deluge/m
 index 1f29fcbe9e..3304143f13 100644
 --- a/src/deluge/model/settings/runtime_feature_settings.h
 +++ b/src/deluge/model/settings/runtime_feature_settings.h
-@@ -72,6 +72,7 @@
- 	RoundedCorners,
- 	ShortcutOverlay,
- 	MidiSustainPedal,
-+	ExternalStepMidiClips,
+@@ -75,3 +75,4 @@
++	NLExternalStepMidiClips,
  	MaxElement // Keep as boundary
  };
  
@@ -2206,7 +2200,7 @@ index 45d623210d..3ace2e98b9 100644
 +	if (currentUIMode == UI_MODE_MIDI_LEARN) {
 +		return getCurrentUI() == &soundEditor && soundEditor.midiCCLearnConsumesBeforeRPN();
 +	}
-+	if (!runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	if (!runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +	    || currentPlaybackMode != &session) {
 +		return false;
 +	}
@@ -2233,7 +2227,7 @@ index 45d623210d..3ace2e98b9 100644
 +bool PlaybackHandler::processExternalStepMIDIMessage(MIDICable& cable, uint8_t channel,
 +                                                     ExternalStepMIDIMessageType messageType, uint8_t number,
 +                                                     bool asserted, bool* doingMidiThru) {
-+	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +	    || currentPlaybackMode != &session) {
 +		return false;
 +	}
@@ -2310,7 +2304,7 @@ index 45d623210d..3ace2e98b9 100644
 +	}
 +
 +	externalStepTimeoutScheduled = false;
-+	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)) {
++	if (!currentSong || !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)) {
 +		return;
 +	}
 +
@@ -2372,7 +2366,7 @@ index 45d623210d..3ace2e98b9 100644
  		// we build ontop of the CC hack
 -		offerNoteToLearnedThings(cable, true, channel + IS_A_PC, program);
 +		bool externalStepBindingMatches = false;
-+		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +		    && currentPlaybackMode == &session) {
 +			externalStepBindingMatches = refreshExternalStepMIDIConflictsForMessage(
 +			    cable, channel, ExternalStepMIDIMessageType::PROGRAM_CHANGE, program);
@@ -2406,7 +2400,7 @@ index 45d623210d..3ace2e98b9 100644
 +	const bool isChannelNote = channel >= 0 && channel < ExternalStepMIDIInput::kChannelCount && note >= 0
 +	                           && note < ExternalStepMIDIInput::kNoteCount;
 +	bool externalStepBindingMatches = false;
-+	if (isChannelNote && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++	if (isChannelNote && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +	    && currentPlaybackMode == &session) {
 +		externalStepBindingMatches =
 +		    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::NOTE, note);
@@ -2438,7 +2432,7 @@ index 45d623210d..3ace2e98b9 100644
  
  	if (isMPE) {
 +		bool externalStepBindingMatches = false;
-+		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +		    && currentPlaybackMode == &session) {
 +			externalStepBindingMatches =
 +			    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber);
@@ -2465,7 +2459,7 @@ index 45d623210d..3ace2e98b9 100644
  			return;
  		}
 +		bool externalStepBindingMatches = false;
-+		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)
++		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)
 +		    && currentPlaybackMode == &session) {
 +			externalStepBindingMatches =
 +			    refreshExternalStepMIDIConflictsForMessage(cable, channel, ExternalStepMIDIMessageType::CC, ccNumber);

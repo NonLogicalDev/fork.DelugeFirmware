@@ -1,0 +1,75 @@
+--- build/checks/control-eq-stage/processing/fx_routing/transition.h	2026-12-14 11:42:21
++++ build/checks/fx-graph-presets/processing/fx_routing/transition.h	2026-12-14 12:35:39
+@@ -17,20 +17,22 @@
+ 		int32_t nextGain() { return Transition::advanceGain(stage, remaining, gain); }
+ 	};
+ 
+-	void poll(RoutingState& state, bool enabled) {
++	void poll(RoutingState& state, bool enabled, uint32_t processorGeneration = 0) {
+ 		auto next = enabled ? state.acquirePlan() : RoutingState::Lease{};
+ 		if (enabled && state.hasPublishedPlan() && !next.get()) return;
+ 		const Plan* desired = next.get();
+ 		const Plan* target = pendingValid_ ? pending_.get() : current_.get();
+ 		const bool targetMode = pendingValid_ ? pendingGraphMode_ : currentGraphMode_;
+-		if (desired == target && enabled == targetMode) return;
+-		if (enabled == targetMode && sameTopology(target, desired, state.domain())) {
++		const uint32_t targetGeneration = pendingValid_ ? pendingGeneration_ : currentGeneration_;
++		if (desired == target && enabled == targetMode && processorGeneration == targetGeneration) return;
++		if (enabled == targetMode && processorGeneration == targetGeneration && sameTopology(target, desired, state.domain())) {
+ 			if (pendingValid_) pending_ = std::move(next);
+ 			else current_ = std::move(next);
+ 			return;
+ 		}
+ 		pending_ = std::move(next);
+ 		pendingGraphMode_ = enabled;
++		pendingGeneration_ = processorGeneration;
+ 		pendingValid_ = true;
+ 		stage_ = Stage::FadeOut;
+ 		remaining_ = kFadeFrames;
+@@ -39,6 +41,8 @@
+ 	const Plan* current() const { return current_.get(); }
+ 	const Plan* pending() const { return pending_.get(); }
+ 	bool graphMode() const { return currentGraphMode_; }
++	uint32_t processorGeneration() const { return currentGeneration_; }
++	uint32_t pendingProcessorGeneration() const { return pendingGeneration_; }
+ 	bool atSwitch() const { return stage_ == Stage::FadeOut && remaining_ == 0; }
+ 	static bool usesDelay(const Plan* plan) {
+ 		if (!plan || plan->defaultRoute) return true;
+@@ -62,6 +66,7 @@
+ 		if (stage_ == Stage::FadeOut) {
+ 			current_ = std::move(pending_);
+ 			currentGraphMode_ = pendingGraphMode_;
++			currentGeneration_ = pendingGeneration_;
+ 			pendingValid_ = false;
+ 			stage_ = Stage::FadeIn;
+ 			remaining_ = kFadeFrames;
+@@ -71,11 +76,12 @@
+ 		gain_ = kUnity;
+ 		return false;
+ 	}
+-	void panic(RoutingState& state, bool enabled) {
++	void panic(RoutingState& state, bool enabled, uint32_t processorGeneration = 0) {
+ 		pending_ = {};
+ 		pendingValid_ = false;
+ 		current_ = enabled ? state.acquirePlan() : RoutingState::Lease{};
+ 		currentGraphMode_ = enabled;
++		currentGeneration_ = processorGeneration;
+ 		stage_ = Stage::Stable;
+ 		remaining_ = 0;
+ 		gain_ = kUnity;
+@@ -85,6 +91,7 @@
+ 		pending_ = {};
+ 		current_ = {};
+ 		currentGraphMode_ = false;
++		currentGeneration_ = pendingGeneration_ = 0;
+ 		pendingValid_ = false;
+ 		stage_ = Stage::Stable;
+ 		remaining_ = 0;
+@@ -141,6 +148,7 @@
+ 	RoutingState::Lease pending_{};
+ 	bool pendingValid_{};
+ 	bool currentGraphMode_{}, pendingGraphMode_{};
++	uint32_t currentGeneration_{}, pendingGeneration_{};
+ 	Stage stage_{Stage::Stable};
+ 	unsigned remaining_{};
+ 	int32_t gain_{kUnity};

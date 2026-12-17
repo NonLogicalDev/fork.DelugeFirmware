@@ -1,0 +1,10 @@
+--- build/fx-routing-final8/src/deluge/storage/storage_manager.h	2026-12-13 21:32:09
++++ build/checks/fx-graph-presets/storage/storage_manager.h	2026-12-14 12:55:08
+@@ -66,6 +66,7 @@
+ 	bool peekChar(char* thisChar);
+ 	bool readChar(char* thisChar);
+ 	uint32_t bytesRemainingInBuffer() { return currentReadBufferEndPos - fileReadBufferCurrentPos; }
++	bool reachedReadEnd() const { return reachedBufferEnd; }
+ 	char* GetCurrentAddressInBuffer() { return fileClusterBuffer + fileReadBufferCurrentPos; }
+ 
+ protected:

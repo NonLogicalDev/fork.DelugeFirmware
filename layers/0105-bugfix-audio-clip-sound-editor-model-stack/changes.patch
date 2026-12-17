@@ -1,0 +1,34 @@
+diff --git a/src/deluge/gui/ui/sound_editor.cpp b/src/deluge/gui/ui/sound_editor.cpp
+--- a/src/deluge/gui/ui/sound_editor.cpp
++++ b/src/deluge/gui/ui/sound_editor.cpp
+@@ -1,5 +1,6 @@
+ 
+ #include "gui/ui/sound_editor.h"
++#include "gui/ui/sound_editor_model_stack_policy.h"
+ #include "definitions_cxx.hpp"
+ #include "extern.h"
+ #include "gui/l10n/strings.h"
+@@ -2310,5 +2310,12 @@ ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
+ 	if (!rootUIIsClipMinderScreen()) {
+ 		return currentSong->setupModelStackWithSongAsTimelineCounter(memory);
+ 	}
++	else if (soundEditorUsesAudioClipModelStack(getCurrentClip() != nullptr,
++	                                         getCurrentClip() && getCurrentClip()->type == ClipType::AUDIO)) {
++		// Audio Clips have an Audio Output rather than an Instrument. Use their
++		// timeline and existing parameter manager without dereferencing instrument.
++		return currentSong->setupModelStackWithCurrentClip(memory)->addOtherTwoThingsButNoNoteRow(
++		    currentModControllable, currentParamManager);
++	}
+ 	else if (instrument->type == OutputType::KIT && clip->affectEntire) {
+ 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(memory);
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -82,6 +82,7 @@ file(GLOB_RECURSE deluge_SOURCES
+ 
+ add_executable(UnitTests
+         RunAllTests.cpp
++        sound_editor_audio_stack_tests.cpp
+         scheduler_tests.cpp
+         lfo_tests.cpp
+         scale_tests.cpp

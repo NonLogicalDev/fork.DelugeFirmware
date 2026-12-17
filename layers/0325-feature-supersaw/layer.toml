@@ -1,0 +1,36 @@
+[layer]
+depends-on = ["0321-feature-drum-synthesis"]
+
+[vcs]
+commit-msg = """
+feat: offer Deluge and JP Supersaw on both oscillators
+
+Backport Mark Adams's oscillator from SynthstromAudible/DelugeFirmware
+PR #5198 (451c9f82). Use one centre saw and up to six detuned saws per
+unison part. Keep independent phases and normalize the mix as the spread
+and number of saws change. Apply polyBLEP correction at higher pitches.
+
+Add JP Supersaw as a separate choice. Use the detune table from the
+39C3 presentation, seven 24-bit ramps at twice the sample rate, a
+pitch-tracking high-pass filter and a three-tap decimator. Share the
+side phases between variants. Keep the JP filter state per unison part.
+
+- Select either type after Analog Saw in subtractive or ring modulation mode.
+- Turn Saws to select one to seven waves. Map those steps to the existing
+  Pulse Width lane. Use Wave Index for Spread and the centre-to-side mix.
+- On JP Supersaw use Pulse Width for Mix and Wave Index for Detune.
+  At zero Mix, only the centre saw is audible.
+- Reset the relative phases for repeatable attacks with Retrigger Phase.
+  Disable oscillator sync when the second oscillator is a Supersaw.
+- Save supersaw and jpSupersaw separately. Keep existing oscillator names and lanes.
+
+See docs/features/supersaw.md for the controls and their effect on CPU use.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

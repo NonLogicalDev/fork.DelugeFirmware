@@ -1,0 +1,28 @@
+[layer]
+depends-on = ["0324-feature-audio-track-mode-menu"]
+
+[vcs]
+commit-msg = """
+feat: filter OLED Load results as the player types
+
+Keep the search text separate from the name of the selected file.
+Show the search text above the results. Match letters in order, with
+gaps allowed. Ignore case and the file extension.
+
+- Check each directory entry before it enters the file list. The list
+  holds only part of a large folder. Apply the same test to instruments
+  in memory and when the player scrolls past either end of the list.
+- Clear the selection when no item matches. Stop the sample preview.
+- Use Back to clear the search before the browser leaves the folder.
+- Keep name prediction in Save, Rename and the numeric display browsers.
+
+See docs/features/fuzzy-load.md for search examples and controls.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

@@ -1,0 +1,12 @@
+--- build/fx-routing-final8/src/deluge/dsp/granular/GranularProcessor.cpp	2026-12-13 21:32:04
++++ build/checks/fx-graph-presets/dsp/granular/GranularProcessor.cpp	2026-12-14 12:32:53
+@@ -46,7 +46,8 @@
+ 
+ void GranularProcessor::processGrainFX(std::span<StereoSample> buffer, int32_t grainRate, int32_t grainMix,
+                                        int32_t grainDensity, int32_t pitchRandomness, int32_t* postFXVolume,
+-                                       bool anySoundComingIn, float tempoBPM, q31_t reverbAmount) {
++                                       bool anySoundComingIn, float tempoBPM, q31_t reverbAmount,
++                                       uint32_t, std::span<StereoSample>, bool) {
+ 	if (anySoundComingIn || wrapsToShutdown >= 0) {
+ 		if (grainBuffer == nullptr) {
+ 			getBuffer(); // in case it was stolen

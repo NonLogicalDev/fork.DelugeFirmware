@@ -1,0 +1,262 @@
+diff --git a/src/deluge/gui/note_input_recording.h b/src/deluge/gui/note_input_recording.h
+index 0db29694..5c0acf26 100644
+--- a/src/deluge/gui/note_input_recording.h
++++ b/src/deluge/gui/note_input_recording.h
+@@ -69,2 +69,6 @@ public:
+ 	[[nodiscard]] bool hasRecordedNoteOn(size_t slot) const { return recordedNoteOn_.test(slot); }
++	[[nodiscard]] bool needsRecordingBoundary(size_t slot, bool starting) const {
++		return active_.test(slot) && !previewOnly_.test(slot) && recordedNoteOn_.test(slot) != starting;
++	}
++	void clearRecordedNoteOn(size_t slot) { recordedNoteOn_.reset(slot); }
+ 
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+index 3b9015bd..971e2ffe 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.cpp
+@@ -362,3 +362,3 @@ void KeyboardScreen::updateActiveNotes() {
+ 			// Begin resampling - yup this is even allowed if we're in the card routine!
+-			if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
++			if (Buttons::isButtonPressed(deluge::hid::button::RECORD) && !Buttons::recordButtonPressUsedUp
+ 			    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
+@@ -398,5 +398,4 @@ void KeyboardScreen::updateActiveNotes() {
+ 				if (thisNoteRow) {
+-					getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRow,
+-					                                         currentNotesState.notes[idx].velocity);
+-					noteOnRecorded = true;
++					noteOnRecorded = getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRow,
++					                                                          currentNotesState.notes[idx].velocity);
+ 
+@@ -523,2 +522,58 @@ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrumen
+ 
++// Record held notes without replaying their audition note-on or note-off.
++void KeyboardScreen::updateHeldNoteRecording(bool starting) {
++	auto* clip = getCurrentInstrumentClip();
++	char memory[MODEL_STACK_MAX_SIZE];
++	auto* timeline = setupModelStackWithSong(memory, currentSong)->addTimelineCounter(clip);
++	for (const auto& note : currentNotesState) {
++		const size_t slot = note.note;
++		if (!noteRecordingLifecycle_.needsRecordingBoundary(slot, starting)) {
++			continue;
++		}
++		ModelStackWithNoteRow* row = nullptr;
++		if (clip->output->type == OutputType::KIT) {
++			const int32_t index = note.note;
++			if (index >= clip->noteRows.getNumElements()) {
++				if (!starting)
++					noteRecordingLifecycle_.clearRecordedNoteOn(slot);
++				continue;
++			}
++			auto* drumRow = clip->noteRows.getElement(index);
++			if (starting && !drumRow->drum) {
++				continue;
++			}
++			row = timeline->addNoteRow(clip->getNoteRowId(drumRow, index), drumRow);
++		}
++		else if (starting) {
++			Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
++			bool scaleAltered = false;
++			row = clip->getOrCreateNoteRowForYNote(note.note, timeline, action, &scaleAltered);
++			if (action && scaleAltered) {
++				action->updateYScrollClipViewAfter();
++			}
++		}
++		else {
++			int32_t index = 0;
++			auto* existing = clip->getNoteRowForYNote(note.note, &index);
++			if (existing) {
++				row = timeline->addNoteRow(clip->getNoteRowId(existing, index), existing);
++			}
++		}
++		if (!row || !row->getNoteRowAllowNull()) {
++			if (!starting) {
++				noteRecordingLifecycle_.clearRecordedNoteOn(slot);
++			}
++			continue;
++		}
++		if (starting) {
++			bool recorded = clip->recordNoteOn(row, note.velocity);
++			noteRecordingLifecycle_.noteOnRecordingResult(slot, recorded);
++		}
++		else {
++			clip->recordNoteOff(row);
++			noteRecordingLifecycle_.clearRecordedNoteOn(slot);
++		}
++	}
++}
++
+ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
+diff --git a/src/deluge/gui/ui/keyboard/keyboard_screen.h b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+index 5ad645ac..189cf8a0 100644
+--- a/src/deluge/gui/ui/keyboard/keyboard_screen.h
++++ b/src/deluge/gui/ui/keyboard/keyboard_screen.h
+@@ -42,2 +42,3 @@ public:
+ 	bool refreshScaleMapping(bool preserveSongScale = false);
++	void updateHeldNoteRecording(bool starting);
+ 	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+diff --git a/src/deluge/gui/views/instrument_clip_view.cpp b/src/deluge/gui/views/instrument_clip_view.cpp
+index 38d8e001..74c51807 100644
+--- a/src/deluge/gui/views/instrument_clip_view.cpp
++++ b/src/deluge/gui/views/instrument_clip_view.cpp
+@@ -887,3 +887,4 @@ doCancelPopup:
+ 							// Never change the row order without a matching reversible action.
+-							void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
++							void* memory =
++							    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
+ 							if (!memory) {
+@@ -895,3 +896,4 @@ doCancelPopup:
+ 							cancelAllAuditioning();
+-							Action* action = actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
++							Action* action =
++							    actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
+ 							if (!action) {
+@@ -5573,2 +5575,33 @@ void InstrumentClipView::setSelectedDrum(Drum* drum, bool shouldRedrawStuff, Kit
+ 
++void InstrumentClipView::updateHeldNoteRecording(bool starting) {
++	auto* clip = getCurrentInstrumentClip();
++	auto* instrument = getCurrentInstrument();
++	char memory[MODEL_STACK_MAX_SIZE];
++	auto* timeline = setupModelStackWithSong(memory, currentSong)->addTimelineCounter(clip);
++	for (int32_t y = 0; y < kDisplayHeight; ++y) {
++		if (!auditionRecordingLifecycle_.needsRecordingBoundary(y, starting)) {
++			continue;
++		}
++		int32_t index = 0;
++		auto* existing = clip->getNoteRowOnScreen(y, currentSong, &index);
++		auto* row = timeline->addNoteRow(existing ? clip->getNoteRowId(existing, index) : 0, existing);
++		if (starting) {
++			if (lastAuditionedVelocityOnScreen[y] == 255) {
++				continue; // This pad was held silently, not auditioned.
++			}
++			if (instrument->type == OutputType::KIT && (!row->getNoteRowAllowNull() || !row->getNoteRow()->drum)) {
++				continue;
++			}
++			bool recorded = recordNoteOn(lastAuditionedVelocityOnScreen[y], y, instrument, timeline, row);
++			auditionRecordingLifecycle_.noteOnRecordingResult(y, recorded);
++		}
++		else {
++			if (row->getNoteRowAllowNull()) {
++				clip->recordNoteOff(row);
++			}
++			auditionRecordingLifecycle_.clearRecordedNoteOn(y);
++		}
++	}
++}
++
+ ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool shiftButtonDown,
+@@ -5816,5 +5849,5 @@ bool InstrumentClipView::recordNoteOn(int32_t velocity, int32_t yDisplay, Instru
+ 	if (modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
+-		getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRowOnCurrentClip, (velocity == USE_DEFAULT_VELOCITY)
+-		                                                                                 ? instrument->defaultVelocity
+-		                                                                                 : velocity);
++		bool recorded = getCurrentInstrumentClip()->recordNoteOn(
++		    modelStackWithNoteRowOnCurrentClip,
++		    (velocity == USE_DEFAULT_VELOCITY) ? instrument->defaultVelocity : velocity);
+ 		if (!(currentUIMode & UI_MODE_HORIZONTAL_SCROLL)) { // What about zoom too?
+@@ -5822,3 +5855,3 @@ bool InstrumentClipView::recordNoteOn(int32_t velocity, int32_t yDisplay, Instru
+ 		}
+-		return true;
++		return recorded;
+ 	}
+@@ -5952,3 +5985,3 @@ bool InstrumentClipView::startAuditioningRow(int32_t velocity, int32_t yDisplay,
+ 	// Begin resampling / output-recording
+-	if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
++	if (Buttons::isButtonPressed(deluge::hid::button::RECORD) && !Buttons::recordButtonPressUsedUp
+ 	    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
+diff --git a/src/deluge/gui/views/instrument_clip_view.h b/src/deluge/gui/views/instrument_clip_view.h
+index e668bcfa..2db9bc9f 100644
+--- a/src/deluge/gui/views/instrument_clip_view.h
++++ b/src/deluge/gui/views/instrument_clip_view.h
+@@ -80,2 +80,3 @@ public:
+ 	void displayOrLanguageChanged() override;
++	void updateHeldNoteRecording(bool starting);
+ 
+diff --git a/src/deluge/hid/buttons.cpp b/src/deluge/hid/buttons.cpp
+index 92b93f79..3ff1867b 100644
+--- a/src/deluge/hid/buttons.cpp
++++ b/src/deluge/hid/buttons.cpp
+@@ -21,2 +21,3 @@
+ #include "gui/ui/audio_recorder.h"
++#include "gui/ui/keyboard/keyboard_screen.h"
+ #include "gui/ui/load/load_song_ui.h"
+@@ -26,6 +27,9 @@
+ #include "gui/views/arranger_view.h"
++#include "gui/views/instrument_clip_view.h"
+ #include "gui/views/session_view.h"
+ #include "gui/views/view.h"
++#include "model/clip/instrument_clip.h"
+ #include "model/mod_controllable/mod_controllable.h"
+ #include "model/settings/runtime_feature_settings.h"
++#include "model/song/song.h"
+ #include "playback/mode/playback_mode.h"
+@@ -151,2 +155,32 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
+ 
++	// Claim a plain Record press before a held Kit audition pad can open the drum creator.
++	// Shift + Record and stopped-transport gestures keep their existing meaning.
++	if (b == RECORD && on && !isShiftButtonPressed() && playbackHandler.isEitherClockActive()
++	    && !playbackHandler.ticksLeftInCountIn && audioRecorder.recordingSource == AudioInputChannel::NONE
++	    && (getCurrentUI() == &keyboardScreen || getCurrentUI() == &instrumentClipView)
++	    && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_AUDITIONING) && currentSong && getCurrentClip()
++	    && getCurrentClip()->type == ClipType::INSTRUMENT && getCurrentClip()->armedForRecording
++	    && currentSong->isClipActive(getCurrentClip()) && getCurrentClip()->isActiveOnOutput()
++	    && (playbackHandler.recording == RecordingMode::OFF || playbackHandler.recording == RecordingMode::NORMAL)) {
++		if (inCardRoutine) {
++			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
++		}
++		const bool starting = playbackHandler.recording == RecordingMode::OFF;
++		if (!starting) {
++			if (getCurrentUI() == &keyboardScreen)
++				keyboardScreen.updateHeldNoteRecording(false);
++			else
++				instrumentClipView.updateHeldNoteRecording(false);
++		}
++		playbackHandler.recordButtonPressed();
++		if (starting && playbackHandler.recording == RecordingMode::NORMAL) {
++			if (getCurrentUI() == &keyboardScreen)
++				keyboardScreen.updateHeldNoteRecording(true);
++			else
++				instrumentClipView.updateHeldNoteRecording(true);
++		}
++		recordButtonPressUsedUp = true;
++		return ActionResult::DEALT_WITH;
++	}
++
+ 	ActionResult result;
+diff --git a/src/deluge/model/clip/instrument_clip.cpp b/src/deluge/model/clip/instrument_clip.cpp
+index 0a00d65a..2baecfb5 100644
+--- a/src/deluge/model/clip/instrument_clip.cpp
++++ b/src/deluge/model/clip/instrument_clip.cpp
+@@ -4813,3 +4813,3 @@ extern int16_t zeroMPEValues[kNumExpressionDimensions];
+ 
+-void InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0,
++bool InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0,
+                                   int16_t const* mpeValuesOrNull, int32_t fromMIDIChannel) {
+@@ -4954,2 +4954,3 @@ doNormal: // Wrap it back to the start.
+ 	int32_t distanceToNextNote;
++	const int32_t noteCountBefore = noteRow->notes.getNumElements();
+ 
+@@ -4970,5 +4971,6 @@ doNormal: // Wrap it back to the start.
+ 
++	const bool insertedNote = noteRow->notes.getNumElements() > noteCountBefore;
+ 	// If that didn't work, get out - but not in the special case for linear recording, discussed below.
+ 	if (!distanceToNextNote && quantizedPos < effectiveLength) {
+-		return;
++		return insertedNote;
+ 	}
+@@ -4992,3 +4994,3 @@ doNormal: // Wrap it back to the start.
+ 	if (!mpeParams) {
+-		return;
++		return insertedNote;
+ 	}
+@@ -5058,2 +5060,3 @@ doHomogenize:
+ 	}
++	return insertedNote;
+ }
+diff --git a/src/deluge/model/clip/instrument_clip.h b/src/deluge/model/clip/instrument_clip.h
+index 2691e004..7ad780c2 100644
+--- a/src/deluge/model/clip/instrument_clip.h
++++ b/src/deluge/model/clip/instrument_clip.h
+@@ -123,3 +123,3 @@ public:
+ 	bool currentlyScrollableAndZoomable() override;
+-	void recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0 = false,
++	bool recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0 = false,
+ 	                  int16_t const* mpeValuesOrNull = nullptr, int32_t fromMIDIChannel = MIDI_CHANNEL_NONE);

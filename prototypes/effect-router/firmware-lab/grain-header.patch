@@ -1,0 +1,22 @@
+--- build/fx-routing-final8/src/deluge/dsp/granular/GranularProcessor.h	2026-12-13 21:32:04
++++ build/checks/fx-graph-presets/dsp/granular/GranularProcessor.h	2026-12-14 12:32:53
+@@ -48,6 +48,9 @@
+ 	GranularProcessor();
+ 	GranularProcessor(const GranularProcessor& other); // copy constructor
+ 	~GranularProcessor();
++	// Resource preparation must be able to reject an allocation failure before
++	// making this processor visible to the audio path.
++	[[nodiscard]] bool hasGrainBuffer() const { return grainBuffer != nullptr; }
+ 	[[nodiscard]] int32_t getSamplesToShutdown() const { return wrapsToShutdown * kModFXGrainBufferSize; }
+ 
+ 	/// allows the buffer to be stolen
+@@ -56,7 +59,8 @@
+ 	/// preset is currently converted from a param to a 0-4 preset inside the grain, which is probably not great
+ 	void processGrainFX(std::span<StereoSample> buffer, int32_t grainRate, int32_t grainMix, int32_t grainDensity,
+ 	                    int32_t pitchRandomness, int32_t* postFXVolume, bool anySoundComingIn, float tempoBPM,
+-	                    q31_t reverbAmount);
++	                    q31_t reverbAmount, uint32_t reverbOffset = 0,
++	                    std::span<StereoSample> reverbOutput = {}, bool graphReverb = false);
+ 
+ 	void clearGrainFXBuffer();
+ 	void grainBufferStolen() { grainBuffer = nullptr; }

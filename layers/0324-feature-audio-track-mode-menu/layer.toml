@@ -1,0 +1,23 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+feat: add Audio track mode to the Clip menu
+
+Add Mode after Audio Source in the Audio Clip menu. Select Player, Sampler, or Looper/FX
+without leaving the Clip menu. Use the existing Audio output mode change so monitoring
+claims and playback keep the same behavior as the existing Select encoder shortcut.
+
+The mode belongs to the Audio track and is shared by its Clips. The menu does not add
+Song data or change the existing save format. See docs/features/audio-track-mode.md for
+the controls, monitoring behavior, and effect of a shared track.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

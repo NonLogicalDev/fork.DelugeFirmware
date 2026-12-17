@@ -1,5 +1,61 @@
 # Drum synthesis engines
 
+## Fine shaping controls
+
+- `/root/dr1_detailed` implemented the Color modulation correction and prototyped the requested model-specific controls, preserving
+  the simple macros and bit-exact existing sound at neutral defaults. Prepare coefficients outside the sample loop,
+  measure instance memory, and cover rendering, existing macro automation, persistence and applicable horizontal menus.
+  Document which new controls support automation; the operator did not require every new control to be automatable.
+  Keep drum edits in the drum synthesis layer, separate from FX routing.
+- `/root/dr1_param_audit` completed a read-only trace of storage, automation, copying and menus. Dedicated patched
+  parameters would grow storage for every Sound and Voice; static Source fields do not support automation or modulation.
+  Use one shared DR1 settings set across models, expose only controls that apply, preserve its values when switching models
+  or oscillator types in memory, and save them with DR1 under the existing source serialization convention. Existing macro
+  automation remains unchanged; explain that the new static controls are not automatable. Saving a different oscillator
+  type follows the existing convention and does not preserve DR1-only state through reload.
+- DR1 Color uses `LOCAL_CARRIER_0_FEEDBACK`, but the current Sound patch-acceptance branch rejects that destination
+  outside FM. Verify whether that prevents DR1 Color modulation in the actual path; if confirmed, fix it in the drum
+  layer without changing the ordinary FM contract and add a destination-acceptance test. The actual Sound acceptance
+  method now passes active/inactive DR1, ordinary non-FM and FM cases in a host fixture; the original source fails the
+  active-DR1 case. The correction is in the drum layer. A reusable independent-layer extracted-method test and its
+  negative control also pass on an independent run (`build/checks/dr1-detailed/accept-independent`); layer replay
+  The patched real Sound object compiles for ARM (`build/checks/dr1-detailed/color-sound-arm.log`), with an existing FX
+  codec stack warning. Full Layerctl replay passes (`build/checks/dr1-detailed/layer-final.log`). The guide, layer message
+  and deviation contract are updated. No full firmware build or physical modulation check has been performed.
+
+- Existing model: DR1 uses shared Decay, Punch, and Color macros. A fixed transient envelope and a shared body envelope
+  couple pitch, attack noise, and decay; component frequency ratios and clap spacing are fixed.
+- Desired behavior: add model-specific sweep time, noise decay, transient level, overtone tuning, and clap spacing while
+  retaining the existing macros and the sound of stored Kits at the new controls' defaults.
+- Integration: keep the controls and their saved state in the original DR1 layer. Present only applicable controls in
+  the existing horizontal DR1 menu. Document their effect, defaults, and automation support. Keep pad and voice behavior
+  unchanged outside DR1 and avoid allocations or expensive setup work in the audio sample loop.
+- Interface: retain Model, Level, Transpose, Decay, and the existing model-specific macros together for fast exploration.
+  Put detailed controls on later horizontal-menu pages and show only those that apply to the selected model. Macros remain
+  independently useful; advanced settings refine their results rather than replacing them.
+- Verification: compare default output to the current engine, exercise each new control and model, check saved state and
+  copy behavior, replay the layer stack, and build Release firmware. Hardware listening and timing need device checks.
+- Investigation: the current engine shares one envelope and one filter state between some noise and tonal components.
+  A first local prototype adds independent state but performs divisions in the per-sample path and increases every
+  `DrumEngine` instance from 32 to 44 bytes. One host benchmark measured about 4.00 versus 5.15 microseconds per block;
+  this is a preliminary host measurement, not a device CPU result. Its default demo differs at three 16-bit samples.
+  The prototype is saved under ignored `build/checks/r38-drum-*-prototype.h`, not in the layer. Redesign coefficient
+  preparation outside the sample loop; verify default equivalence and memory cost before integrating the controls.
+- A newer scratch engine prepares coefficients per block and matches the old host output across 12 models and 27 macro
+  combinations at neutral settings. Each proposed control changes the applicable models at both endpoints. The target
+  size check found `DrumEngine` grows 32 → 44 bytes and `Voice` 1,972 → 2,164 bytes: all 16 unison/source slots embed
+  a drum engine even for non-DR1 sounds. The 192-byte cost applies per allocated Voice, not just drum voices. Seek a
+  smaller state layout and measure target cost before projecting the draft; host timings do not establish device CPU.
+- Sharing mutually exclusive auxiliary state reduces the scratch size to 40 bytes per engine and 2,100 bytes per Voice
+  on ARM (+128 bytes per allocated Voice). Neutral and endpoint checks still pass. Live control changes take effect on
+  the next render call, except Clap spacing affects future bursts; a host test found a 0.232 full-scale first-sample
+  discontinuity on an abrupt Transient reset. Do not integrate this draft until the transition is handled and retested.
+- A control-value smoothing prototype reduces that discontinuity in the host test, but grows each Voice by 256 bytes
+  and measured roughly 28% more host time in one benchmark. A next-trigger latch leaves sounding hits unchanged and
+  preserves live macros; its scratch version costs 192 bytes per Voice and about 6% in one host benchmark. Both are
+  preliminary and neither establishes device CPU. The operator was asked whether next-hit application is acceptable;
+  continue safe analysis while awaiting the answer and do not silently choose that player-facing behavior.
+
 ## 808-compatible drum classes
 
 - Existing model: DR1 has Kick, Snare, Clap, Closed Hat, and Open Hat. Kit replacement matches row names first and

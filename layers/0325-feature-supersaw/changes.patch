@@ -1,0 +1,484 @@
+diff --git a/src/definitions_cxx.hpp b/src/definitions_cxx.hpp
+--- a/src/definitions_cxx.hpp
++++ b/src/definitions_cxx.hpp
+@@ -364,6 +364,8 @@
+ 	ANALOG_SQUARE,
+ 	SAW,
+ 	ANALOG_SAW_2,
++	SUPERSAW,
++	JP_SUPERSAW,
+ 	WAVETABLE,
+ 	SAMPLE,
+ 	DX7,
+@@ -372,6 +374,10 @@
+ 	INPUT_STEREO,
+ 	DR1,
+ };
++
++constexpr bool isSawStack(OscType type) {
++	return type == OscType::SUPERSAW || type == OscType::JP_SUPERSAW;
++}
+ 
+ constexpr bool isDrumOsc(OscType type) {
+ 	return type == OscType::DR1;
+diff --git a/src/deluge/dsp/oscillators/oscillator.cpp b/src/deluge/dsp/oscillators/oscillator.cpp
+--- a/src/deluge/dsp/oscillators/oscillator.cpp
++++ b/src/deluge/dsp/oscillators/oscillator.cpp
+@@ -29,7 +29,27 @@
+                       uint32_t phaseIncrement, uint32_t pulseWidth, uint32_t* startPhase, bool applyAmplitude,
+                       int32_t amplitudeIncrement, bool doOscSync, uint32_t resetterPhase,
+                       uint32_t resetterPhaseIncrement, uint32_t retriggerPhase, int32_t waveIndexIncrement,
+-                      int sourceWaveIndexLastTime, WaveTable* waveTable) {
++                      int sourceWaveIndexLastTime, WaveTable* waveTable, SawStack* sawStack) {
++
++	// Both stacks render at quarter scale. Only the original Deluge variant uses polyBLEP.
++	if (isSawStack(type)) {
++		const int32_t index = sourceWaveIndexLastTime + waveIndexIncrement * numSamples;
++		int32_t* renderBuffer = applyAmplitude ? oscSyncRenderingBuffer : bufferStart;
++		if (type == OscType::JP_SUPERSAW) {
++			sawStack->renderJP(renderBuffer, numSamples, phaseIncrement, index, int32_t(pulseWidth), *startPhase);
++		}
++		else {
++			bool bandLimit = dsp::getTableNumber(phaseIncrement).first >= AudioEngine::cpuDireness + 6;
++			Supersaw::render(renderBuffer, numSamples, phaseIncrement, index, Supersaw::numSawsFromPulseWidth(pulseWidth),
++			                 *startPhase, sawStack->sides, bandLimit);
++		}
++		if (applyAmplitude) {
++			// Supersaw comes out at a quarter of a saw's level
++			applyAmplitudeVectorToBuffer(amplitude << 2, numSamples, amplitudeIncrement << 2, bufferStart,
++			                             oscSyncRenderingBuffer);
++		}
++		return;
++	}
+ 
+ 	// We save a decent bit of processing power by grabbing a local copy of the phase to work with, and just
+ 	// incrementing the startPhase once
+diff --git a/src/deluge/dsp/oscillators/oscillator.h b/src/deluge/dsp/oscillators/oscillator.h
+--- a/src/deluge/dsp/oscillators/oscillator.h
++++ b/src/deluge/dsp/oscillators/oscillator.h
+@@ -16,6 +16,7 @@
+  */
+ #pragma once
+ 
++#include "dsp/oscillators/jp_supersaw.h"
+ #include "storage/wave_table/wave_table.h"
+ namespace deluge::dsp {
+ 
+@@ -29,7 +30,7 @@
+ 	                      uint32_t phaseIncrement, uint32_t pulseWidth, uint32_t* startPhase, bool applyAmplitude,
+ 	                      int32_t amplitudeIncrement, bool doOscSync, uint32_t resetterPhase,
+ 	                      uint32_t resetterPhaseIncrement, uint32_t retriggerPhase, int32_t waveIndexIncrement,
+-	                      int sourceWaveIndexLastTime, WaveTable* waveTable);
++	                      int sourceWaveIndexLastTime, WaveTable* waveTable, SawStack* sawStack);
+ };
+ 
+ } // namespace deluge::dsp
+diff --git a/src/deluge/gui/l10n/english.json b/src/deluge/gui/l10n/english.json
+--- a/src/deluge/gui/l10n/english.json
++++ b/src/deluge/gui/l10n/english.json
+@@ -242,6 +242,8 @@
+     "STRING_FOR_UPPER_ZONE": "Upper zone",
+     "STRING_FOR_ANALOG_SQUARE": "Analog square",
+     "STRING_FOR_ANALOG_SAW": "Analog saw",
++    "STRING_FOR_SUPERSAW": "Supersaw",
++    "STRING_FOR_JP_SUPERSAW": "JP Supersaw",
+     "STRING_FOR_SAMPLE": "Sample",
+     "STRING_FOR_DX7": "Dx7",
+     "STRING_FOR_INPUT": "Input",
+diff --git a/src/deluge/gui/l10n/g_english.cpp b/src/deluge/gui/l10n/g_english.cpp
+--- a/src/deluge/gui/l10n/g_english.cpp
++++ b/src/deluge/gui/l10n/g_english.cpp
+@@ -255,6 +255,8 @@
+         {STRING_FOR_UPPER_ZONE, "Upper zone"},
+         {STRING_FOR_ANALOG_SQUARE, "Analog square"},
+         {STRING_FOR_ANALOG_SAW, "Analog saw"},
++        {STRING_FOR_SUPERSAW, "Supersaw"},
++        {STRING_FOR_JP_SUPERSAW, "JP Supersaw"},
+         {STRING_FOR_SAMPLE, "Sample"},
+         {STRING_FOR_DX7, "Dx7"},
+         {STRING_FOR_INPUT, "Input"},
+diff --git a/src/deluge/gui/l10n/g_seven_segment.cpp b/src/deluge/gui/l10n/g_seven_segment.cpp
+--- a/src/deluge/gui/l10n/g_seven_segment.cpp
++++ b/src/deluge/gui/l10n/g_seven_segment.cpp
+@@ -154,6 +154,8 @@
+         {STRING_FOR_UPPER_ZONE, "UPPE"},
+         {STRING_FOR_ANALOG_SQUARE, "ASQUARE"},
+         {STRING_FOR_ANALOG_SAW, "ASAW"},
++        {STRING_FOR_SUPERSAW, "SSAW"},
++        {STRING_FOR_JP_SUPERSAW, "JPSA"},
+         {STRING_FOR_SAMPLE, "SAMP"},
+         {STRING_FOR_DX7, "DX7"},
+         {STRING_FOR_INPUT, "IN"},
+diff --git a/src/deluge/gui/l10n/seven_segment.json b/src/deluge/gui/l10n/seven_segment.json
+--- a/src/deluge/gui/l10n/seven_segment.json
++++ b/src/deluge/gui/l10n/seven_segment.json
+@@ -163,6 +163,8 @@
+         "STRING_FOR_UPPER_ZONE": "UPPE",
+         "STRING_FOR_ANALOG_SQUARE": "ASQUARE",
+         "STRING_FOR_ANALOG_SAW": "ASAW",
++        "STRING_FOR_SUPERSAW": "SSAW",
++        "STRING_FOR_JP_SUPERSAW": "JPSA",
+         "STRING_FOR_SAMPLE": "SAMP",
+         "STRING_FOR_DX7": "DX7",
+         "STRING_FOR_INPUT": "IN",
+diff --git a/src/deluge/gui/l10n/strings.h b/src/deluge/gui/l10n/strings.h
+--- a/src/deluge/gui/l10n/strings.h
++++ b/src/deluge/gui/l10n/strings.h
+@@ -270,6 +270,8 @@
+ 
+ 	STRING_FOR_ANALOG_SQUARE,
+ 	STRING_FOR_ANALOG_SAW,
++	STRING_FOR_SUPERSAW,
++	STRING_FOR_JP_SUPERSAW,
+ 	STRING_FOR_SAMPLE,
+ 	STRING_FOR_DX7,
+ 	STRING_FOR_INPUT,
+diff --git a/src/deluge/gui/menu_item/osc/source/wave_index.h b/src/deluge/gui/menu_item/osc/source/wave_index.h
+--- a/src/deluge/gui/menu_item/osc/source/wave_index.h
++++ b/src/deluge/gui/menu_item/osc/source/wave_index.h
+@@ -24,14 +24,24 @@
+ 	WaveIndex(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+ 	    : DrumWaveIndex(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_PUNCH) {}
+ 
++	std::string_view stackLabel() const {
++		if (!soundEditor.currentSound) return {};
++		auto type = soundEditor.currentSound->sources[source_id_].oscType;
++		if (type == OscType::JP_SUPERSAW) return "Detune";
++		if (type == OscType::SUPERSAW) return "Spread";
++		return {};
++	}
++	std::string_view getName() const override { return stackLabel().empty() ? DrumWaveIndex::getName() : stackLabel(); }
++	std::string_view getTitle() const override { return stackLabel().empty() ? DrumWaveIndex::getTitle() : stackLabel(); }
++
+ 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+ 		const auto sound = static_cast<Sound*>(modControllable);
+ 		auto& source = sound->sources[source_id_];
+ 		if (isDrumOsc(source.oscType)) {
+ 			return true;
+ 		}
+-		return sound->getSynthMode() != SynthMode::FM && source.oscType == OscType::WAVETABLE
+-		       && source.hasAtLeastOneAudioFileLoaded();
++		return sound->getSynthMode() != SynthMode::FM && (isSawStack(source.oscType)
++		       || (source.oscType == OscType::WAVETABLE && source.hasAtLeastOneAudioFileLoaded()));
+ 	}
+ 
+ 	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return SLIDER; }
+diff --git a/src/deluge/gui/menu_item/osc/type.h b/src/deluge/gui/menu_item/osc/type.h
+--- a/src/deluge/gui/menu_item/osc/type.h
++++ b/src/deluge/gui/menu_item/osc/type.h
+@@ -79,6 +79,8 @@
+ 		    OscType::INPUT_STEREO,
+ 		    OscType::SAMPLE,
+ 		    OscType::DX7,
++		    OscType::SUPERSAW,
++		    OscType::JP_SUPERSAW,
+ 
+ 		    // Haven't actually really determined if this needs to be here - maybe not?
+ 		    OscType::WAVETABLE,
+@@ -108,6 +110,8 @@
+ 		    l10n::getView(STRING_FOR_ANALOG_SQUARE), //<
+ 		    l10n::getView(STRING_FOR_SAW),           //<
+ 		    l10n::getView(STRING_FOR_ANALOG_SAW),    //<
++		    l10n::getView(STRING_FOR_SUPERSAW),      //<
++		    l10n::getView(STRING_FOR_JP_SUPERSAW),      //<
+ 		    l10n::getView(STRING_FOR_WAVETABLE),     //<
+ 		};
+ 
+@@ -175,6 +179,8 @@
+ 				return OLED::squareIcon;
+ 			case OscType::SAW:
+ 			case OscType::ANALOG_SAW_2:
++			case OscType::SUPERSAW:
++			case OscType::JP_SUPERSAW:
+ 				return OLED::sawIcon;
+ 			case OscType::SAMPLE:
+ 				return OLED::sampleIcon;
+@@ -191,11 +197,12 @@
+ 
+ 		image.drawIconCentered(icon, slot.start_x, slot.width, slot.start_y + kHorizontalMenuSlotYOffset + 2);
+ 
+-		if (osc_type == OscType::ANALOG_SQUARE || osc_type == OscType::ANALOG_SAW_2) {
++		if (osc_type == OscType::ANALOG_SQUARE || osc_type == OscType::ANALOG_SAW_2 || isSawStack(osc_type)) {
+ 			const int32_t x = slot.start_x + 4;
+ 			constexpr int32_t y = OLED_MAIN_HEIGHT_PIXELS - kTextSpacingY - 8;
+ 			image.clearAreaExact(x - 1, y - 1, x + kTextSpacingX + 1, y + kTextSpacingY + 1);
+-			image.drawChar('A', x, y, kTextSpacingX, kTextSpacingY);
++			const char letter = osc_type == OscType::JP_SUPERSAW ? 'J' : osc_type == OscType::SUPERSAW ? 'S' : 'A';
++			image.drawChar(letter, x, y, kTextSpacingX, kTextSpacingY);
+ 		}
+ 	}
+ 
+diff --git a/src/deluge/model/voice/voice.cpp b/src/deluge/model/voice/voice.cpp
+--- a/src/deluge/model/voice/voice.cpp
++++ b/src/deluge/model/voice/voice.cpp
+@@ -405,6 +405,13 @@
+ 	for (int32_t u = 0; u < sound.numUnison; u++) {
+ 		for (int32_t s = 0; s < kNumSources; s++) {
+ 			unisonParts[u].sources[s].oscPos = getNoise();
++			// Otherwise every note's side saws would start from the same place and sweep the same way
++			if (isSawStack(sound.sources[s].oscType)) {
++				unisonParts[u].sources[s].sawStack = {};
++				for (uint32_t& phase : unisonParts[u].sources[s].sawStack.sides) {
++					phase = getNoise();
++				}
++			}
+ 			// TODO: we should do sample play pos, too
+ 		}
+ 		if (sound.getSynthMode() == SynthMode::FM) {
+@@ -1359,14 +1366,15 @@
+ 					    oscType, 0, spareRenderingBuffer[s + 2], spareRenderingBuffer[s + 2] + numSamples, numSamples,
+ 					    phaseIncrements[s], pulseWidth, &unisonParts[u].sources[s].oscPos, false, 0,
+ 					    doingOscSyncThisOscillator, oscSyncPos[u], phaseIncrements[0], sound.oscRetriggerPhase[s],
+-					    sourceWaveIndexIncrements[s], sourceWaveIndexesLastTime[s], waveTable);
++					    sourceWaveIndexIncrements[s], sourceWaveIndexesLastTime[s], waveTable,
++					    &unisonParts[u].sources[s].sawStack);
+ 
+ 					// Sine and triangle waves come out bigger in fixed-amplitude rendering (for arbitrary reasons), so
+ 					// we need to compensate
+ 					if (oscType == OscType::SAW || oscType == OscType::ANALOG_SAW_2) {
+ 						amplitudeForRingMod <<= 1;
+ 					}
+-					else if (oscType == OscType::WAVETABLE) {
++					else if (oscType == OscType::WAVETABLE || isSawStack(oscType)) {
+ 						amplitudeForRingMod <<= 2;
+ 					}
+ 				}
+@@ -2521,11 +2529,11 @@
+ 			WaveTable* waveTable = guides[s].audioFileHolder != nullptr
+ 			                           ? static_cast<WaveTable*>(guides[s].audioFileHolder->audioFile)
+ 			                           : nullptr;
+-			dsp::Oscillator::renderOsc(sound.sources[s].oscType, sourceAmplitude, renderBuffer, oscBufferEnd,
+-			                           numSamples, phaseIncrement, pulseWidth, &unisonParts[u].sources[s].oscPos, true,
+-			                           amplitudeIncrement, doOscSync, oscSyncPosThisUnison,
+-			                           oscSyncPhaseIncrementsThisUnison, oscRetriggerPhase, waveIndexIncrement,
+-			                           sourceWaveIndexesLastTime[s], waveTable);
++			dsp::Oscillator::renderOsc(
++			    sound.sources[s].oscType, sourceAmplitude, renderBuffer, oscBufferEnd, numSamples, phaseIncrement,
++			    pulseWidth, &unisonParts[u].sources[s].oscPos, true, amplitudeIncrement, doOscSync,
++			    oscSyncPosThisUnison, oscSyncPhaseIncrementsThisUnison, oscRetriggerPhase, waveIndexIncrement,
++			    sourceWaveIndexesLastTime[s], waveTable, &unisonParts[u].sources[s].sawStack);
+ 
+ 			if (stereoBuffer) {
+ 				// TODO: if render buffer was typed we could use addPannedMono()
+diff --git a/src/deluge/model/voice/voice_unison_part_source.cpp b/src/deluge/model/voice/voice_unison_part_source.cpp
+--- a/src/deluge/model/voice/voice_unison_part_source.cpp
++++ b/src/deluge/model/voice/voice_unison_part_source.cpp
+@@ -87,6 +87,11 @@
+ 	else {
+ 		if (oscRetriggerPhase != 0xFFFFFFFF) {
+ 			oscPos = getOscInitialPhaseForZero(source->oscType) + oscRetriggerPhase;
++			if (isSawStack(source->oscType)) {
++				sawStack = {};
++				if (source->oscType == OscType::JP_SUPERSAW) sawStack.sides.fill(oscPos);
++				else sawStack.sides = deluge::dsp::Supersaw::sidePhasesFrom(oscPos);
++			}
+ 		}
+ 	}
+ 
+diff --git a/src/deluge/model/voice/voice_unison_part_source.h b/src/deluge/model/voice/voice_unison_part_source.h
+--- a/src/deluge/model/voice/voice_unison_part_source.h
++++ b/src/deluge/model/voice/voice_unison_part_source.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "dsp/oscillators/jp_supersaw.h"
+ #include "model/sample/sample.h"
+ #include <gsl/gsl>
+ 
+@@ -42,6 +43,7 @@
+ 
+ 	uint32_t oscPos; // FKA phase. No longer used for Sample playback / rate conversion position. Only waves, including
+ 	                 // wavetable.
++	deluge::dsp::SawStack sawStack{};
+ 	uint32_t phaseIncrementStoredValue;
+ 	int32_t carrierFeedback;
+ 	bool active;
+diff --git a/src/deluge/util/functions.cpp b/src/deluge/util/functions.cpp
+--- a/src/deluge/util/functions.cpp
++++ b/src/deluge/util/functions.cpp
+@@ -687,6 +687,12 @@
+ 
+ 	case OscType::ANALOG_SAW_2:
+ 		return "analogSaw";
++
++	case OscType::SUPERSAW:
++		return "supersaw";
++
++	case OscType::JP_SUPERSAW:
++		return "jpSupersaw";
+ 
+ 	case OscType::ANALOG_SQUARE:
+ 		return "analogSquare";
+@@ -735,6 +741,12 @@
+ 	}
+ 	else if (!strcmp(string, "saw")) {
+ 		return OscType::SAW;
++	}
++	else if (!strcmp(string, "jpSupersaw")) {
++		return OscType::JP_SUPERSAW;
++	}
++	else if (!strcmp(string, "supersaw")) {
++		return OscType::SUPERSAW;
+ 	}
+ 	else if (!strcmp(string, "sine")) {
+ 		return OscType::SINE;
+diff --git a/src/deluge/gui/menu_item/osc/pulse_width.h b/src/deluge/gui/menu_item/osc/pulse_width.h
+--- a/src/deluge/gui/menu_item/osc/pulse_width.h
++++ b/src/deluge/gui/menu_item/osc/pulse_width.h
+@@ -16,6 +16,7 @@
+  */
+ #pragma once
+ #include "definitions_cxx.hpp"
++#include "dsp/oscillators/supersaw.h"
+ #include "gui/menu_item/osc/drum_control.h"
+ #include "gui/menu_item/osc/drum_decay_value.h"
+ #include "gui/menu_item/osc/pulse_width_value.h"
+@@ -32,8 +33,17 @@
+ 	PulseWidth(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
+ 	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DECAY) {}
+ 
++	bool controlsMix() const {
++		return soundEditor.currentSound && soundEditor.currentSound->sources[source_id_].oscType == OscType::JP_SUPERSAW;
++	}
++	bool controlsSaws() const {
++		return soundEditor.currentSound && soundEditor.currentSound->sources[source_id_].oscType == OscType::SUPERSAW;
++	}
++	std::string_view getName() const override { return controlsMix() ? "Mix" : controlsSaws() ? "Saws" : DrumControl::getName(); }
++	std::string_view getTitle() const override { return controlsMix() ? "Mix" : controlsSaws() ? "Saws" : DrumControl::getTitle(); }
++	int32_t getMinValue() const override { return controlsSaws() ? 1 : 0; }
+ 	int32_t getFinalValue() override { return rawValue_; }
+-	[[nodiscard]] int32_t getMaxValue() const override { return 5000; }
++	[[nodiscard]] int32_t getMaxValue() const override { return controlsSaws() ? 7 : 5000; }
+ 
+ 	void readCurrentValue() override {
+ 		rawValue_ = soundEditor.currentParamManager->getPatchedParamSet()->getValue(getP());
+@@ -44,7 +54,14 @@
+ 		if (!offset) return;
+ 		const bool fine = Buttons::isButtonPressed(hid::button::SELECT_ENC);
+ 		if (fine) Buttons::selectButtonPressUsedUp = true;
+-		const int32_t next = editingDrum() ? stepDrumDecay(rawValue_, offset, fine)
++		if (controlsSaws()) {
++			const int32_t count = std::clamp<int32_t>(getValue() + offset, 1, 7);
++			if (count == getValue()) return;
++			rawValue_ = dsp::Supersaw::widthForCount(count);
++			setValue(count);
++			return Number::selectEncoderAction(offset);
++		}
++		const int32_t next = (editingDrum() || controlsMix()) ? stepDrumDecay(rawValue_, offset, fine)
+ 		                                   : stepPulseWidth(rawValue_, offset, fine);
+ 		if (next == rawValue_) return;
+ 		rawValue_ = next;
+@@ -52,7 +69,10 @@
+ 		Number::selectEncoderAction(offset);
+ 	}
+ 
+-	void getNotificationValue(StringBuf& value) override { value.appendFloat(getValue() / 100.f, 2, 2); }
++	void getNotificationValue(StringBuf& value) override {
++		if (controlsSaws()) value.appendInt(getValue());
++		else value.appendFloat(getValue() / 100.f, 2, 2);
++	}
+ 	void drawValue() override {
+ 		DEF_STACK_STRING_BUF(value, 12);
+ 		getNotificationValue(value);
+@@ -81,7 +101,13 @@
+ 	}
+ 
+ 	void renderInHorizontalMenu(const SlotPosition& slot) override {
+-		if (editingDrum()) return drawSlider(slot);
++		if (controlsSaws()) {
++			DEF_STACK_STRING_BUF(value, 8);
++			getNotificationValue(value);
++			return OLED::main.drawStringCentered(value, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset,
++			                                    kTextSmallSpacingX, kTextSmallSizeY, slot.width);
++		}
++		if (editingDrum() || controlsMix()) return drawSlider(slot);
+ 		oled_canvas::Canvas& image = OLED::main;
+ 
+ 		const float norm = getValue() / 5000.0f;
+@@ -107,7 +133,11 @@
+ 
+ private:
+ 	void updateDisplayValue() {
+-		setValue(editingDrum() ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
++		if (controlsSaws()) {
++			setValue(dsp::Supersaw::numSawsFromPulseWidth(rawValue_));
++			return;
++		}
++		setValue((editingDrum() || controlsMix()) ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
+ 	}
+ 	int32_t rawValue_ = 0;
+ };
+diff --git a/src/deluge/gui/menu_item/osc/sync.h b/src/deluge/gui/menu_item/osc/sync.h
+--- a/src/deluge/gui/menu_item/osc/sync.h
++++ b/src/deluge/gui/menu_item/osc/sync.h
+@@ -56,7 +56,7 @@
+ 		Sound* sound = static_cast<Sound*>(modControllable);
+ 		return sound->synthMode != SynthMode::FM && !isDrumOsc(sound->sources[0].oscType)
+ 		       && sound->sources[0].oscType != OscType::SAMPLE
+-		       && sound->sources[1].oscType != OscType::SAMPLE;
++		       && sound->sources[1].oscType != OscType::SAMPLE && !isSawStack(sound->sources[1].oscType);
+ 	}
+ 
+ 	void getColumnLabel(StringBuf& label) override { label.append(l10n::get(l10n::String::STRING_FOR_SYNC)); }
+diff --git a/src/deluge/processing/sound/sound.cpp b/src/deluge/processing/sound/sound.cpp
+--- a/src/deluge/processing/sound/sound.cpp
++++ b/src/deluge/processing/sound/sound.cpp
+@@ -2307,7 +2307,7 @@
+ }
+ 
+ bool Sound::renderingOscillatorSyncCurrently(ParamManagerForTimeline* paramManager) {
+-	if (!oscillatorSync) {
++	if (!oscillatorSync || isSawStack(sources[1].oscType)) {
+ 		return false;
+ 	}
+ 	if (synthMode == SynthMode::FM) {
+@@ -2318,7 +2318,7 @@
+ }
+ 
+ bool Sound::renderingOscillatorSyncEver(ParamManager* paramManager) {
+-	if (!oscillatorSync) {
++	if (!oscillatorSync || isSawStack(sources[1].oscType)) {
+ 		return false;
+ 	}
+ 	if (synthMode == SynthMode::FM) {
+diff --git a/src/deluge/modulation/params/param_set.cpp b/src/deluge/modulation/params/param_set.cpp
+--- a/src/deluge/modulation/params/param_set.cpp
++++ b/src/deluge/modulation/params/param_set.cpp
+@@ -535,16 +535,21 @@
+ 	}
+ }
+ 
+-// A patched parameter set belongs to a Sound. DR1 uses both halves of the
+-// phase-width parameter for decay; ordinary pulse-width controls remain unipolar.
+-static bool isDr1Decay(ModelStackWithAutoParam* stack) {
+-	if (!stack || !stack->modControllable || stack->paramId != params::LOCAL_OSC_A_PHASE_WIDTH) return false;
++// DR1 Decay and JP Supersaw Mix use both halves of the phase-width lane.
++static bool usesBipolarWidth(ModelStackWithAutoParam* stack) {
++	if (!stack || !stack->modControllable) return false;
++	if (stack->paramId != params::LOCAL_OSC_A_PHASE_WIDTH && stack->paramId != params::LOCAL_OSC_B_PHASE_WIDTH) {
++		return false;
++	}
+ 	auto* sound = static_cast<Sound*>(stack->modControllable);
+-	return sound->getSynthMode() == SynthMode::SUBTRACTIVE && sound->sources[0].oscType == OscType::DR1;
++	const auto source = stack->paramId - params::LOCAL_OSC_A_PHASE_WIDTH;
++	const auto type = sound->sources[source].oscType;
++	return type == OscType::JP_SUPERSAW
++	       || (source == 0 && sound->getSynthMode() == SynthMode::SUBTRACTIVE && type == OscType::DR1);
+ }
+ 
+ int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithAutoParam* modelStack) {
+-	if (isDr1Decay(modelStack)) return ParamSet::paramValueToKnobPos(paramValue, modelStack);
++	if (usesBipolarWidth(modelStack)) return ParamSet::paramValueToKnobPos(paramValue, modelStack);
+ 	if (modelStack
+ 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
+ 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
+@@ -556,7 +561,7 @@
+ }
+ 
+ int32_t PatchedParamSet::knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack) {
+-	if (isDr1Decay(modelStack)) return ParamSet::knobPosToParamValue(knobPos, modelStack);
++	if (usesBipolarWidth(modelStack)) return ParamSet::knobPosToParamValue(knobPos, modelStack);
+ 	if (modelStack
+ 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
+ 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {

@@ -1,0 +1,21 @@
+--- build/checks/control-eq-stage/model/mod_controllable/mod_controllable_audio.cpp	2026-12-14 11:50:08
++++ build/checks/fx-graph-presets/model/mod_controllable/mod_controllable_audio.cpp	2026-12-14 12:37:14
+@@ -261,6 +261,18 @@
+ 		else if (!active->explicitRecorder && routing->captureRecorder)
+ 			routing->captureRecorder(routing->outputStageOwner, segment);
+ 		offset += count;
++		// A processor-generation change must wait for the next render call:
++		// modFXType and its values were captured by the caller for this block.
++		// Keep the remainder silent, including its recording tap, until the
++		// owner performs the prepared exchange before entering the next block.
++		if (transition.atSwitch() && transition.processorGeneration() != transition.pendingProcessorGeneration()) {
++			if (offset < buffer.size()) {
++				auto silent = buffer.subspan(offset);
++				std::fill(silent.begin(), silent.end(), StereoSample{});
++				if (routing->captureRecorder) routing->captureRecorder(routing->outputStageOwner, silent);
++			}
++			break;
++		}
+ 		if (transition.atSwitch()) {
+ 			const bool previousDelay = Transition::usesDelay(transition.current());
+ 			const bool nextDelay = Transition::usesDelay(transition.pending());

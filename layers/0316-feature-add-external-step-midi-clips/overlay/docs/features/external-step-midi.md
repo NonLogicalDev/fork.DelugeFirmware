@@ -1,6 +1,6 @@
 # Step a MIDI Clip from an external controller
 
-External Step lets a Session MIDI-Out Clip advance from MIDI messages instead of the Song clock. Enable **External Step
+External Step lets a Session MIDI-Out Clip advance from MIDI messages instead of the Song clock. Enable **NL External Step
 MIDI Clips** in Community Features; it defaults to Off.
 
 ## Set up the Clip

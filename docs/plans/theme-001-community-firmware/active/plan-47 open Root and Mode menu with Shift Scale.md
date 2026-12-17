@@ -8,6 +8,33 @@ tags:
 
 # Open Root and Mode menu with Shift Scale
 
+## Horizontal menu and scale filters
+
+The operator clarified that the menu must use the existing horizontal menu style and interaction, not a custom row of
+fields. Reuse its renderer while retaining the Song-level UI for native pad and Vertical input. Synth, Kit, and MIDI
+select a field; turning Select edits it; Back closes the menu. This supersedes earlier Select-to-navigate instructions.
+
+The corrected menu uses the standard horizontal slot renderer and its accessibility highlighting. A fresh layer replay
+matches the source; the Release build, focused filter checks, catalog validation, and 19 catalog tests passed. The local
+`deluge-r37.bin` SHA-256 is `e03614904d02f9624a3285788bb19b1d22705d03a11a4caf796682f34b6ae218`. Check the display,
+button LEDs, pad playing, and Vertical scrolling on the hardware.
+
+- Existing model: the Song owns Root and Mode. A dedicated menu delegates pads and Vertical turns to the active view.
+- New behavior: show Root, Mode, and Filter horizontally, with a Modes filter for the seven major-scale modes. Add
+  useful filters for the remaining preset scales and User scale without changing the Song when the filter changes.
+- Keep the dedicated Song-level UI and native input delegation; the Sound Editor's horizontal menu depends on
+  clip-specific state. Follow its horizontal layout and instrument-button navigation where possible.
+- Preserve disabled-scale and existing-note eligibility, actual custom scale display, Undo behavior, and OLED/7SEG
+  support. A filter with no selectable modes must leave the Song unchanged.
+- Fold the change into the existing Scale menu layer, update its guide and deviation contract, and verify navigation,
+  filter boundaries, source composition, and a local firmware build.
+
+Result: The horizontal menu and six filters are implemented in the existing layer. Focused filter checks passed, and
+the shortcut catalog passed schema and source validation plus 19 catalog tests. Its broader audit still reports 68
+previously stale source files and one unrelated Pulse Width handler to review. The final local Release build passed;
+`deluge-r36.bin` has SHA-256 `9151623640375f340fd2fa005aefceafac1e94933dd5170ed981a61afbcbcc7c`. The linker reported
+an RWX LOAD segment. OLED/7SEG readability, live pad interaction, and sound behavior still need device confirmation.
+
 ## Purpose and authority
 
 Make the Song key easy to inspect and edit through a Root / Mode menu. The operator approved local implementation and owner migration on [[2026-09-12]]. Owner authority is in [OWNERS.md](../../OWNERS.md). This menu replaces the earlier encoder-control proposal in [[plan-45 navigate scale roots and types with Scale encoders]]; do not implement the two new encoder shortcuts.

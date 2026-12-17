@@ -1,0 +1,29 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: remove legacy Community settings during reset
+
+Community Features settings moved from the SD card root to the SETTINGS folder. The
+loader migrates a root copy when the current file is absent. Reset deleted only the
+current file, then called the loader. A surviving root copy could therefore restore
+old settings immediately or on a later startup.
+
+Move the legacy and current files to separate non-overwriting backups. Treat an absent
+file as success. If the current-file move fails, restore the legacy file; if that
+restore fails, report the retained backup for recovery. Leave in-memory settings intact
+on failure. After a successful reset, initialize the defaults without calling the
+migration loader. The retained backups are not migrated on startup.
+
+Document the reset failure and recovery messages in
+docs/features/community-settings-reset.md.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

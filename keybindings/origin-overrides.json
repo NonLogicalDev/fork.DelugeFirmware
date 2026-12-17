@@ -3,8 +3,7 @@
   "groups": [
     {
       "ids": [
-        "kit.row.copy.sound",
-        "kit.row.copy.sound-and-notes",
+        "kit.row.copy",
         "kit.row.paste"
       ],
       "tags": [
@@ -49,12 +48,8 @@
       "ids": [
         "song.scale-menu.open",
         "song.scale-menu.release",
-        "song.scale-menu.select-field",
-        "song.scale-menu.begin-edit",
-        "song.scale-menu.finish-edit",
         "song.scale-menu.root",
         "song.scale-menu.mode",
-        "song.scale-menu.back-field",
         "song.scale-menu.close",
         "song.scale-menu.pad-down",
         "song.scale-menu.pad-up",

@@ -84,7 +84,7 @@ void displayAssignmentError(l10n::String error) {
 bool Clock::isRelevant(ModControllableAudio*, int32_t) const {
 	InstrumentClip* clip = currentClip();
 	return shouldShowClockMenu(isSessionMidiOut(clip),
-	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips),
+	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips),
 	                           clip && clip->isExternalStepMode());
 }
 
@@ -101,7 +101,7 @@ void Mode::writeCurrentValue() {
 
 	auto mode = getValue<deluge::external_step::ClockMode>();
 	if (mode == deluge::external_step::ClockMode::EXTERNAL_STEP
-	    && !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips)) {
+	    && !runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips)) {
 		setValue(deluge::external_step::ClockMode::SONG);
 		displayAssignmentError(l10n::String::STRING_FOR_OFF);
 		return;
@@ -222,7 +222,7 @@ void Input::unlearnAction() {
 	inputForRole(*clip, role_).clear();
 	playbackHandler.refreshExternalStepMIDIConflicts();
 	clip->validateExternalStep(modelStack,
-	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips));
+	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips));
 	refreshAfterAssignment();
 }
 
@@ -271,7 +271,7 @@ void Input::learn(MIDICable& cable, int32_t channel, deluge::midi::ExternalStepM
 	}
 	playbackHandler.refreshExternalStepMIDIConflicts();
 	clip->validateExternalStep(modelStack,
-	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips));
+	                           runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips));
 	refreshAfterAssignment();
 }
 
@@ -335,7 +335,7 @@ void Status::drawPixelsForOled() {
 
 	playbackHandler.refreshExternalStepMIDIConflicts();
 	auto status = clip->getExternalStepStatus(
-	    runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips), currentSong);
+	    runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips), currentSong);
 	deluge::hid::display::OLED::main.drawString(l10n::get(statusString(status)), 0, 20, kTextSpacingX,
 	                                            kTextSizeYUpdated);
 }
@@ -352,7 +352,7 @@ void Status::drawValue() {
 
 	playbackHandler.refreshExternalStepMIDIConflicts();
 	auto status = clip->getExternalStepStatus(
-	    runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::ExternalStepMidiClips), currentSong);
+	    runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLExternalStepMidiClips), currentSong);
 	display->setText(l10n::get(statusString(status)));
 }
 

@@ -1,0 +1,56 @@
+[layer]
+depends-on = ["0000-init", "0105-bugfix-audio-clip-sound-editor-model-stack", "0106-bugfix-reset-community-settings", "0204-foundation-phased-compressor"]
+
+[vcs]
+commit-msg = """
+feat: edit Audio, Synth and Kit effects on the Deluge grid
+
+Enable NL FX Routing in Community Features. Stop playback and select Track FX mode
+in the Clip FX menu. Choose FX Graph, then FX Routing → Edit. Fixed Chain keeps the original
+signal path for existing Songs. A mode change during playback leaves the track intact.
+
+Connect individual left and right ports. Hold one port and press another to select
+a cable. Turn Select to change its gain. Use the module menu to change an effect or
+its position. See docs/features/fx-routing.md for the controls and a parallel Delay.
+
+Connect an LFO or Value to several EQ controls and Reverb Send. Set the depth and
+direction of each cable independently. Edit rate and shape in the horizontal LFO
+menu. Keep the saved parameter values and automation intact.
+
+Blink the latched endpoint until the next connection or cancellation. Reset the
+graph to the standard chain or to Input and Output without cables. Ask for
+confirmation in FX Routing. Select Cancel each time the prompt opens. Allow successive
+edits on idle tracks without overwriting the route that the audio engine holds.
+A silent Synth can stop rendering partway through a fade. Replace the destination
+during fade-out and keep the latest edit for the next switch during fade-in.
+Prepare a neutral Delay buffer if the track has not calculated its rate yet.
+
+Keep stored audio separate from the input path. Feed silence to Delay, Mod FX
+and Stutter after input loss. Count Recorder and Reverb Bus as destinations.
+After the last output disconnects, advance tails silently for one second of
+rendered audio. Release the remaining tail at expiry or module removal.
+
+Keep Synth saturation and filters in each voice. Route the shared effects after
+the voices mix. Send reverb to the Song bus. Use the Recorder inputs to capture
+a different signal from the one at Output. If Recorder is absent, record Output.
+
+Save the graph with the track. Require a compatible reader for non-default routing.
+Named presets restore the layout, connections, native parameter values and processor
+settings without replacing automation. Apply the graph and values as one Undo step.
+
+Validate endpoint types, duplicate cables, cycles and buffer demand before publishing a
+plan. Silence unwired outputs and keep independent recording and reverb paths active. Render Delay MIX and WET
+from one processor pass. Use bounded scratch, sample-counted transitions and prepared
+resource handoffs to keep graph edits out of the audio allocator.
+
+Add routing history, compatibility, codec and graph tests, together with reference
+checks for the existing Delay and host checks of its wet output and graph mixing.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

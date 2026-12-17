@@ -1,6 +1,6 @@
 # MIDI sustain pedal
 
-Enable **MIDI Sustain Pedal** in Community Features to use an incoming CC64 pedal with an internal Synth, including a
+Enable **NL MIDI Sustain Pedal** in Community Features to use an incoming CC64 pedal with an internal Synth, including a
 DX7 sound. The setting defaults to Off.
 
 - Pedal values **64–127** hold notes after their keys are released.

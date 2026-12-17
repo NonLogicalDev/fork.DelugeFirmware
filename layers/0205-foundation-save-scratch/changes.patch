@@ -1,0 +1,357 @@
+diff --git a/src/deluge/gui/ui/save/save_instrument_preset_ui.cpp b/src/deluge/gui/ui/save/save_instrument_preset_ui.cpp
+index 1d15a109..ca75b3e8 100644
+--- a/src/deluge/gui/ui/save/save_instrument_preset_ui.cpp
++++ b/src/deluge/gui/ui/save/save_instrument_preset_ui.cpp
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "gui/ui/save/save_instrument_preset_ui.h"
++#include "storage/save_scratch_firmware.h"
+ #include "definitions_cxx.hpp"
+ #include "gui/context_menu/overwrite_file.h"
+ #include "gui/l10n/l10n.h"
+@@ -151,6 +152,11 @@ bool SaveInstrumentPresetUI::performSave(bool mayOverwrite) {
+ 		display->displayLoadingAnimation();
+ 	}
+ 	Instrument* instrumentToSave = getCurrentInstrument();
++	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
++	                                       deluge::storage::firmwareSaveScratchAllocator(),
++	                                       instrumentToSave->requiredSaveScratchBytes(),
++	                                       instrumentToSave->requiredSaveScratchAlignment());
++	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
+ 
+ 	bool isDifferentSlot = !enteredText.equalsCaseIrrespective(&instrumentToSave->name);
+ 
+@@ -204,7 +210,7 @@ fail:
+ 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
+ 	}
+ 
+-	instrumentToSave->writeToFile(getCurrentClip(), currentSong);
++	instrumentToSave->writeToFile(getCurrentClip(), currentSong, lease.get());
+ 
+ 	char const* endString;
+ 	switch (outputTypeToLoad) {
+diff --git a/src/deluge/gui/ui/save/save_kit_row_ui.cpp b/src/deluge/gui/ui/save/save_kit_row_ui.cpp
+index 31cd80bd..daf7027d 100644
+--- a/src/deluge/gui/ui/save/save_kit_row_ui.cpp
++++ b/src/deluge/gui/ui/save/save_kit_row_ui.cpp
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "gui/ui/save/save_kit_row_ui.h"
++#include "storage/save_scratch_firmware.h"
+ #include "definitions_cxx.hpp"
+ #include "gui/context_menu/overwrite_file.h"
+ #include "gui/l10n/l10n.h"
+@@ -91,6 +92,11 @@ gotError:
+ }
+ 
+ bool SaveKitRowUI::performSave(bool mayOverwrite) {
++	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
++	                                       deluge::storage::firmwareSaveScratchAllocator(),
++	                                       soundDrumToSave->requiredSaveScratchBytes(),
++	                                       soundDrumToSave->requiredSaveScratchAlignment());
++	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
+ 	if (display->have7SEG()) {
+ 		display->displayLoadingAnimation();
+ 	}
+@@ -140,7 +146,7 @@ fail:
+ 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
+ 	}
+ 
+-	soundDrumToSave->writeToFileAsInstrument(false, paramManagerToSave);
++	soundDrumToSave->writeToFileAsInstrumentWithSaveScratch(false, paramManagerToSave, lease.get());
+ 
+ 	char const* endString = "\n</sound>\n";
+ 
+diff --git a/src/deluge/gui/ui/save/save_song_ui.cpp b/src/deluge/gui/ui/save/save_song_ui.cpp
+index e8df2799..6badd57b 100644
+--- a/src/deluge/gui/ui/save/save_song_ui.cpp
++++ b/src/deluge/gui/ui/save/save_song_ui.cpp
+@@ -24,6 +24,7 @@
+ #include "hid/led/pad_leds.h"
+ #include "io/debug/log.h"
+ #include "model/sample/sample.h"
++#include "storage/save_scratch_firmware.h"
+ #include "model/settings/runtime_feature_settings.h"
+ #include "model/song/song.h"
+ #include "storage/audio/audio_file_manager.h"
+@@ -115,6 +116,10 @@ void SaveSongUI::focusRegained() {
+ }
+ 
+ bool SaveSongUI::performSave(bool mayOverwrite) {
++	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
++	                                       deluge::storage::firmwareSaveScratchAllocator(),
++	                                       currentSong->requiredSaveScratchBytes(), currentSong->requiredSaveScratchAlignment());
++	if (!lease.valid()) { display->displayError(Error::INSUFFICIENT_RAM); return false; }
+ 
+ 	if (currentlyAccessingCard) {
+ 		if (ALPHA_OR_BETA_VERSION) {
+@@ -473,7 +478,7 @@ gotError:
+ 	// (Sept 2019) - it seems a crash sometimes occurs sometime after this point. A 0-byte file gets created. Could be
+ 	// for either overwriting or not.
+ 
+-	currentSong->writeToFile();
++	currentSong->writeToFile(lease.get());
+ 
+ 	error = GetSerializer().closeFileAfterWriting(
+ 	    filePathDuringWrite.get(),
+diff --git a/src/deluge/model/drum/drum.h b/src/deluge/model/drum/drum.h
+index 50708ba3..cb28e9e6 100644
+--- a/src/deluge/model/drum/drum.h
++++ b/src/deluge/model/drum/drum.h
+@@ -32,6 +32,7 @@ class ModelStackWithTimelineCounter;
+ class ParamManager;
+ class ParamManagerForTimeline;
+ class Song;
++namespace deluge::storage { struct SaveScratch; }
+ 
+ /*
+  * Kits are made up of multiple Drums. Even when they are not drum sounds, the class is called Drum, for better or
+@@ -76,6 +77,10 @@ public:
+ 	virtual void prepareDrumToHaveNoActiveClip() {}
+ 
+ 	virtual void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) = 0;
++	virtual size_t requiredSaveScratchBytes() const { return 0; }
++	virtual size_t requiredSaveScratchAlignment() const { return 1; }
++	virtual void writeToFileWithSaveScratch(Serializer& writer, bool savingSong, ParamManager* manager,
++	                                        deluge::storage::SaveScratch*) { writeToFile(writer, savingSong, manager); }
+ 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) = 0;
+ 	virtual void drumWontBeRenderedForAWhile();
+ 	virtual std::string getDrumName() = 0;
+diff --git a/src/deluge/model/output.cpp b/src/deluge/model/output.cpp
+index dca089d3..c5ac217d 100644
+--- a/src/deluge/model/output.cpp
++++ b/src/deluge/model/output.cpp
+@@ -237,7 +237,7 @@ ParamManager* Output::getParamManager(Song* song) {
+ 	}
+ }
+ 
+-void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
++void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song, deluge::storage::SaveScratch* scratch) {
+ 
+ 	Serializer& writer = GetSerializer();
+ 	char const* tagName = getXMLTag();
+@@ -248,7 +248,7 @@ void Output::writeToFile(Clip* clipForSavingOutputOnly, Song* song) {
+ 		deluge::project_compatibility::writeCompatibilityMarker(writer, requiredSaveSchema());
+ 	}
+ 
+-	bool endedOpeningTag = writeDataToFile(writer, clipForSavingOutputOnly, song);
++	bool endedOpeningTag = writeDataToFileWithSaveScratch(writer, clipForSavingOutputOnly, song, scratch);
+ 
+ 	if (endedOpeningTag) {
+ 		writer.writeClosingTag(tagName, true, true);
+diff --git a/src/deluge/model/output.h b/src/deluge/model/output.h
+index 399c53a5..053fd4c8 100644
+--- a/src/deluge/model/output.h
++++ b/src/deluge/model/output.h
+@@ -44,6 +44,7 @@ class LearnedMIDI;
+ class ParamManager;
+ class Serializer;
+ class Deserializer;
++namespace deluge::storage { struct SaveScratch; }
+ 
+ inline const char* outputTypeToString(OutputType type) {
+ 	switch (type) {
+@@ -160,9 +161,15 @@ public:
+ 	virtual Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos);
+ 
+ 	virtual bool readTagFromFile(Deserializer& reader, char const* tagName);
+-	void writeToFile(Clip* clipForSavingOutputOnly, Song* song);
++	void writeToFile(Clip* clipForSavingOutputOnly, Song* song, deluge::storage::SaveScratch* scratch = nullptr);
+ 	virtual bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
+ 	                             Song* song); // Returns true if it's ended the opening tag and gone into the sub-tags
++	virtual size_t requiredSaveScratchBytes() const { return 0; }
++	virtual size_t requiredSaveScratchAlignment() const { return 1; }
++	virtual bool writeDataToFileWithSaveScratch(Serializer& writer, Clip* clip, Song* song,
++	                                          deluge::storage::SaveScratch*) {
++		return writeDataToFile(writer, clip, song);
++	}
+ 
+ 	virtual Error loadAllAudioFiles(bool mayActuallyReadFiles) { return Error::NONE; }
+ 	virtual void loadCrucialAudioFilesOnly() {} // Caller must check that there is an activeClip.
+diff --git a/src/deluge/model/song/song.cpp b/src/deluge/model/song/song.cpp
+index e8238559..e6c83c1a 100644
+--- a/src/deluge/model/song/song.cpp
++++ b/src/deluge/model/song/song.cpp
+@@ -35,6 +35,7 @@
+ #include "io/midi/device_specific/specific_midi_device.h"
+ #include "io/midi/midi_engine.h"
+ #include "memory/general_memory_allocator.h"
++#include "storage/save_scratch_firmware.h"
+ #include "model/action/action_logger.h"
+ #include "model/clip/audio_clip.h"
+ #include "model/clip/clip_instance.h"
+@@ -1146,17 +1147,35 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
+ }
+ 
+ void Song::writeTemplateSong(const char* templatePath) {
++	deluge::storage::SaveScratchLease lease(deluge::storage::saveScratchSlot,
++	                                       deluge::storage::firmwareSaveScratchAllocator(), requiredSaveScratchBytes(),
++	                                       requiredSaveScratchAlignment());
++	if (!lease.valid()) return;
+ 	name.set("DEFAULT");
+ 	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false, false);
+ 	if (error != Error::NONE) {
+ 		return;
+ 	}
+-	writeToFile();
++	writeToFile(lease.get());
+ 	GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
+ 	                                      "\n</song>\n");
+ }
+ 
+-void Song::writeToFile() {
++size_t Song::requiredSaveScratchBytes() const {
++	size_t required = 0;
++	for (Output* output = firstOutput; output; output = output->next)
++		required = std::max(required, output->requiredSaveScratchBytes());
++	return required;
++}
++
++size_t Song::requiredSaveScratchAlignment() const {
++	size_t required = 1;
++	for (Output* output = firstOutput; output; output = output->next)
++		required = std::max(required, output->requiredSaveScratchAlignment());
++	return required;
++}
++
++void Song::writeToFile(deluge::storage::SaveScratch* scratch) {
+ 
+ 	setupClipIndexesForSaving();
+ 	Serializer& writer = GetSerializer();
+@@ -1299,7 +1318,7 @@ weAreInArrangementEditorOrInClipInstance:
+ 
+ 	writer.writeArrayStart("instruments");
+ 	for (Output* thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
+-		thisOutput->writeToFile(nullptr, this);
++		thisOutput->writeToFile(nullptr, this, scratch);
+ 	}
+ 	writer.writeArrayEnding("instruments");
+ 	writer.writeArrayStart("sections");
+diff --git a/src/deluge/model/song/song.h b/src/deluge/model/song/song.h
+index 539fc922..bc74e086 100644
+--- a/src/deluge/model/song/song.h
++++ b/src/deluge/model/song/song.h
+@@ -276,7 +276,9 @@ public:
+ 	void doubleClipLength(InstrumentClip* clip, Action* action = nullptr);
+ 	Clip* getClipWithOutput(Output* output, bool mustBeActive = false, Clip* excludeClip = nullptr);
+ 	Error readFromFile(Deserializer& reader);
+-	void writeToFile();
++	size_t requiredSaveScratchBytes() const;
++	size_t requiredSaveScratchAlignment() const;
++	void writeToFile(deluge::storage::SaveScratch* scratch = nullptr);
+ 	void loadAllSamples(bool mayActuallyReadFiles = true);
+ 	void renderAudio(std::span<StereoSample> outputBuffer, int32_t* reverbBuffer, int32_t sideChainHitPending);
+ 	bool isYNoteAllowed(int32_t yNote, bool inKeyMode);
+diff --git a/src/deluge/processing/sound/sound_drum.cpp b/src/deluge/processing/sound/sound_drum.cpp
+index 0c1d77de..48d66c12 100644
+--- a/src/deluge/processing/sound/sound_drum.cpp
++++ b/src/deluge/processing/sound/sound_drum.cpp
+@@ -116,6 +116,11 @@ Error SoundDrum::loadAllSamples(bool mayActuallyReadFiles) {
+ 	return Sound::loadAllAudioFiles(mayActuallyReadFiles);
+ }
+ 
++void SoundDrum::writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
++                                                      deluge::storage::SaveScratch*) {
++	writeToFileAsInstrument(savingSong, paramManager);
++}
++
+ void SoundDrum::writeToFileAsInstrument(bool savingSong, ParamManager* paramManager) {
+ 	Serializer& writer = GetSerializer();
+ 	writer.writeOpeningTagBeginning("sound", true);
+diff --git a/src/deluge/processing/sound/sound_drum.h b/src/deluge/processing/sound/sound_drum.h
+index c6decafd..73c7fb1d 100644
+--- a/src/deluge/processing/sound/sound_drum.h
++++ b/src/deluge/processing/sound/sound_drum.h
+@@ -49,6 +49,8 @@ public:
+ 	Error loadAllSamples(bool mayActuallyReadFiles) override;
+ 	void writeToFile(Serializer& writer, bool savingSong, ParamManager* paramManager) override;
+ 	void writeToFileAsInstrument(bool savingSong, ParamManager* paramManager);
++	void writeToFileAsInstrumentWithSaveScratch(bool savingSong, ParamManager* paramManager,
++	                                            deluge::storage::SaveScratch* scratch);
+ 	std::string getDrumName() override;
+ 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
+ 	void choke(ModelStackWithSoundFlags* modelStack) override;
+diff --git a/src/deluge/storage/JSONSerializer.cpp b/src/deluge/storage/JSONSerializer.cpp
+index 5118c1b4..ab568365 100644
+--- a/src/deluge/storage/JSONSerializer.cpp
++++ b/src/deluge/storage/JSONSerializer.cpp
+@@ -39,6 +39,7 @@ JsonSerializer::JsonSerializer() {
+ 
+ void JsonSerializer::reset() {
+ 	resetWriter();
++	clearLogicalWriteFailure();
+ 	// Reset formatting as well as comma state when reusing a writer.
+ 	indentAmount = 0;
+ 	firstItemHasBeenWritten = false;
+@@ -207,6 +208,10 @@ void JsonSerializer::printIndents() {
+ }
+ 
+ Error JsonSerializer::closeFileAfterWriting(char const* path, char const* beginningString, char const* endString) {
++	if (logicalWriteFailure() != Error::NONE) {
++		const Error closeError = closeAfterWriting(nullptr, nullptr, nullptr);
++		return closeError != Error::NONE ? closeError : logicalWriteFailure();
++	}
+ 	return closeAfterWriting(path, beginningString, NULL);
+ }
+ 
+@@ -243,4 +248,4 @@ void JsonSerializer::insertCommaIfNeeded() {
+ 	else {
+ 		firstItemHasBeenWritten = true;
+ 	}
+-}
+\ No newline at end of file
++}
+diff --git a/src/deluge/storage/Serializer.cpp b/src/deluge/storage/Serializer.cpp
+index 331ffe22..0588b3a9 100644
+--- a/src/deluge/storage/Serializer.cpp
++++ b/src/deluge/storage/Serializer.cpp
+@@ -49,6 +49,7 @@ XMLSerializer::XMLSerializer() {
+ 
+ void XMLSerializer::reset() {
+ 	resetWriter();
++	clearLogicalWriteFailure();
+ 	// FileWriter's counter is separate from this serializer's private counter.
+ 	indentAmount = 0;
+ }
+@@ -188,5 +189,9 @@ void XMLSerializer::writeArrayEnding(char const* tag, bool shouldPrintIndents, b
+ }
+ 
+ Error XMLSerializer::closeFileAfterWriting(char const* path, char const* beginningString, char const* endString) {
++	if (logicalWriteFailure() != Error::NONE) {
++		const Error closeError = closeAfterWriting(nullptr, nullptr, nullptr);
++		return closeError != Error::NONE ? closeError : logicalWriteFailure();
++	}
+ 	return closeAfterWriting(path, beginningString, endString);
+-}
+\ No newline at end of file
++}
+diff --git a/src/deluge/storage/storage_manager.h b/src/deluge/storage/storage_manager.h
+index 233cb435..20702980 100644
+--- a/src/deluge/storage/storage_manager.h
++++ b/src/deluge/storage/storage_manager.h
+@@ -119,6 +119,10 @@ protected:
+ 
+ class Serializer {
+ public:
++	void reportWriteFailure(Error error) {
++		if (logicalWriteFailure_ == Error::NONE && error != Error::NONE) logicalWriteFailure_ = error;
++	}
++	Error logicalWriteFailure() const { return logicalWriteFailure_; }
+ 	virtual void writeAttribute(char const* name, int32_t number, bool onNewLine = true) = 0;
+ 	virtual void writeAttribute(char const* name, char const* value, bool onNewLine = true) = 0;
+ 	virtual void writeAttributeHex(char const* name, int32_t number, int32_t numChars, bool onNewLine = true) = 0;
+@@ -151,6 +155,12 @@ public:
+ 	}
+ 
+ 	void writeAbsoluteSyncLevelToFile(Song* song, char const* name, SyncLevel internalValue, bool onNewLine);
++
++protected:
++	void clearLogicalWriteFailure() { logicalWriteFailure_ = Error::NONE; }
++
++private:
++	Error logicalWriteFailure_ = Error::NONE;
+ };
+ 
+ class XMLSerializer : public Serializer, public FileWriter {

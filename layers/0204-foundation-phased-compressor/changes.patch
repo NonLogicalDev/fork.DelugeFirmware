@@ -1,0 +1,136 @@
+diff --git a/src/deluge/dsp/compressor/rms_feedback.h b/src/deluge/dsp/compressor/rms_feedback.h
+index 8331ad7..83223aa 100644
+--- a/src/deluge/dsp/compressor/rms_feedback.h
++++ b/src/deluge/dsp/compressor/rms_feedback.h
+@@ -70,6 +70,18 @@ public:
+ 	/// the compressor being involved.
+ 	void renderVolNeutral(std::span<StereoSample> buffer, q31_t finalVolume);
+ 
++	// Caller-owned block state. No allocation and no persistent per-processor
++	// storage is required when the graph divides a hardware block into segments.
++	struct RenderWindow {
++		size_t total{}, remaining{};
++		q31_t incrementL{}, incrementR{}, sum{};
++		float reduction{};
++		bool active{};
++	};
++	bool beginWindow(RenderWindow& window, size_t frames, q31_t volAdjustL, q31_t volAdjustR, q31_t finalVolume);
++	bool renderSegment(RenderWindow& window, std::span<StereoSample> buffer);
++	bool finishWindow(RenderWindow& window);
++
+ 	/// Compute an updated envelope value, using the attack time constant if desired > current and the release time
+ 	/// constant otherwise.
+ 	[[nodiscard]] float runEnvelope(float current, float desired, float numSamples) const;
+diff --git a/src/deluge/dsp/compressor/rms_feedback.cpp b/src/deluge/dsp/compressor/rms_feedback.cpp
+index 0f535e9..7b2d228 100644
+--- a/src/deluge/dsp/compressor/rms_feedback.cpp
++++ b/src/deluge/dsp/compressor/rms_feedback.cpp
+@@ -58,31 +58,28 @@ void RMSFeedbackCompressor::renderVolNeutral(std::span<StereoSample> buffer, q31
+ constexpr uint8_t saturationAmount = 3;
+ void RMSFeedbackCompressor::render(std::span<StereoSample> buffer, q31_t volAdjustL, q31_t volAdjustR,
+                                    q31_t finalVolume) {
+-	// make a copy for blending if we need to
+-	if (wet != ONE_Q31) {
+-		memcpy(dryBuffer.data(), buffer.data(), buffer.size_bytes());
+-	}
++	RenderWindow window{};
++	if (!beginWindow(window, buffer.size(), volAdjustL, volAdjustR, finalVolume)) return;
++	if (renderSegment(window, buffer)) finishWindow(window);
++}
+ 
+-	if (!onLastTime) {
+-		// sets the "working level" for interpolation and anti aliasing
+-		lastSaturationTanHWorkingValue[0] =
+-		    (uint32_t)lshiftAndSaturateUnknown(buffer[0].l, saturationAmount) + 2147483648u;
+-		lastSaturationTanHWorkingValue[1] =
+-		    (uint32_t)lshiftAndSaturateUnknown(buffer[0].r, saturationAmount) + 2147483648u;
+-		onLastTime = true;
+-	}
+-	// we update this every time since we won't know if the song volume changed
+-	updateER(buffer.size(), finalVolume);
++bool RMSFeedbackCompressor::beginWindow(RenderWindow& window, size_t frames, q31_t volAdjustL,
++                                        q31_t volAdjustR, q31_t finalVolume) {
++	if (window.active || frames == 0 || frames > SSI_TX_BUFFER_NUM_SAMPLES) return false;
++	window = {};
++	window.active = true;
++	window.total = window.remaining = frames;
++	updateER(frames, finalVolume);
+ 
+ 	float over = std::max<float>(0, (rms - threshdb));
+ 
+-	state = runEnvelope(state, over, buffer.size());
++	state = runEnvelope(state, over, frames);
+ 
+-	float reduction = -state * fraction;
++	window.reduction = -state * fraction;
+ 
+ 	// this is the most gain available without overflow
+ 	// Amount of gain. Must not exceed 3.43 as that will result in a gain > 31
+-	float dbGain = baseGain_ + er + reduction;
++	float dbGain = baseGain_ + er + window.reduction;
+ 
+ 	float gain = std::exp((dbGain));
+ 	gain = std::min<float>(gain, 31);
+@@ -93,13 +90,26 @@ void RMSFeedbackCompressor::render(std::span<StereoSample> buffer, q31_t volAdju
+ 	float finalVolumeR = gain * float(volAdjustR >> 9);
+ 
+ 	// The amount we need to step the current volume so that by the end of the rendering window
+-	q31_t amplitudeIncrementL = ((int32_t)((finalVolumeL - (currentVolumeL >> 8)) / float(buffer.size()))) << 8;
+-	q31_t amplitudeIncrementR = ((int32_t)((finalVolumeR - (currentVolumeR >> 8)) / float(buffer.size()))) << 8;
++	window.incrementL = ((int32_t)((finalVolumeL - (currentVolumeL >> 8)) / float(frames))) << 8;
++	window.incrementR = ((int32_t)((finalVolumeR - (currentVolumeR >> 8)) / float(frames))) << 8;
++	return true;
++}
++
++bool RMSFeedbackCompressor::renderSegment(RenderWindow& window, std::span<StereoSample> buffer) {
++	if (!window.active || buffer.empty() || buffer.size() > window.remaining) return false;
++	if (wet != ONE_Q31) memcpy(dryBuffer.data(), buffer.data(), buffer.size_bytes());
++	if (!onLastTime) {
++		lastSaturationTanHWorkingValue[0] =
++		    (uint32_t)lshiftAndSaturateUnknown(buffer[0].l, saturationAmount) + 2147483648u;
++		lastSaturationTanHWorkingValue[1] =
++		    (uint32_t)lshiftAndSaturateUnknown(buffer[0].r, saturationAmount) + 2147483648u;
++		onLastTime = true;
++	}
+ 
+ 	auto dry_it = dryBuffer.begin();
+ 	for (StereoSample& sample : buffer) {
+-		currentVolumeL += amplitudeIncrementL;
+-		currentVolumeR += amplitudeIncrementR;
++		currentVolumeL += window.incrementL;
++		currentVolumeR += window.incrementR;
+ 
+ 		// Need to shift left by 4 because currentVolumeL is a 5.26 signed number rather than a 1.30 signed.
+ 		sample.l = multiply_32x32_rshift32(sample.l, currentVolumeL) << 4;
+@@ -118,13 +128,26 @@ void RMSFeedbackCompressor::render(std::span<StereoSample> buffer, q31_t volAdju
+ 			sample.r <<= 1;
+ 			++dry_it; // this is a little gross but it's fine
+ 		}
++		q31_t l = sample.l - hpfL.doFilter(sample.l, hpfA_);
++		q31_t r = sample.r - hpfR.doFilter(sample.r, hpfA_);
++		q31_t s = std::max(std::abs(l), std::abs(r));
++		window.sum += multiply_32x32_rshift32(s, s);
+ 	}
++	window.remaining -= buffer.size();
++	return true;
++}
+ 
+-	// for LEDs
+-	// 4 converts to dB, then quadrupled for display range since a 30db reduction is basically killing the signal
+-	gainReduction = std::clamp<int32_t>(-(reduction) * 4 * 4, 0, 127);
+-	// calc compression for next round (feedback compressor)
+-	rms = calcRMS(buffer);
++bool RMSFeedbackCompressor::finishWindow(RenderWindow& window) {
++	if (!window.active || window.remaining != 0) return false;
++	gainReduction = std::clamp<int32_t>(-window.reduction * 4 * 4, 0, 127);
++	float ns = window.total * 2;
++	const float lastMean = mean;
++	mean = (float(window.sum) / ONE_Q31f) / ns;
++	mean = (mean * ns + lastMean) / (1 + ns);
++	const float level = ONE_Q31 * std::sqrt(mean);
++	rms = std::log(std::max(level, 1.0f));
++	window.active = false;
++	return true;
+ }
+ 
+ float RMSFeedbackCompressor::runEnvelope(float current, float desired, float numSamples) const {

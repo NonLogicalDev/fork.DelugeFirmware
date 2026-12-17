@@ -244,13 +244,13 @@ index 529ea745f8..1185adebdb 100644
  
  namespace deluge::gui::menu_item::osc::source {
 -class WaveIndex final : public menu_item::source::PatchedParam, public FormattedTitle {
-+class WaveIndex final : public DrumControl {
++class WaveIndex final : public DrumWaveIndex {
  public:
  	WaveIndex(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
 -	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
 -
 -	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
-+	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_PUNCH) {}
++	    : DrumWaveIndex(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_PUNCH) {}
  
  	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
  		const auto sound = static_cast<Sound*>(modControllable);
@@ -404,10 +404,9 @@ index 9d74c591ae..c4dd0c5f3e 100644
  	void readCurrentValue() override {
  		int32_t transpose = 0;
 diff --git a/src/deluge/gui/ui/menus.cpp b/src/deluge/gui/ui/menus.cpp
-index f63a3a8b6e..20f88da6ce 100644
 --- a/src/deluge/gui/ui/menus.cpp
 +++ b/src/deluge/gui/ui/menus.cpp
-@@ -66,6 +66,7 @@
+@@ -68,6 +68,7 @@
  #include "gui/menu_item/dx/engine_select.h"
  #include "gui/menu_item/dx/global_params.h"
  #include "gui/menu_item/edit_name.h"
@@ -415,79 +414,100 @@ index f63a3a8b6e..20f88da6ce 100644
  #include "gui/menu_item/envelope/envelope_menu.h"
  #include "gui/menu_item/envelope/segment.h"
  #include "gui/menu_item/eq/eq_menu.h"
-@@ -1474,6 +1475,13 @@
+@@ -1483,6 +1484,21 @@
+     &dxEngineSelect,
  };
  PLACE_SDRAM_BSS menu_item::Submenu dxMenu{STRING_FOR_DX_1, dxMenuItems};
- 
++
 +PLACE_SDRAM_BSS osc::DrumModel drumModelMenu{STRING_FOR_MODEL};
-+PLACE_SDRAM_DATA std::array<MenuItem*, 6> drumMenuItems = {
-+    &drumModelMenu, &source0VolumeMenu, &source0TransposeMenu,
-+    &osc0PulseWidthMenu, &source0WaveIndexMenu, &source0FeedbackMenu,
++PLACE_SDRAM_BSS osc::DrumDetail kickallTimeMenu{params::UNPATCHED_DR1_KICKALL_TIME, "Time"};
++PLACE_SDRAM_BSS osc::DrumDetail accentMenuDR1{params::UNPATCHED_DR1_ACCENT, "Accent"};
++PLACE_SDRAM_BSS osc::DrumDetail strikeTimeMenuDR1{params::UNPATCHED_DR1_STRIKE_TIME, "Strike Time"};
++PLACE_SDRAM_BSS osc::DrumPitch kickallTuneMenu{params::UNPATCHED_DR1_KICKALL_TUNE, "Tune Hz"};
++PLACE_SDRAM_BSS osc::DrumPitch drumFrequencyMenu{params::UNPATCHED_DR1_FREQUENCY, "Freq st"};
++PLACE_SDRAM_BSS osc::DrumInit drumInitMenu{};
++PLACE_SDRAM_DATA std::array<MenuItem*, 12> drumMenuItems = {
++    &drumModelMenu, &source0VolumeMenu, &source0TransposeMenu, &drumInitMenu,
++    &kickallTuneMenu, &drumFrequencyMenu,
++    &osc0PulseWidthMenu, &source0WaveIndexMenu, &source0FeedbackMenu, &kickallTimeMenu,
++    &accentMenuDR1, &strikeTimeMenuDR1,
 +};
 +PLACE_SDRAM_BSS menu_item::HorizontalMenu drumMenu{STRING_FOR_DRUM_DR1, drumMenuItems};
-+
+ 
  // Not FM
  PLACE_SDRAM_BSS MasterTranspose masterTransposeMenu{STRING_FOR_MASTER_TRANSPOSE, STRING_FOR_MASTER_TRAN_MENU_TITLE};
- 
 diff --git a/src/deluge/model/voice/voice.cpp b/src/deluge/model/voice/voice.cpp
-index a22b64aa94..5e6543324d 100644
 --- a/src/deluge/model/voice/voice.cpp
 +++ b/src/deluge/model/voice/voice.cpp
-@@ -2407,6 +2407,22 @@
- 				}
- 			}
- 		}
+@@ -16,6 +16,8 @@
+  */
+ 
+ #include "model/voice/voice.h"
++#include "dsp/drum_detail.h"
++#include "gui/menu_item/value_scaling.h"
+ #include "arm_neon_shim.h"
+ #include "definitions_cxx.hpp"
+ #include "dsp/dx/engine.h"
+@@ -305,6 +307,10 @@
+ 			// Check that we already marked this unison-part-source as active. Among other things, this ensures that if
+ 			// the osc is set to SAMPLE, there actually is a sample loaded.
+ 			if (unisonParts[u].sources[s].active) {
++				if (s == 0 && isDrumOsc(oscType) && sound.synthMode == SynthMode::SUBTRACTIVE) {
++					unisonParts[u].drum.trigger();
++					continue;
++				}
+ 				bool success =
+ 				    unisonParts[u].sources[s].noteOn(this, source, &guides[s], samplesLate, sound.oscRetriggerPhase[s],
+ 				                                     resetEnvelopes, sound.synthMode, velocity);
+@@ -2404,6 +2410,33 @@
+ 							inputReadPos -= SSI_RX_BUFFER_NUM_SAMPLES * NUM_MONO_INPUT_CHANNELS;
+ 						}
+ 					} while (oscBufferPos != oscBufferEnd);
++				}
++			}
++		}
 +		else if (isDrumOsc(sound.sources[s].oscType)) {
-+			auto& drum = unisonParts[u].sources[s].drum;
++			auto& drum = unisonParts[u].drum;
++			if (!drum.active()) continue;
 +			auto model = static_cast<DrumEngine::Model>(sound.sources[s].drumModel);
++			auto* values = paramManager->getUnpatchedParamSet();
++			auto detail = [values](int id) {
++				return computeCurrentValueForStandardMenuItem(values->getValue(id));
++			};
++			const DrumEngine::Block block(model, phaseIncrement, paramFinalValues[params::LOCAL_OSC_A_PHASE_WIDTH + s],
++			                              paramFinalValues[params::LOCAL_OSC_A_WAVE_INDEX + s],
++			                              paramFinalValues[params::LOCAL_CARRIER_0_FEEDBACK + s],
++			                              detail(params::UNPATCHED_DR1_KICKALL_TIME), detail(params::UNPATCHED_DR1_ACCENT),
++			                              detail(params::UNPATCHED_DR1_STRIKE_TIME),
++			                              dr1::pitchValue(model, values));
 +			int32_t sourceAmplitudeNow = sourceAmplitude;
 +			for (int i = 0; i < numSamples; ++i) {
 +				sourceAmplitudeNow += amplitudeIncrement;
-+				int32_t sample = drum.render(model, phaseIncrement, paramFinalValues[params::LOCAL_OSC_A_PHASE_WIDTH + s], paramFinalValues[params::LOCAL_OSC_A_WAVE_INDEX + s], paramFinalValues[params::LOCAL_CARRIER_0_FEEDBACK + s]);
++				int32_t sample = drum.render(block);
 +				int32_t amplified = multiply_32x32_rshift32(sample, sourceAmplitudeNow) << 2;
 +				if (stereoUnison) {
 +					oscBuffer[i * 2] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
 +					oscBuffer[i * 2 + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
 +				} else {
 +					oscBuffer[i] += amplified;
-+				}
-+			}
-+		}
- 		else if (sound.sources[s].oscType == OscType::DX7) {
- 			static int32_t uniBuf[DX_MAX_N] __attribute__((aligned(CACHE_LINE_SIZE)));
- 			memset(uniBuf, 0, sizeof uniBuf);
-diff --git a/src/deluge/model/voice/voice_unison_part_source.cpp b/src/deluge/model/voice/voice_unison_part_source.cpp
-index bdee9c1f6a..21ebc2aac3 100644
---- a/src/deluge/model/voice/voice_unison_part_source.cpp
-+++ b/src/deluge/model/voice/voice_unison_part_source.cpp
-@@ -69,6 +69,9 @@
- 	        || source->oscType == OscType::INPUT_R || source->oscType == OscType::INPUT_STEREO)) {
- 		// oscPos = 0;
- 	}
-+	else if (synthMode != SynthMode::FM && isDrumOsc(source->oscType)) {
-+		drum.trigger();
-+	}
- 	else if (synthMode != SynthMode::FM && source->oscType == OscType::DX7) [[unlikely]] {
- 		DxPatch* patch = source->ensureDxPatch();
- 		if (patch == nullptr) {
-diff --git a/src/deluge/model/voice/voice_unison_part_source.h b/src/deluge/model/voice/voice_unison_part_source.h
-index c14b3f7291..96e3c2cc68 100644
---- a/src/deluge/model/voice/voice_unison_part_source.h
-+++ b/src/deluge/model/voice/voice_unison_part_source.h
-@@ -29,6 +29,8 @@
- class LivePitchShifter;
- class DxVoice;
+ 				}
+ 			}
+ 		}
+diff --git a/src/deluge/model/voice/voice_unison_part.h b/src/deluge/model/voice/voice_unison_part.h
+--- a/src/deluge/model/voice/voice_unison_part.h
++++ b/src/deluge/model/voice/voice_unison_part.h
+@@ -19,10 +19,12 @@
  
+ #include "definitions_cxx.hpp"
 +#include "dsp/drum_engine.h"
-+
- class VoiceUnisonPartSource {
- public:
- 	VoiceUnisonPartSource() = default;
-@@ -48,4 +50,5 @@
- 	VoiceSample* voiceSample = nullptr;
- 	LivePitchShifter* livePitchShifter = nullptr;
- 	gsl::owner<DxVoice*> dxVoice = nullptr;
-+	DrumEngine drum{};
+ #include "model/voice/voice_unison_part_source.h"
+ 
+ struct VoiceUnisonPart {
+ 	uint32_t modulatorPhase[kNumModulators];
+ 	uint32_t modulatorPhaseIncrement[kNumModulators];
+ 	int32_t modulatorFeedback[kNumModulators];
+ 	VoiceUnisonPartSource sources[kNumSources];
++	DrumEngine drum{}; // DR1 is available only on Oscillator 1.
  };
 diff --git a/src/deluge/modulation/params/param_set.cpp b/src/deluge/modulation/params/param_set.cpp
 index 2263160521..8dfb33eafe 100644
@@ -519,15 +539,63 @@ index 2263160521..8dfb33eafe 100644
  	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
  	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
 diff --git a/src/deluge/processing/sound/sound.cpp b/src/deluge/processing/sound/sound.cpp
-index 96bc616bfb..47ed79466d 100644
 --- a/src/deluge/processing/sound/sound.cpp
 +++ b/src/deluge/processing/sound/sound.cpp
-@@ -18,3 +18,4 @@
+@@ -17,6 +17,7 @@
+ 
  #include "processing/sound/sound.h"
  #include "definitions_cxx.hpp"
 +#include "dsp/drum_engine.h"
  #include "dsp/dx/engine.h"
-@@ -3411,6 +3412,11 @@
+ #include "gui/l10n/l10n.h"
+ #include "gui/ui/root_ui.h"
+@@ -49,6 +50,8 @@
+ #include "modulation/arpeggiator.h"
+ #include "modulation/envelope.h"
+ #include "modulation/params/param.h"
++#include "modulation/params/drum_params.h"
++#include "gui/menu_item/value_scaling.h"
+ #include "modulation/params/param_manager.h"
+ #include "modulation/params/param_set.h"
+ #include "modulation/patch/patch_cable_set.h"
+@@ -259,6 +262,9 @@
+ 	ModControllableAudio::initParams(paramManager);
+ 
+ 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
++	for (const auto& detail : params::drumParameters) {
++		unpatchedParams->params[detail.id].setCurrentValueBasicForSetup(computeFinalValueForStandardMenuItem(detail.initial));
++	}
+ 	unpatchedParams->kind = params::Kind::UNPATCHED_SOUND;
+ 
+ 	unpatchedParams->params[params::UNPATCHED_PORTAMENTO].setCurrentValueBasicForSetup(-2147483648);
+@@ -1558,6 +1564,10 @@
+ 
+ 	case params::LOCAL_CARRIER_0_FEEDBACK:
+ 		if (synthMode != SynthMode::FM) {
++			if (synthMode == SynthMode::SUBTRACTIVE && isDrumOsc(sources[0].oscType)) {
++				return isSourceActiveEver(0, paramManager) ? PatchCableAcceptance::ALLOWED
++				                                           : PatchCableAcceptance::EDITABLE;
++			}
+ 			return PatchCableAcceptance::DISALLOWED;
+ 		}
+ 		return (isSourceActiveEver(0, paramManager)
+@@ -3647,10 +3657,27 @@
+ 
+ 	char const* tagName;
+ 	while (*(tagName = reader.readNextTagOrAttributeName())) {
++		// Older DR1 presets stored integer controls on Oscillator 1.
++		if (s == 0 && (!strncmp(tagName, "drum", 4) || !strcmp(tagName, "kickallTime"))) {
++			auto* detail = std::ranges::find(params::drumParameters, std::string_view(tagName),
++			                                 [](const auto& d) { return std::string_view(d.tag); });
++			if (detail != std::end(params::drumParameters)) {
++				ENSURE_PARAM_MANAGER_EXISTS
++				int value = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 0, 50);
++				unpatchedParams->params[detail->id].setCurrentValueBasicForSetup(computeFinalValueForStandardMenuItem(value));
++				reader.exitTag(detail->tag);
++				continue;
++			}
++		}
+ 		if (!strcmp(tagName, "type")) {
  			source->setOscType(stringToOscType(reader.readTagOrAttributeValue()));
  			reader.exitTag("type");
  		}
@@ -539,7 +607,7 @@ index 96bc616bfb..47ed79466d 100644
  		else if (!strcmp(tagName, "phaseWidth")) {
  			ENSURE_PARAM_MANAGER_EXISTS
  			patchedParams->readParam(reader, patchedParamsSummary, params::LOCAL_OSC_A_PHASE_WIDTH + s,
-@@ -3684,6 +3690,9 @@
+@@ -3924,6 +3951,9 @@
  
  	if (synthMode != SynthMode::FM) {
  		writer.writeAttribute("type", oscTypeToString(source->oscType));
@@ -549,15 +617,34 @@ index 96bc616bfb..47ed79466d 100644
  	}
  
  	// If (multi)sample...
-@@ -5097,4 +5105,4 @@
- 	}
+@@ -4072,6 +4102,13 @@
+ 	ParamCollectionSummary* patchedParamsSummary = paramManager->getPatchedParamSetSummary();
+ 	PatchedParamSet* patchedParams = (PatchedParamSet*)patchedParamsSummary->paramCollection;
+ 
++	for (const auto& detail : params::drumParameters) {
++		if (!strcmp(tagName, detail.tag)) {
++			unpatchedParams->readParam(reader, unpatchedParamsSummary, detail.id, readAutomationUpToPos);
++			reader.exitTag(detail.tag);
++			return true;
++		}
++	}
+ 	if (!strcmp(tagName, "portamento")) {
+ 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_PORTAMENTO, readAutomationUpToPos);
+ 		reader.exitTag("portamento");
+@@ -4357,6 +4394,12 @@
  }
  
--#pragma GCC diagnostic pop
-\ No newline at end of file
-+#pragma GCC diagnostic pop
+ void Sound::writeParamsToFile(Serializer& writer, ParamManager* paramManager, bool writeAutomation) {
++	for (const auto& detail : params::drumParameters) {
++		auto* set = paramManager->getUnpatchedParamSet();
++		if (set->params[detail.id].containsSomething(computeFinalValueForStandardMenuItem(detail.initial))) {
++			set->writeParamAsAttribute(writer, detail.tag, detail.id, writeAutomation);
++		}
++	}
+ 
+ 	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
+ 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
 diff --git a/src/deluge/processing/source.cpp b/src/deluge/processing/source.cpp
-index daa360b0f5..4efb7b6ac4 100644
 --- a/src/deluge/processing/source.cpp
 +++ b/src/deluge/processing/source.cpp
 @@ -203,6 +203,7 @@
@@ -569,7 +656,6 @@ index daa360b0f5..4efb7b6ac4 100644
  	cents = other.cents;
  	fineTuner = other.fineTuner;
 diff --git a/src/deluge/processing/source.h b/src/deluge/processing/source.h
-index 791eef906c..ff040f67b1 100644
 --- a/src/deluge/processing/source.h
 +++ b/src/deluge/processing/source.h
 @@ -36,6 +36,7 @@
@@ -640,20 +726,15 @@ index c1d99a4485..14eb09fdef 100644
  		if (next == rawValue_) return;
  		rawValue_ = next;
  		updateDisplayValue();
-@@ -82,6 +81,12 @@
+@@ -82,6 +81,7 @@
  	}
  
  	void renderInHorizontalMenu(const SlotPosition& slot) override {
-+		if (editingDrum()) {
-+			DEF_STACK_STRING_BUF(value, 12);
-+			getNotificationValue(value);
-+			return OLED::main.drawStringCentered(value, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset,
-+			                                    kTextSmallSpacingX, kTextSmallSizeY, slot.width);
-+		}
++		if (editingDrum()) return drawSlider(slot);
  		oled_canvas::Canvas& image = OLED::main;
  
  		const float norm = getValue() / 5000.0f;
-@@ -107,7 +112,7 @@
+@@ -107,7 +107,7 @@
  
  private:
  	void updateDisplayValue() {
@@ -662,3 +743,116 @@ index c1d99a4485..14eb09fdef 100644
  	}
  	int32_t rawValue_ = 0;
  };
+diff --git a/src/deluge/modulation/params/param.h b/src/deluge/modulation/params/param.h
+--- a/src/deluge/modulation/params/param.h
++++ b/src/deluge/modulation/params/param.h
+@@ -211,6 +211,11 @@
+ /// Unpatched params which are only used for Sounds
+ enum UnpatchedSound : ParamType {
+ 	UNPATCHED_PORTAMENTO = UNPATCHED_NUM_SHARED,
++	UNPATCHED_DR1_ACCENT,
++	UNPATCHED_DR1_STRIKE_TIME,
++	UNPATCHED_DR1_KICKALL_TIME,
++	UNPATCHED_DR1_KICKALL_TUNE,
++	UNPATCHED_DR1_FREQUENCY,
+ 	UNPATCHED_SOUND_MAX_NUM,
+ };
+ 
+diff --git a/src/deluge/modulation/params/param.cpp b/src/deluge/modulation/params/param.cpp
+--- a/src/deluge/modulation/params/param.cpp
++++ b/src/deluge/modulation/params/param.cpp
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "modulation/params/param.h"
++#include "modulation/params/drum_params.h"
+ #include "definitions_cxx.hpp"
+ #include "gui/l10n/l10n.h"
+ #include "gui/l10n/strings.h"
+@@ -313,6 +314,10 @@
+ 		    [Expression::Z_PRESSURE] = STRING_FOR_CHANNEL_PRESSURE,
+ 		};
+ 		return l10n::get(NAMES[p]);
++	}
++
++	if (kind == Kind::UNPATCHED_SOUND && isDrumParameter(p)) {
++		return drumParameters[p - UNPATCHED_DR1_ACCENT].name;
+ 	}
+ 
+ 	constexpr ParamType unc = UNPATCHED_NUM_SHARED;
+@@ -419,6 +424,9 @@
+ constexpr char const* paramNameForFileConst(Kind const kind, ParamType const param, bool forMidiFollowFile = false) {
+ 	using enum Kind;
+ 	if (kind == UNPATCHED_SOUND && param >= UNPATCHED_START + UNPATCHED_NUM_SHARED) {
++		if (isDrumParameter(param - UNPATCHED_START)) {
++			return drumParameters[param - UNPATCHED_START - UNPATCHED_DR1_ACCENT].tag;
++		}
+ 		// Unpatched params just for Sounds
+ 		switch (static_cast<UnpatchedSound>(param - UNPATCHED_START)) {
+ 		case UNPATCHED_PORTAMENTO:
+diff --git a/src/deluge/gui/views/automation_view.cpp b/src/deluge/gui/views/automation_view.cpp
+--- a/src/deluge/gui/views/automation_view.cpp
++++ b/src/deluge/gui/views/automation_view.cpp
+@@ -85,6 +85,7 @@
+ #include "processing/engines/audio_engine.h"
+ #include "processing/engines/cv_engine.h"
+ #include "processing/sound/sound_drum.h"
++#include "dsp/drum_detail.h"
+ #include "processing/sound/sound_instrument.h"
+ #include "storage/audio/audio_file_holder.h"
+ #include "storage/audio/audio_file_manager.h"
+@@ -123,7 +124,7 @@
+ 
+ const uint32_t verticalScrollUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_AUDITIONING, UI_MODE_RECORD_COUNT_IN, 0};
+ 
+-constexpr int32_t kNumNonGlobalParamsForAutomation = 83;
++constexpr int32_t kNumNonGlobalParamsForAutomation = 83 + std::size(params::drumParameters);
+ constexpr int32_t kNumGlobalParamsForAutomation = 39;
+ 
+ // synth and kit rows FX - sorted in the order that Parameters are scrolled through on the display
+@@ -230,6 +231,11 @@
+     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
+     // Noise
+     {params::Kind::PATCHED, params::LOCAL_NOISE_VOLUME},
++    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_DR1_ACCENT},
++    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_DR1_STRIKE_TIME},
++    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_DR1_KICKALL_TIME},
++    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_DR1_KICKALL_TUNE},
++    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_DR1_FREQUENCY},
+     // Portamento
+     {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_PORTAMENTO},
+     // Stutter Rate
+@@ -2785,19 +2791,23 @@
+ 	if (!foundPatchCable) {
+ 		auto idx = getNextSelectedParamArrayPosition(offset, clip->lastSelectedParamArrayPosition,
+ 		                                             kNumNonGlobalParamsForAutomation);
+-		{
++		while (offset != 0) {
+ 			auto [kind, id] = nonGlobalParamsForAutomation[idx];
+-			if ((clip->output->type == OutputType::KIT) && (kind == params::Kind::UNPATCHED_SOUND)
+-			    && (id == params::UNPATCHED_PORTAMENTO)) {
+-				if (offset < 0) {
+-					offset -= 1;
++			if (kind != params::Kind::UNPATCHED_SOUND) break;
++			if (params::isDrumParameter(id)) {
++				Sound* sound = nullptr;
++				if (clip->output->type == OutputType::SYNTH) {
++					sound = static_cast<SoundInstrument*>(clip->output);
+ 				}
+-				else if (offset > 0) {
+-					offset += 1;
+-				}
+-				idx = getNextSelectedParamArrayPosition(offset, clip->lastSelectedParamArrayPosition,
+-				                                        kNumNonGlobalParamsForAutomation);
++				else if (clip->output->type == OutputType::KIT) {
++					auto* drum = static_cast<Kit*>(clip->output)->selectedDrum;
++					if (drum && drum->type == DrumType::SOUND) sound = static_cast<SoundDrum*>(drum);
++				}
++				if (sound && sound->getSynthMode() == SynthMode::SUBTRACTIVE && isDrumOsc(sound->sources[0].oscType)
++				    && dr1::detailApplies(static_cast<DrumEngine::Model>(sound->sources[0].drumModel), id)) break;
+ 			}
++			else if (clip->output->type != OutputType::KIT || id != params::UNPATCHED_PORTAMENTO) break;
++			idx = (idx + (offset > 0 ? 1 : -1) + kNumNonGlobalParamsForAutomation) % kNumNonGlobalParamsForAutomation;
+ 		}
+ 
+ 		// did we reach beginning or end of list?

@@ -6,7 +6,7 @@ index 4b260c02eff5825caa83f5a4486a267bfae18594..9a019468414a51e7b0ce93f340f99fc6
      "STRING_FOR_COMMUNITY_FEATURE_LIGHT_SHIFT": "Light Shift",
      "STRING_FOR_COMMUNITY_FEATURE_EMULATED_DISPLAY": "Emulated Display",
      "STRING_FOR_COMMUNITY_FEATURE_DX7_ENGINE": "DX7 Engine",
-+    "STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL": "MIDI Sustain Pedal",
++    "STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL": "NL MIDI Sustain Pedal",
      "STRING_FOR_COMMUNITY_FEATURE_KEYBOARD_VIEW_SIDEBAR_MENU_EXIT": "KB View Sidebar Menu Exit",
      "STRING_FOR_COMMUNITY_FEATURE_LAUNCH_EVENT_PLAYHEAD": "Launch Event Playhead",
      "STRING_FOR_COMMUNITY_FEATURE_CHORD_KEYBOARD": "Chord Keyboards",
@@ -18,7 +18,7 @@ index 7a0557d802a91511e35e4dfc48be7bfbd997bdb1..2bb686a0faa9171055c39f65b4e53c84
          {STRING_FOR_COMMUNITY_FEATURE_LIGHT_SHIFT, "Light Shift"},
          {STRING_FOR_COMMUNITY_FEATURE_EMULATED_DISPLAY, "Emulated Display"},
          {STRING_FOR_COMMUNITY_FEATURE_DX7_ENGINE, "DX7 Engine"},
-+        {STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "MIDI Sustain Pedal"},
++        {STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "NL MIDI Sustain Pedal"},
          {STRING_FOR_COMMUNITY_FEATURE_KEYBOARD_VIEW_SIDEBAR_MENU_EXIT, "KB View Sidebar Menu Exit"},
          {STRING_FOR_COMMUNITY_FEATURE_LAUNCH_EVENT_PLAYHEAD, "Launch Event Playhead"},
          {STRING_FOR_COMMUNITY_FEATURE_CHORD_KEYBOARD, "Chord Keyboards"},
@@ -30,7 +30,7 @@ index 3c3f563c1851e6fa2001ff5e2617a11db0ae246d..fdea45129c3d7427f0eb2b84bad7d56a
          {STRING_FOR_COMMUNITY_FEATURE_LIGHT_SHIFT, "LGSH"},
          {STRING_FOR_COMMUNITY_FEATURE_EMULATED_DISPLAY, "EMUL"},
          {STRING_FOR_COMMUNITY_FEATURE_DX7_ENGINE, "DX7"},
-+        {STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "SUST"},
++        {STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "NLSU"},
          {STRING_FOR_COMMUNITY_FEATURE_KEYBOARD_VIEW_SIDEBAR_MENU_EXIT, "EXIT"},
          {STRING_FOR_COMMUNITY_FEATURE_LAUNCH_EVENT_PLAYHEAD, "PLAY"},
          {STRING_FOR_COMMUNITY_FEATURE_CHORD_KEYBOARD, "CHRD"},
@@ -42,7 +42,7 @@ index f16d8eb5056e3256010e4c700e2c597a2a29f1d6..c27037880e475fc74268d57940ae401c
          "STRING_FOR_COMMUNITY_FEATURE_LIGHT_SHIFT": "LGSH",
          "STRING_FOR_COMMUNITY_FEATURE_EMULATED_DISPLAY": "EMUL",
          "STRING_FOR_COMMUNITY_FEATURE_DX7_ENGINE": "DX7",
-+        "STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL": "SUST",
++        "STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL": "NLSU",
          "STRING_FOR_COMMUNITY_FEATURE_KEYBOARD_VIEW_SIDEBAR_MENU_EXIT": "EXIT",
          "STRING_FOR_COMMUNITY_FEATURE_LAUNCH_EVENT_PLAYHEAD": "PLAY",
          "STRING_FOR_COMMUNITY_FEATURE_CHORD_KEYBOARD": "CHRD",
@@ -81,9 +81,9 @@ index 5fe8738f7417444d9b6cae43a9d21a723c693b68..95860e81e6213f76847b3fe4910d41ce
 +	using SettingToggle::SettingToggle;
 +
 +	void writeCurrentValue() override {
-+		bool wasEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::MidiSustainPedal);
++		bool wasEnabled = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLMidiSustainPedal);
 +		SettingToggle::writeCurrentValue();
-+		if (!wasEnabled || runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::MidiSustainPedal) || !currentSong) {
++		if (!wasEnabled || runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLMidiSustainPedal) || !currentSong) {
 +			return;
 +		}
 +
@@ -104,7 +104,7 @@ index 5fe8738f7417444d9b6cae43a9d21a723c693b68..95860e81e6213f76847b3fe4910d41ce
  SettingToggle menuShowBatteryLevel(RuntimeFeatureSettingType::ShowBatteryLevel);
  RoundedCornersSettingToggle menuRoundedCorners(RuntimeFeatureSettingType::RoundedCorners);
  Setting menuShortcutOverlay(RuntimeFeatureSettingType::ShortcutOverlay);
-+MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::MidiSustainPedal);
++MidiSustainPedalSetting menuMidiSustainPedal(RuntimeFeatureSettingType::NLMidiSustainPedal);
  
  std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
      &menuDrumRandomizer,
@@ -132,7 +132,7 @@ index 1d2ba3e961aec7b19376c550ccc8961c23ceec77..6a20fd902026215fab625a02485cb9f8
 +} // namespace
 +
 +bool MelodicInstrument::isMIDISustainPedalEnabled() const {
-+	return type == OutputType::SYNTH && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::MidiSustainPedal);
++	return type == OutputType::SYNTH && runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::NLMidiSustainPedal);
 +}
 +
  bool MelodicInstrument::writeMelodicInstrumentAttributesToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
@@ -254,7 +254,7 @@ index 962255e86ac52d0dc4774b801e0b66faed2b1af8..fe890c9df3c93102196e4655d3aa7c04
  	};
 +
 +	// MIDI Sustain Pedal
-+	SetupOnOffSetting(settings[RuntimeFeatureSettingType::MidiSustainPedal],
++	SetupOnOffSetting(settings[RuntimeFeatureSettingType::NLMidiSustainPedal],
 +	                  STRING_FOR_COMMUNITY_FEATURE_MIDI_SUSTAIN_PEDAL, "midiSustainPedal",
 +	                  RuntimeFeatureStateToggle::Off);
  }
@@ -268,7 +268,7 @@ index a39f698aeca9a5324eb12dbec54dcb4f24b340dd..1f29fcbe9e244e3a91e336ef49ab5e6d
  	ShowBatteryLevel,
  	RoundedCorners,
  	ShortcutOverlay,
-+	MidiSustainPedal,
++	NLMidiSustainPedal,
  	MaxElement // Keep as boundary
  };
  

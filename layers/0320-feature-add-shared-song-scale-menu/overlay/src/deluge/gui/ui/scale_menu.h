@@ -27,9 +27,9 @@ private:
 	bool canOpen(bool otherButtonHeld);
 	void changeMode(int8_t offset);
 	ScaleMenuGesture gesture_;
-	bool editing_ = false;
 	bool keyboardLayoutChanged_ = false;
 	int32_t row_ = 0;
+	ScaleMenuFilter filter_ = ScaleMenuFilter::ALL;
 };
 
 extern ScaleMenu scaleMenu;

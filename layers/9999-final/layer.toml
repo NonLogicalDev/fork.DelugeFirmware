@@ -1,5 +1,5 @@
 [layer]
-depends-on = ["0321-feature-drum-synthesis"]
+depends-on = ["0325-feature-supersaw", "0322-feature-record-while-auditioning", "0323-feature-fx-routing", "0326-feature-fuzzy-load"]
 
 [vcs]
 commit-msg = """

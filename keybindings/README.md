@@ -51,7 +51,7 @@ Current tags: `transport`, `recording`, `looping`, `clipboard`, `navigation`, `e
 | `shift.active` | Effective `Buttons::isShiftButtonPressed()` state. |
 | `scaleMenu.entryEligible` | `ScaleMenu::canOpen`: a Song exists, current UI is the root, UI mode is NONE, effective Shift is active, no matrix pad or physical button other than Shift/Scale is held, and root is Session, Arranger, Performance, Arranger Automation, or a melodic Instrument Clip/Keyboard/Clip Automation view. Existing overlays, Kit clip views and Audio Clip view are excluded. |
 | `scaleMenu.ownsRelease` | `ScaleMenuGesture::ownsRelease_`, armed when opening is attempted and cleared by the initiating Scale release even after closing the menu. |
-| `scaleMenu.editing`, `scaleMenu.row` | `ScaleMenu::editing_` and `row_`; row 0 is Root and row 1 is Mode. These select field navigation versus immediate value editing. |
+| `scaleMenu.row` | `ScaleMenu::row_`; 0 is Root, 1 is Mode and 2 is Filter. Synth, Kit and MIDI select the field. |
 | `slicer.currentSliceValid` | `currentSlice < numManualSlice` in the Vertical press branch. |
 | `output.kind` | `getCurrentOutputType()` in `InstrumentClipView::buttonAction`. |
 | `midiLearn.active` | `isUIModeActive(UI_MODE_MIDI_LEARN)` in that handler. |

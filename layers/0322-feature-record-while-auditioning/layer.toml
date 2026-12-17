@@ -1,0 +1,30 @@
+[layer]
+depends-on = ["0317-feature-make-preview-only-note-input-release-order-safe"]
+
+[vcs]
+commit-msg = """
+feat: start note recording while auditioning
+
+While the transport runs in Keyboard or Instrument Clip view, a plain Record press
+starts or stops recording into the active, armed Clip without stopping playback or
+interrupting auditioned notes. Claim the press before Kit row creation and consume its
+release. Record followed by a pad no longer starts output resampling in this context;
+Shift + Record retains that function.
+
+At the start boundary, record eligible held notes at the current Clip position without
+retriggering their voices. Track successful starts with the existing note lifecycle.
+At the stop boundary, end recorded held notes without ending their sounding auditions,
+and keep their physical press ownership until release. Preview-only notes stay excluded.
+
+Keep stopped-transport behavior, count-in, ineligible Clips and other views unchanged.
+Use the Clip's normal recording, quantization and undo paths. See
+docs/features/record-while-auditioning.md for the controls and eligibility rules.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

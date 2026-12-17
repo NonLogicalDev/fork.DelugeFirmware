@@ -3,28 +3,27 @@ depends-on = ["0200-foundation-pulse-width-precision"]
 
 [vcs]
 commit-msg = """
-feat: copy and paste Kit rows
+feat: choose which parts of a Kit row to paste
 
-Add a local clipboard for Sound Drum rows in Kit Clip View:
+Hold a Sound Drum's Audition pad and press Learn to copy the instrument,
+notes and row settings. Prepare the complete copy before releasing the old
+clipboard. Keep it available within the same Kit and Song.
 
-- Hold a source audition pad and press Learn one time to copy its sound.
-- Press Learn a second time quickly to include the row notes and playback settings.
-- Hold a target audition pad and press Shift + Learn to paste into a new or existing
-  Sound Drum row in the same Kit and song.
+Hold the destination Audition pad and press Shift + Learn. End the audition
+and retain the destination while the paste menu is open. Recheck the Kit,
+Clip and target before applying the selection. Back cancels the paste.
 
-An instrument-only paste keeps the target's notes and row defaults. A full paste replaces
-them with the copied notes and defaults. Sample bounds, loop settings, sound parameters,
-and MIDI mappings belong to the copied sound. Later edits to the source and destination
-are independent; the clipboard does not copy sound or row-parameter automation.
+- Instrument replaces the sound, sample bounds, loops and MIDI mappings.
+  Keep the destination notes and playback settings.
+- Notes replaces only the note sequence. Keep the sound, automation and
+  row settings. Trim notes to a shorter destination loop. Store the old
+  sequence for Undo. Do not offer Notes on an empty pad.
+- Everything replaces the instrument, notes and row settings.
 
-Prepare the replacement before changing the target, so allocation failure leaves the
-target unchanged. An empty target creates a row. MIDI and Gate drums are not supported.
-The clipboard belongs to the open Kit and Song and is not saved. A successful paste
-clears Undo history.
-
-Give active MIDI Learn its existing priority. Shift + Learn before a target Audition pad
-continues to start unlearn; the existing note-clipboard gesture remains available. Show
-localized feedback for copy mode, paste, allocation failure, and unavailable targets.
+Prepare the new sound before replacing a Sound Drum or creating a row.
+Do not copy parameter automation. Clear Undo history when replacing the
+instrument. Reject MIDI and Gate targets. Preserve active MIDI Learn and
+the Shift + Learn shortcut for unlearn when the user presses Learn first.
 
 See docs/features/kit-row-copy-paste.md for the copy and paste gestures.
 """

@@ -11,14 +11,22 @@ selection behavior, which can infer a different mode. Mode uses the existing pre
 saved User scale rules. The display shows the actual Song state. It does not silently
 change an unsupported mode.
 
+Show Root, Mode, and Filter with the established horizontal-menu slot renderer. Synth,
+Kit, and MIDI select an item; turning Select changes its value. Back closes the menu.
+Show the full Mode name at the top of the OLED when Mode is selected.
+
+Filter Mode candidates by All, Modes, Other 7, 6 Note, 5 Note, or User. Modes contains
+Major, Minor, Dorian, Phrygian, Lydian, Mixolydian, and Locrian. Apply the filter in
+addition to existing enabled-scale and note-count rules. Changing the filter never changes
+the Song scale. Keep the current scale visible even when it is outside the filter.
+
 - Keep ownership of the opening gesture through release, even if Shift is released first.
 - Wait to apply key edits while pads or native editing gestures are held. This keeps the
   original mapping for their releases.
 - Forward native pad and Vertical controls. Keep existing Kit and Velocity Drums Scale
   behavior, Song saved state, and undo semantics.
 
-Rotate Select to choose Root or Mode, press it to edit the value, and press Back to leave
-the value or menu. Root uses the existing Song behavior and may infer a different mode;
+Root uses the existing Song behavior and may infer a different mode;
 it does not transpose notes. Mode uses the existing preset and saved User scale rules.
 Read both values from the Song after an edit, including when the current mode is custom.
 

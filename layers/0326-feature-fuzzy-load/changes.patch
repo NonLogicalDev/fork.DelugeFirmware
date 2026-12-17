@@ -1,0 +1,366 @@
+diff --git a/src/deluge/gui/ui/browser/browser.cpp b/src/deluge/gui/ui/browser/browser.cpp
+--- a/src/deluge/gui/ui/browser/browser.cpp
++++ b/src/deluge/gui/ui/browser/browser.cpp
+@@ -81,6 +81,7 @@
+ }
+ 
+ bool Browser::opened() {
++	loadFilter.clear();
+ 	numCharsInPrefix = 0; // For most browsers, this just stays at 0.
+ 	arrivedAtFileByTyping = false;
+ 	allowedFileExtensions = allowedFileExtensionsXML;
+@@ -261,7 +262,7 @@
+ 
+ Error Browser::readFileItemsForFolder(char const* filePrefixHere, bool allowFolders,
+                                       char const** allowedFileExtensionsHere, char const* filenameToStartAt,
+-                                      int32_t newMaxNumFileItems, int32_t newCatalogSearchDirection) {
++                                      int32_t newMaxNumFileItems, int32_t newCatalogSearchDirection, const LoadFilter* filter) {
+ 
+ 	AudioEngine::logAction("readFileItemsForFolder");
+ 
+@@ -321,6 +322,10 @@
+ 			}
+ 		}
+ 
++		if (filter && !filter->matches(staticFNO.fname, !isFolder)) {
++			continue;
++		}
++
+ 		FileItem* thisItem = getNewFileItem();
+ 		if (!thisItem) {
+ 			error = Error::INSUFFICIENT_RAM;
+@@ -487,13 +492,13 @@
+ Error Browser::readFileItemsFromFolderAndMemory(Song* song, OutputType outputType, char const* filePrefixHere,
+                                                 char const* filenameToStartAt, char const* defaultDirToAlsoTry,
+                                                 bool allowFolders, Availability availabilityRequirement,
+-                                                int32_t newCatalogSearchDirection) {
++                                                int32_t newCatalogSearchDirection, const LoadFilter* filter) {
+ 	// filenameToStartAt should have .XML at the end of it.
+ 	bool triedCreatingFolder = false;
+ 
+ tryReadingItems:
+ 	Error error = readFileItemsForFolder(filePrefixHere, allowFolders, allowedFileExtensions, filenameToStartAt,
+-	                                     FILE_ITEMS_MAX_NUM_ELEMENTS, newCatalogSearchDirection);
++	                                     FILE_ITEMS_MAX_NUM_ELEMENTS, newCatalogSearchDirection, filter);
+ 	if (error != Error::NONE) {
+ 
+ 		// If folder didn't exist, try our alternative one if there is one.
+@@ -531,7 +536,7 @@
+ 	}
+ 
+ 	if (song && outputType != OutputType::NONE) {
+-		error = song->addInstrumentsToFileItems(outputType);
++		error = song->addInstrumentsToFileItems(outputType, filter);
+ 		if (error != Error::NONE) {
+ 			return error;
+ 		}
+@@ -667,6 +672,7 @@
+ // If OLED, then you should make sure renderUIsForOLED() gets called after this.
+ // outputTypeToLoad must be set before calling this.
+ Error Browser::arrivedInNewFolder(int32_t direction, char const* filenameToStartAt, char const* defaultDirToAlsoTry) {
++	loadFilter.clear();
+ 	arrivedAtFileByTyping = false;
+ 
+ 	if (!qwertyAlwaysVisible) {
+@@ -1027,7 +1033,7 @@
+ 			newCatalogSearchDirection = offset > 0 ? CATALOG_SEARCH_RIGHT_INCLUSIVE : CATALOG_SEARCH_LEFT_INCLUSIVE;
+ 			error =
+ 			    readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, filenameBeforeReload.get(),
+-			                                     NULL, true, Availability::ANY, newCatalogSearchDirection);
++			                                     NULL, true, Availability::ANY, newCatalogSearchDirection, &loadFilter);
+ 			if (error != Error::NONE) {
+ gotErrorAfterAllocating:
+ 				D_PRINTLN("error while reloading, emptying file items");
+@@ -1053,7 +1059,7 @@
+ 				D_PRINTLN("reloading and wrap");
+ 				error =
+ 				    readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, NULL, NULL, true,
+-				                                     Availability::ANY, newCatalogSearchDirection); // Load from start
++				                                     Availability::ANY, newCatalogSearchDirection, &loadFilter); // Load from start
+ 				if (error != Error::NONE) {
+ 					goto gotErrorAfterAllocating;
+ 				}
+@@ -1139,6 +1145,39 @@
+ 	displayText();
+ 	// currentFileChanged uses the value as a scroll-animation direction, so give it only the sign.
+ 	currentFileChanged(offset > 0 ? 1 : (offset < 0 ? -1 : 0));
++}
++
++void Browser::editLoadFilter(char key) {
++	if (!loadFilter.edit(key)) {
++		return;
++	}
++	shouldInterpretNoteNames = shouldInterpretNoteNamesForThisBrowser;
++	octaveStartsFromA = false;
++	currentUIMode = UI_MODE_PREDICTING_QWERTY_TEXT;
++	predictionInterrupted = false;
++	fileIndexSelected = -1;
++	scrollPosVertical = scrollPosHorizontal = enteredTextEditPos = 0;
++	enteredText.clear();
++	auto error = readFileItemsFromFolderAndMemory(currentSong, outputTypeToLoad, filePrefix, nullptr, nullptr,
++	                                              true, Availability::ANY, CATALOG_SEARCH_RIGHT, &loadFilter);
++	if (error == Error::NONE && fileItems.getNumElements()) {
++		fileIndexSelected = 0;
++		error = setEnteredTextFromCurrentFilename();
++	}
++	if (error != Error::NONE) {
++		fileIndexSelected = -1;
++		emptyFileItems();
++		display->displayError(error);
++	}
++	displayText();
++	if (fileIndexSelected >= 0) {
++		currentFileChanged(0);
++	}
++	else {
++		AudioEngine::stopAnyPreviewing();
++	}
++	currentUIMode = UI_MODE_NONE;
++	predictionInterrupted = false;
+ }
+ 
+ bool Browser::predictExtendedText() {
+@@ -1305,7 +1344,23 @@
+ }
+ 
+ void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+-	canvas.drawScreenTitle(title);
++	if (loadFilter.empty()) {
++		canvas.drawScreenTitle(title);
++	}
++	else {
++		constexpr int width = OLED_MAIN_WIDTH_PIXELS / kTextTitleSpacingX;
++		char header[width + 1] = "> ";
++		auto term = std::string_view(loadFilter.text());
++		if (term.size() > width - 2) {
++			term.remove_prefix(term.size() - (width - 2));
++		}
++		term.copy(header + 2, width - 2);
++		canvas.drawScreenTitle(header);
++		if (fileIndexSelected < 0) {
++			canvas.drawString("No matches", 1, OLED_MAIN_TOPMOST_PIXEL + 15, kTextSpacingX, kTextSpacingY);
++			return;
++		}
++	}
+ 
+ 	int32_t textStartX = 14;
+ 	int32_t iconStartX = 1;
+@@ -1626,7 +1681,7 @@
+ 					display->displayPopup(l10n::get(l10n::String::STRING_FOR_ERROR_FILE_NOT_FOUND));
+ 				}
+ 				if (favouritesManager.isEmpty(x)) {
+-					if (!getCurrentFileItem()->isFolder) {
++					if (getCurrentFileItem() && !getCurrentFileItem()->isFolder) {
+ 						favouritesManager.setFavourite(x, FavouritesManager::favouriteDefaultColor, filePath.get());
+ 						favouritesChanged();
+ 					}
+@@ -1682,6 +1737,9 @@
+ }
+ 
+ ActionResult Browser::mainButtonAction(bool on) {
++	if (on && !loadFilter.empty() && fileIndexSelected < 0) {
++		return ActionResult::DEALT_WITH;
++	}
+ 	// Press down
+ 	if (on) {
+ 		if (currentUIMode == UI_MODE_NONE) {
+@@ -1714,6 +1772,10 @@
+ 	if (sdRoutineLock) {
+ 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+ 	}
++	if (!loadFilter.empty()) {
++		editLoadFilter(0);
++		return ActionResult::DEALT_WITH;
++	}
+ 	Error error = goUpOneDirectoryLevel();
+ 	if (error != Error::NONE) {
+ 		exitAction();
+diff --git a/src/deluge/gui/ui/browser/browser.h b/src/deluge/gui/ui/browser/browser.h
+--- a/src/deluge/gui/ui/browser/browser.h
++++ b/src/deluge/gui/ui/browser/browser.h
+@@ -18,6 +18,7 @@
+ #pragma once
+ 
+ #include "definitions_cxx.hpp"
++#include "gui/ui/browser/load_filter.h"
+ #include "gui/ui/qwerty_ui.h"
+ #include "hid/button.h"
+ #include "io/debug/log.h"
+@@ -79,7 +80,7 @@
+ 	static FileItem* getCurrentFileItem();
+ 	Error readFileItemsForFolder(char const* filePrefixHere, bool allowFolders, char const** allowedFileExtensionsHere,
+ 	                             char const* filenameToStartAt, int32_t newMaxNumFileItems,
+-	                             int32_t newCatalogSearchDirection = CATALOG_SEARCH_BOTH);
++	                             int32_t newCatalogSearchDirection = CATALOG_SEARCH_BOTH, const LoadFilter* filter = nullptr);
+ 	Error setFileByFullPath(OutputType outputType, char const* fullPath);
+ 	void sortFileItems();
+ 	FileItem* getNewFileItem();
+@@ -137,6 +138,8 @@
+ 	bool isBanksVisible() override;
+ 
+ protected:
++	LoadFilter loadFilter;
++	void editLoadFilter(char key) override;
+ 	Error setEnteredTextFromCurrentFilename();
+ 	Error goUpOneDirectoryLevel();
+ 	virtual Error arrivedInNewFolder(int32_t direction, char const* filenameToStartAt = nullptr,
+@@ -159,7 +162,7 @@
+ 	                                       char const* filenameToStartAt, char const* defaultDirToAlsoTry,
+ 	                                       bool allowFoldersint,
+ 	                                       Availability availabilityRequirement = Availability::ANY,
+-	                                       int32_t newCatalogSearchDirection = CATALOG_SEARCH_RIGHT);
++	                                       int32_t newCatalogSearchDirection = CATALOG_SEARCH_RIGHT, const LoadFilter* filter = nullptr);
+ 	void favouritesChanged();
+ 
+ 	static int32_t fileIndexSelected; // If -1, we have not selected any real file/folder. Maybe there are no files, or
+diff --git a/src/deluge/gui/ui/qwerty_ui.cpp b/src/deluge/gui/ui/qwerty_ui.cpp
+--- a/src/deluge/gui/ui/qwerty_ui.cpp
++++ b/src/deluge/gui/ui/qwerty_ui.cpp
+@@ -267,8 +267,17 @@
+ 			}
+ 
+ 			else if (!currentUIMode) {
+-				currentUIMode = UI_MODE_HOLDING_BACKSPACE;
+-				processBackspace();
++				if (display->haveOLED() && usesLoadFilter()) {
++					if (sdRoutineLock) {
++						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
++					}
++					editLoadFilter('\b');
++					currentUIMode = UI_MODE_HOLDING_BACKSPACE;
++				}
++				else {
++					currentUIMode = UI_MODE_HOLDING_BACKSPACE;
++					processBackspace();
++				}
+ 				uiTimerManager.setTimer(TimerName::UI_SPECIFIC, 500);
+ 			}
+ 		}
+@@ -323,7 +332,7 @@
+ 				}
+ 
+ 				// First character must be alphanumerical
+-				if (!enteredTextEditPos) {
++				if (!enteredTextEditPos && !(display->haveOLED() && usesLoadFilter())) {
+ 					if ((newChar >= 'A' && newChar <= 'Z') || (newChar >= '0' && newChar <= '9')) {
+ 					} // Then everything's fine
+ 					else {
+@@ -354,6 +363,15 @@
+ 					}
+ 				}
+ 
++				if (display->haveOLED() && usesLoadFilter()) {
++					if (currentUIMode == UI_MODE_LOADING_BUT_ABORT_IF_SELECT_ENCODER_TURNED || sdRoutineLock) {
++						predictionInterrupted = true;
++						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
++					}
++					editLoadFilter(newChar);
++					return ActionResult::DEALT_WITH;
++				}
++
+ 				// If this char was already predicted, that's easy and we can just move forward
+ 				if (charCaseEqual(enteredText.get()[enteredTextEditPos], newChar)) {
+ 
+@@ -474,6 +492,9 @@
+ }
+ 
+ ActionResult QwertyUI::horizontalEncoderAction(int32_t offset) {
++	if (display->haveOLED() && usesLoadFilter()) {
++		return ActionResult::DEALT_WITH;
++	}
+ 	int32_t length = enteredText.getLength();
+ 	if (offset > 0) {
+ 
+@@ -507,7 +528,15 @@
+ 
+ ActionResult QwertyUI::timerCallback() {
+ 	if (currentUIMode == UI_MODE_HOLDING_BACKSPACE) {
+-		processBackspace();
++		if (display->haveOLED() && usesLoadFilter()) {
++			if (!sdRoutineLock) {
++				editLoadFilter('\b');
++				currentUIMode = UI_MODE_HOLDING_BACKSPACE;
++			}
++		}
++		else {
++			processBackspace();
++		}
+ 		uiTimerManager.setTimer(TimerName::UI_SPECIFIC, display->haveOLED() ? 80 : 125);
+ 	}
+ 
+diff --git a/src/deluge/gui/ui/qwerty_ui.h b/src/deluge/gui/ui/qwerty_ui.h
+--- a/src/deluge/gui/ui/qwerty_ui.h
++++ b/src/deluge/gui/ui/qwerty_ui.h
+@@ -38,6 +38,8 @@
+ 	static String enteredText;
+ 
+ protected:
++	virtual bool usesLoadFilter() const { return false; }
++	virtual void editLoadFilter(char key) {}
+ 	bool opened() override;
+ 	virtual bool predictExtendedText() { return true; } // Returns whether we're allowed that new character.
+ 	void drawKeys();
+diff --git a/src/deluge/gui/ui/load/load_ui.h b/src/deluge/gui/ui/load/load_ui.h
+--- a/src/deluge/gui/ui/load/load_ui.h
++++ b/src/deluge/gui/ui/load/load_ui.h
+@@ -26,5 +26,6 @@
+ 	void focusRegained() override;
+ 
+ protected:
++	bool usesLoadFilter() const override { return true; }
+ 	virtual void searchMemoryForBetterFile(int32_t offset, char* bestFilenameFound) {}
+ };
+diff --git a/src/deluge/gui/ui/browser/sample_browser.h b/src/deluge/gui/ui/browser/sample_browser.h
+--- a/src/deluge/gui/ui/browser/sample_browser.h
++++ b/src/deluge/gui/ui/browser/sample_browser.h
+@@ -78,6 +78,7 @@
+ 	bool canDisplayFavourites() override { return true; }
+ 
+ protected:
++	bool usesLoadFilter() const override { return true; }
+ 	void enterKeyPress() override;
+ 	void exitAction() override;
+ 	ActionResult backButtonAction() override;
+diff --git a/src/deluge/model/song/song.cpp b/src/deluge/model/song/song.cpp
+--- a/src/deluge/model/song/song.cpp
++++ b/src/deluge/model/song/song.cpp
+@@ -6051,7 +6051,7 @@
+ 	}
+ }
+ 
+-Error Song::addInstrumentsToFileItems(OutputType outputType) {
++Error Song::addInstrumentsToFileItems(OutputType outputType, const LoadFilter* filter) {
+ 	bool doingHibernatingOnes;
+ 	Output* thisOutput;
+ 	if (false) {
+@@ -6075,6 +6075,10 @@
+ 
+ 		// If different path, it's not relevant.
+ 		if (!thisInstrument->dirPath.equals(&Browser::currentDir)) {
++			continue;
++		}
++
++		if (filter && !filter->matches(thisInstrument->name.get(), false)) {
+ 			continue;
+ 		}
+ 
+diff --git a/src/deluge/model/song/song.h b/src/deluge/model/song/song.h
+--- a/src/deluge/model/song/song.h
++++ b/src/deluge/model/song/song.h
+@@ -100,6 +100,7 @@
+ 	uint8_t section{0};
+ };
+ 
++class LoadFilter;
+ class Song final : public TimelineCounter {
+ public:
+ 	Song();
+@@ -379,7 +380,7 @@
+ 	void setDefaultVelocityForAllInstruments(uint8_t newDefaultVelocity);
+ 	void midiCableBendRangeUpdatedViaMessage(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone,
+ 	                                         int32_t whichBendRange, int32_t bendSemitones);
+-	Error addInstrumentsToFileItems(OutputType outputType);
++	Error addInstrumentsToFileItems(OutputType outputType, const LoadFilter* filter = nullptr);
+ 
+ 	uint32_t getQuarterNoteLength();
+ 	uint32_t getBarLength();

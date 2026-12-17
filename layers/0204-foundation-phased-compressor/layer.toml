@@ -1,0 +1,25 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+foundation: process compressor blocks in segments
+
+Allow the feedback compressor to process one audio block in several segments without
+changing its gain ramp, envelope update or RMS feedback. Keep the render-window state
+with the caller, so this operation does not allocate memory on the audio thread or
+increase the size of each compressor instance.
+
+The existing render method still processes a complete block and retains its original
+output. A caller can begin a window, process segments in order and finish it after the
+last frame. Reject empty or oversized windows, and do not finish a window before all
+of its frames have been processed.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

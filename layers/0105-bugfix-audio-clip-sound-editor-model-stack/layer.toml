@@ -1,0 +1,25 @@
+[layer]
+depends-on = ["0000-init"]
+
+[vcs]
+commit-msg = """
+fix: use the Audio Clip model stack in Sound Editor
+
+The Sound Editor builds a model stack for a Clip's effects. For an Audio Clip,
+getCurrentInstrument returns null because the output is an Audio Output, not an
+Instrument. The Clip-view branch dereferenced that null pointer while it checked for
+a Kit. Encoder edits to Audio Clip parameters could therefore crash the firmware.
+
+Build the model stack from the Audio Clip's timeline, Audio Output, and parameter
+manager before the instrument-specific checks. Keep the existing Kit and instrument
+paths unchanged. This gives parameter edits and their automation the same Audio Clip
+context that the Audio Output uses for its normal parameter controls.
+"""
+
+[[operation]]
+[operation.overlay]
+directory = "overlay"
+
+[[operation]]
+[operation.patch]
+file = "changes.patch"

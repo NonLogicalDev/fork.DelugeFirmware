@@ -1,6 +1,7 @@
 #include "gui/ui/scale_menu.h"
 #include "extern.h"
 
+#include "gui/menu_item/horizontal_menu.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/root_ui.h"
 #include "gui/views/arranger_view.h"
@@ -10,6 +11,7 @@
 #include "gui/views/session_view.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "hid/matrix/matrix_driver.h"
 #include "io/midi/device_specific/specific_midi_device.h"
@@ -17,12 +19,36 @@
 #include "model/clip/clip.h"
 #include "model/output.h"
 #include "model/song/song.h"
-#include <algorithm>
 
 ScaleMenu scaleMenu;
 
 namespace {
 constexpr const char* rootNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+constexpr const char* filterNames[] = {"ALL", "MODES", "OTHER 7", "6 NOTE", "5 NOTE", "USER"};
+
+// Reuse the standard horizontal menu's slots and accessibility highlighting without
+// entering SoundEditor, which would take over the current view's pad handling.
+class ScaleMenuItem final : public MenuItem {
+public:
+	ScaleMenuItem(const char* label) : label_(label) {}
+	void getColumnLabel(StringBuf& label) override { label.append(label_); }
+	void renderInHorizontalMenu(const SlotPosition& slot) override {
+		deluge::hid::display::OLED::main.drawStringCentered(
+		    value_, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset, kTextSpacingX, kTextSpacingY, slot.width);
+	}
+	void setValue(const char* value) { value_ = value; }
+
+private:
+	const char* label_;
+	const char* value_ = "";
+};
+
+class ScaleHorizontalMenu final : public deluge::gui::menu_item::HorizontalMenu {
+public:
+	ScaleHorizontalMenu() : HorizontalMenu(deluge::l10n::String::EMPTY_STRING, {}, FIXED) {}
+	void render(std::span<MenuItem*> items, int32_t selected) { renderMenuItems(items, items[selected]); }
+};
+
 int32_t pitchClass(int32_t note) {
 	return (note % 12 + 12) % 12;
 }
@@ -79,7 +105,6 @@ bool ScaleMenu::opened() {
 		automationView.stopShortcutOverview();
 	}
 	row_ = 0;
-	editing_ = false;
 	keyboardLayoutChanged_ = false;
 	focusRegained();
 	return true;
@@ -120,12 +145,14 @@ ActionResult ScaleMenu::verticalEncoderAction(int32_t offset, bool inCardRoutine
 }
 
 void ScaleMenu::refresh() {
+	indicator_leds::setLedState(IndicatorLED::SYNTH, row_ == 0);
+	indicator_leds::setLedState(IndicatorLED::KIT, row_ == 1);
+	indicator_leds::setLedState(IndicatorLED::MIDI, row_ == 2);
+	indicator_leds::setLedState(IndicatorLED::CV, false);
 	if (display->have7SEG()) {
-		const char* text = row_ == 0 ? "ROOT" : "MODE";
-		if (editing_) {
-			text = row_ == 0 ? rootNames[pitchClass(currentSong->key.rootNote)]
-			                 : getScaleName(currentSong->getCurrentScale());
-		}
+		const char* text = row_ == 0   ? rootNames[pitchClass(currentSong->key.rootNote)]
+		                   : row_ == 1 ? getScaleName(currentSong->getCurrentScale())
+		                               : filterNames[static_cast<int>(filter_)];
 		display->setScrollingText(text);
 	}
 	renderUIsForOled();
@@ -133,17 +160,22 @@ void ScaleMenu::refresh() {
 
 ActionResult ScaleMenu::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
+	if (b == SYNTH || b == KIT || b == MIDI) {
+		if (on) {
+			if (inCardRoutine)
+				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+			row_ = b == SYNTH ? 0 : b == KIT ? 1 : 2;
+			refresh();
+		}
+		return ActionResult::DEALT_WITH;
+	}
 	if (b == SELECT_ENC || b == BACK) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			if (b == BACK && !editing_) {
+			if (b == BACK) {
 				close();
-			}
-			else {
-				editing_ = b == SELECT_ENC ? !editing_ : false;
-				refresh();
 			}
 		}
 		return ActionResult::DEALT_WITH;
@@ -159,7 +191,12 @@ void ScaleMenu::changeMode(int8_t offset) {
 	for (int i = 0; i < NUM_ALL_SCALES; ++i) {
 		bool enabled = i == USER_SCALE ? currentSong->hasUserScale() : !currentSong->disabledPresetScales[i];
 		const NoteSet& notes = i == USER_SCALE ? currentSong->getUserScaleNotes() : presetScaleNotes[i];
-		available[i] = enabled && present.scaleSize() <= notes.scaleSize();
+		available[i] = enabled && present.scaleSize() <= notes.scaleSize()
+		               && scaleMenuFilterIncludes(filter_, static_cast<Scale>(i));
+	}
+	if (available.none()) {
+		display->displayPopup("No scales");
+		return;
 	}
 	Scale candidate = stepScaleMenuMode(currentSong->getCurrentScale(), offset, available);
 	if (candidate >= NUM_ALL_SCALES || !available[candidate]) {
@@ -189,7 +226,7 @@ void ScaleMenu::selectEncoderAction(int8_t offset) {
 	if (!offset || sdRoutineLock) {
 		return;
 	}
-	if (editing_) {
+	if (scaleMenuNeedsReleasedPads(row_)) {
 		// Native audition releases resolve against the current key. Do not remap it during a held gesture.
 		bool gestureActive = currentUIMode != UI_MODE_NONE;
 		for (int32_t x = 0; x < kDisplayWidth + kSideBarWidth && !gestureActive; ++x) {
@@ -202,10 +239,7 @@ void ScaleMenu::selectEncoderAction(int8_t offset) {
 			return;
 		}
 	}
-	if (!editing_) {
-		row_ = std::clamp<int32_t>(row_ + offset, 0, 1);
-	}
-	else if (row_ == 0) {
+	if (row_ == 0) {
 		int32_t root = pitchClass(currentSong->key.rootNote + offset);
 		if (root != pitchClass(currentSong->key.rootNote)) {
 			actionLogger.deleteAllLogs();
@@ -216,19 +250,26 @@ void ScaleMenu::selectEncoderAction(int8_t offset) {
 			iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_CHANGE_ROOT_NOTE);
 		}
 	}
-	else {
+	else if (row_ == 1) {
 		changeMode(offset);
+	}
+	else {
+		filter_ = stepScaleMenuFilter(filter_, offset);
 	}
 	refresh();
 }
 
 void ScaleMenu::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	canvas.clear();
-	canvas.drawString(keyboardLayoutChanged_ ? "Song scale: In Key" : "Song scale", 6, 2, kTextSpacingX, kTextSpacingY);
-	canvas.drawString("Root", 6, 16, kTextSpacingX, kTextSpacingY);
-	canvas.drawString(rootNames[pitchClass(currentSong->key.rootNote)], 48, 16, kTextSpacingX, kTextSpacingY);
-	canvas.drawString("Mode", 6, 26, kTextSpacingX, kTextSpacingY);
-	canvas.drawString(getScaleName(currentSong->getCurrentScale()), 48, 26, kTextSpacingX, kTextSpacingY, 0, 127);
-	int32_t y = row_ == 0 ? 16 : 26;
-	canvas.invertLeftEdgeForMenuHighlighting(editing_ ? 46 : 4, editing_ ? 80 : 40, y, y + 8);
+	const char* title = row_ == 1                ? getScaleName(currentSong->getCurrentScale())
+	                    : keyboardLayoutChanged_ ? "Song scale: In Key"
+	                                             : "Song scale";
+	canvas.drawScreenTitle(title, false);
+	static ScaleMenuItem root("ROOT"), mode("MODE"), filter("FILT");
+	static ScaleHorizontalMenu menu;
+	root.setValue(rootNames[pitchClass(currentSong->key.rootNote)]);
+	mode.setValue(getScaleName(currentSong->getCurrentScale()));
+	filter.setValue(filterNames[static_cast<int>(filter_)]);
+	MenuItem* items[] = {&root, &mode, &filter};
+	menu.render(items, row_);
 }

@@ -10,9 +10,93 @@ tags:
 
 # Community firmware
 
-- Complete locally: [audit player-facing feature guides](active/plan-58%20feature%20guide%20audit.md) and their layer
-  messages. The final layer replay and guide-link checks passed; the firmware source matches the r34 build.
-- Active /root develops [drum synthesis engines](active/plan-57%20Drum%20synthesis%20engines.md) locally in layer 0028.
+- `/root` built `build/fx-graph-r45/build/Release/deluge-r47.bin` (2,009,620 bytes). Independent export matched.
+  SHA-256: `d089b6915b2c40dfc6de040c96e5602ab67fffc598681c84c080f0ab133f6326`.
+  Real Delay impulse tests passed for input loss, hidden output, reconnect, finite decay and hidden infinite feedback.
+  Graph reachability, editor, Audio and Sound owner, control and codec tests passed. Hardware checks remain for Grain,
+  Stutter, shared reverb, Panic, clicks and CPU load during long tails.
+
+- `/root` verified `build/fx-graph-r45/build/Release/deluge-r46.bin` (2,006,620 bytes). Independent export matched.
+  SHA-256: `7ecd73e40bd88c4788e6923bc2eb9bf241e438dea3551c6316585bb0d5a888e3`.
+  The grid accepts edits during suspended fades without overwriting the playing route. Host tests passed for
+  fade-out retargeting, multiple fade-in edits, changed and missing Delay rates, cross-page reconnection, rendering
+  and storage. On hardware, stop a Synth mid-tail, rewire without auditioning and check the next note.
+
+- `/root` built `build/fx-graph-r45/build/Release/deluge-r45.bin` (2,006,004 bytes). The independent export matched.
+  SHA-256: `0c5289c3e625290a9e9ad15cda261080be3271a5474bf694c3d06d98135691e96`.
+  Host tests covered idle disconnection and reconnection, Delay handoff, control fan-out, storage and latch blinking.
+  Hardware check pending.
+
+- `/root` verified `build/fx-graph-r43/build/Release/deluge-r44.bin` (2,003,608 bytes) in the reused r43 projection.
+  SHA-256: `2fdeb55729276455edd67bdb7d8cdea6a72cecfa0bee6f6fe5aaf958b07b1044`.
+  The independent export matched. Routing brightness tests passed at 48 idle and 255 active. Hardware check pending.
+
+- `/root` built `build/fx-graph-r43/build/Release/deluge-r43.bin` (2,003,600 bytes). Independent export matched.
+  SHA-256: `7136a5d95b40aa6215cdbe7620e4918cefa8806877a96e1291eae086860c462d`.
+  This build adds routing pad and navigation changes and supports fully disconnected graphs. See the
+  [routing plan](active/plan-59%20modular%20effects%20routing.md) for host checks. Physical testing is pending.
+
+- `/root` verified `build/fx-graph-r42/build/Release/deluge-r42.bin` (2,004,040 bytes). Use r42 instead of r41.
+  It passed failed insertion and removal checks. Independent binary export matched. The RWX linker warning remains.
+  SHA-256: `bcc207086a1f7db5e1871421b9becba4a7d2867ce2800be6086c2767717b4c74`.
+
+- [FX Graph](active/plan-59%20modular%20effects%20routing.md) r41 adds Control → LFO → EQ Bass.
+  `/root` verified the ARM binary, host audio, editor state, XML/JSON, preset and Undo snapshot checks.
+  r40 remains the audio-only comparison build.
+  `/root` verified the ARM Release, Layerctl replay and host playback including Grain, automatic sends and recording.
+  Host tests passed for preset browser callbacks on a simulated card and EQ automation preservation across recall and restore.
+  The Kit entry test passed with a synthetic row and real bus processing, including Fixed Chain and stem bypass.
+  The r40 Kit reader and save header preserved active and inactive bus wiring in XML and JSON on the host.
+  Pending on hardware: preset and Song round trips, real Kit playback, live edits and CPU headroom.
+- `/root/sqlite_storage` completed the separate [SQLite Song storage](active/plan-61%20SQLite%20Song%20storage.md)
+  RAM-disk study. Target sync and power-loss tests remain pending. The FX build keeps existing Song storage.
+- `/root/routing_undo` reproduced a gain turn merging into a replacement Undo entry after memory reuse.
+  `/root` fixed the editor and verified the Audio regression, two-turn Undo and Redo, refusal and history deletion
+  with the staged ActionLogger. Sound consequence checks passed separately.
+- DR1 detailed-control timing remains an open operator choice.
+- Historical routing handoff (before the integrated r40 build):
+	- A controlled host test shows that the draft cleanup accesses a newly created Output after unlink. Keep the
+	  regression and verify the fix through the real cleanup path before building device firmware.
+	- A detached Audio owner, membership-aware editor and Undo have focused host and ARM checks. Portions are connected only in the ignored scratch projection, and the production layer is not yet a complete integration. A real ActionLogger host fixture exercises routing edit, Undo, Redo, allocation refusal and controlled nested history deletion; Song teardown, real Clip-existence Undo and full target behavior remain unverified.
+	- The production global feature-switch regression shows that detached Audio owners are skipped. Bounded all-or-nothing publication and safe Delay allocation under rate changes remain unresolved. The current draft is not ready for a device build.
+	- A Sound render regression fix is folded into the routing layer: a graph without Delay no longer starts Delay processing, and a synced transition uses the raw rate once. A real Sound host fixture and layer replay pass; sounding voices and device playback remain unverified.
+	- Kit master-bus routing, control cables, remaining processor and interface work, complete persistence and playback tests, a current full build and device checks are still required. Preserve ordinary fixed-pipeline songs; no backward compatibility is required for the unfinished routing format.
+	- `/root/kit_master_integration` tested a Kit render branch and prototyped the owner and codec. The Kit bus still
+	  needs an integrated owner, editor, persistence and switch. The shared dependency sorter and focused tests from
+	  `/root/control_graph` are in the layer. Control routing still needs to follow Audio Output creation and removal.
+	- New real-DSP reference tests cover Reverb and Compressor, and a shared-stage reference checks Level/Pan against reverb and recorder taps. These are test fixtures, not integrated routing modules. Standalone Reverb requires stable, non-copyable processor storage; moving the existing Level/Pan or Compressor stages requires preserving different recorder and per-voice boundaries. See the routing plan for the measured memory costs and test limits.
+	- Routing module Edit and Color cancellation return to Module Actions when entered there; direct pad entry returns to the grid. Back from the module browser restores the selected available category. A held pad's selection now follows a moved module while its physical release and next double-tap remain distinct. Focused editor-handler/render probes, negative controls, ARM compilation and full layer replay pass. A separate broad editor fixture aborts with both old and new code in the scratch environment; its cause is unresolved. No device test or new full build has been performed.
+	- Selected cable endpoints now remain highlighted after release, including across pages. Back clears the cable selection before a second Back closes Routing. Focused handler/render probes, negative controls, ARM compilation and full layer replay pass; device behavior remains untested.
+- Active `/root`: implement the approved [modular effects routing](active/plan-59%20modular%20effects%20routing.md) interface
+  and missing processors across Audio, Synth and Kit. The Audio draft includes Input, Output, Saturation, Filters,
+  Bit Reduction, Mod FX, EQ, Delay, Stutter, Reverb Send and Reverb Bus. Control cables, complete Synth and Kit
+  integration, a current full build and device checks remain open.
+	- Immediate safety work: Audio Output traversal and embedded Delay cleanup may retain a deleted Output across yielding allocation or reclamation. The global switch also commits an unbounded number of owners with audio interrupts excluded. Resolve lifetime and bounded publication or demonstrate acceptable target timing before a device build; see the current handoff in the routing plan.
+	- A new regression reproduces a call to a removed Audio Output during switch preparation. It intentionally fails until the ownership fix is in place (`build/checks/fx-audio-removal-regression.log`); the host stand-in records invalid access without freeing the object. The independent lifetime audit also found the same risk in editor, Undo and post-commit cleanup.
+	- Delay handoff cleanup now detaches its buffers before freeing them. A real-buffer retirement-during-free test, Sound owner tests, affected ARM object compilation and layer replay pass. This does not resolve stale Audio Output references; the deletion regressions remain red and a device build remains blocked.
+	- A detached Audio lifetime registry has passed focused host checks but is not integrated. A Kit-mode shared-effects host comparison matches fixed and forced-routed output, reverb and recorder samples for normal and self-overdub capture (`build/checks/fx-kit-shared-stage.log`); it uses a synthetic source, not actual Kit playback.
+	- Latest Grain work: an exact legacy-order chain with active pre-FX, Grain, Stutter and an explicit Reverb Send/Bus matches fixed output, reverb and host recorder samples with stereo and separate-channel wiring. A Grain-cable mute or live unmute changes reverb without changing dry output or recorder (`build/checks/fx-grain-full-live.log`). Compiler guard tests, the affected ARM objects and full layer replay pass (`build/checks/fx-grain-guard-executor.log`, `build/checks/fx-full-grain-arm-*.log`, `build/checks/fx-full-grain-layer.log`). The original Grain gain is used only for a stable whole block; arbitrary topology transitions, additional settings and hardware need further checks.
+	- Mod FX uses its existing processor and native menu. Host audio comparisons cover six non-Grain types in fixed, serial, bypass and parallel paths; the parallel comparison differs by at most 32 Q31 units. Grain's extra reverb has a mono output; real AudioOutput tests cover disconnected, connected, muted and active-playback cable changes while preserving fixed/serial references. Device CPU checks remain.
+	- Reverb Send and Bus are available in the Audio editor. A Bus replaces the automatic track send; host audio checks cover unity equivalence, cable mute, unaffected dry and recorder signals, and routing fades. Editor-state and XML/JSON codec tests, ARM editor compilation and full layer replay pass. Physical controls, actual Song save/reload and target audio remain unchecked.
+	- Saturation, Filters and Bit Reduction are available as draft editor modules with native menus and codec support. Focused placement, connection, replacement and XML/JSON tests, the editor ARM object, real AudioOutput references and layer replay pass (`build/checks/fx-prefx-ui-*.log`, `build/checks/fx-prefx-codec.log`, `build/checks/fx-prefx-editor-test.log`). All three are included in the default layout. Physical interaction, actual Song save/reload, other filter modes, transition cases, target timing and call-chain stack remain unmeasured.
+	- The default editor layout now shows the existing stages and both reverb connections; untouched songs continue through the fixed path. Real Grain and Chorus host references confirm that moving a module from the untouched default leaves output, reverb and recorder samples unchanged (`build/checks/fx-default-chorus-move.log`). A muted Grain cable still takes a fade; codec, affected ARM objects and full layer replay pass. The routing and editor unit binary passes 23 tests and 266 checks (`build/checks/fx-full-default-units.log`); the complete firmware test suite, current build, additional settings and device tests remain open.
+	- Stutter uses the real processor and native menu. Host audio tests match the fixed path, exercise bypass and live rewires during capture, and preserve the legacy Stutter reference; ARM object checks and full layer replay pass.
+	- Uncommitted draft: page and cross-page selection, independent left/right audio connections, two-tap native EQ/Delay menus, module colors and compiler buffer reuse. Focused routing and editor tests pass; synthetic evaluation passes 502 graph/mute combinations for both original and revised compilers. This does not establish full-track audio equivalence or device memory savings.
+	- Guarded Apple Silicon references match the original for real EQ and Delay and, through the public AudioOutput entry, Looper monitoring with routing off and forced on, reverb, and normal/self-overdub recorder taps. The recorder is a host stand-in and the Clip is inactive; this is not sample playback, recorder storage, target-device proof, or full audio-path coverage. Codec, ARM object, executor and full Layerctl replay checks also pass.
+	- A repeatable host fixture now renders a manually prepared active Audio Clip through real VoiceSample, the sample reader and AudioOutput. Routing off and the forced canonical graph match the original source for output, reverb and recorder taps; the fixture does not test sample loading, looping, recorder storage or target behavior.
+	- Next: expand topology and effect-setting coverage, update and run the full unit suite, and integrate the remaining graph, processors and track owners. Run a current full build and obtain device checks. See the routing plan for resource ownership, host adaptations and measured memory concerns.
+- Active backlog: [DR1 detailed shaping](active/plan-57%20Drum%20synthesis%20engines.md) must retain the simple macros.
+  Shape controls remain in scratch pending the operator's live-edit versus next-hit choice and a safe state design. A
+  separate DR1 Color modulation-acceptance fix is in the drum layer with a host regression, ARM compilation and full
+  layer replay; it has not been tested on the device or included in a new full build.
+- Sound routing preparation: routing state supports a Sound-specific default and rejects per-voice saturation and filters in its post-mix graph; the editor state enforces the same restriction. The Sound renderer accepts an optional routing context and has an owner attachment path. The routing/editor suite passes 26 tests and 329 checks, affected ARM objects compile, and the Audio reference and layer replay pass (`build/checks/fx-sound-editor-domain-*.log`). Actual routed voices, reduction bypass, reverb, compressor and recorder behavior remain unverified.
+- Sound can hold, render and retire a routing owner, with Panic cleanup and guarded attachment. Its parser accepts one Sound-domain route and prepares an owner before attaching it; the default route allocates none. Custom routes are written with schema 4 requirements from Synth Outputs, Kit Sound Drums and individually saved rows; Song aggregates those Output requirements. Sound cloning now creates an independent route for the Kit-row clipboard. Owner preparation, codec, compatibility and copy tests, affected ARM objects and layer replay pass (`build/checks/fx-sound-loader-*.log`, `build/checks/fx-sound-save-*.log`, `build/checks/fx-sound-copy*.log`). Complete Song and preset save/reload, the actual clipboard interaction, UI creation, multi-owner feature-flag activation and real Sound playback remain open. AddressSanitizer process session `54692` was observed stuck in sanitizer startup before the test reached main; that is not evidence of a pass.
+- Routing Undo and the editor have draft Synth and Kit Sound paths. The editor uses the Sound FX menu and patched Sound parameter menus, and can prepare Sound Undo actions. A bounded selection check and retirement generation protect owner attachment during allocation. Undo pins the Sound owner and no longer traverses mutable Song or Kit lists; retired owners cannot be edited and remain allocated until history releases them. Focused owner and mock-consequence tests, ARM objects and layer replay pass (`build/checks/fx-undo-pin*.log`). Coordinated feature-flag transitions, Kit master-bus routing, actual action-logger and playback tests, retained-history resource costs and physical behavior remain open; this is not ready for a device build.
+- The feature-switch coordinator now prepares Audio and Sound owners together. Its production coordinator passes mixed-target host tests with mocks for failed preparation, population changes and rate changes (`build/checks/fx-global-transaction-host-final.log`); affected ARM objects and layer replay pass. A Sound-specific intrusive queue now schedules retired Delay buffers for control-side cleanup, with focused real-buffer, owner-retirement and re-entry tests (`build/checks/fx-sound-service-final.log`). Audio Output lifetime during yielding traversal, the unbounded interrupt-excluded commit, real playback and target timing remain device-build blockers.
+- Local builds exist for [record while auditioning](active/plan-58%20record%20while%20auditioning.md) and
+  [Audio track mode](active/plan-60%20audio%20track%20mode%20menu.md); both still need device validation.
+- The player-facing feature-guide audit and its layer messages were completed earlier; recheck current source and
+  documentation when changing a feature.
 
 > These records were moved from the Deluge learning owner. The checkout, build, and status details below describe that earlier work; verify the current layer definitions, checkout, and user direction before acting.
 
@@ -21,6 +105,16 @@ tags:
 Keep the official community firmware source locally available and add requested Keyboard View feedback, slicing affordances, and safe audio-stop controls without flashing, installing, or publishing it. Started [[2026-08-21]].
 
 ## Current State
+
+- Active: [extend effects routing to internal instrument tracks](active/plan-59%20modular%20effects%20routing.md).
+  `/root` owns integration. The earlier `/root/extension_design`, `/root/track_paths`, and `/root/track_persistence`
+  assignments are complete; their drafts and evidence have not established complete or safe integration.
+- Implemented: [Audio track mode menu](active/plan-60%20audio%20track%20mode%20menu.md); Release build and host mode
+  transition checks pass. Device checks remain.
+
+## Earlier results
+
+The entries below preserve earlier snapshots. They do not supersede the current work and checkout status above.
 
 - Completed: [audit layer dependencies](completed/plan-55%20Audit%20layer%20dependencies.md); the [audit](artifacts/layer-dependency-audit.md) records corrected edges, selective builds, and retained patch-context prerequisites.
 
@@ -82,7 +176,7 @@ Keep the official community firmware source locally available and add requested 
 - Result: P48 is software-complete as `nl/patch-kit-rows-02`, Jujutsu change `lrnvyroynrow`, commit `a09b3012`. Audio Sound Drums have 16 persistent CHOKE groups. Kit release runs only at resolved ordinary starts, sends exact tracked row MIDI note-offs without channel-wide CC123, resets row arp state, fast-releases voices, and preserves effects tails. Contextual Select exposes `Choke group` / `CHGP` and `G01` through `G16`. Group 2 through 16 data writes fail-closed schema 2 across Songs, Kit presets, and saved rows. Eight production-linked cases, four focused targets, all 23 configured host targets, formatting, 13 affected ARM objects, two final independent reviews, and the 492-step Release build passed. The build log and five artifact hashes are recorded in P48. No Git command, flash, installation, publication, or upstream submission occurred; physical behavior and real save/reload remain.
 - Result: The single combined Nix Release process for P42 and P43 ran from 02:08:18 through 02:09:50 PDT, exited zero after 228 steps, and was never restarted. `build/Release/deluge.bin` is 1,718,640 bytes with SHA-256 `808d2bdf8f4941bde4b826aef3e0895a1fc5d88d5c983cd3790661b4d9411af7`. The build log is `/private/tmp/deluge-p38-p39-release.log`. No firmware was flashed, installed, published, or submitted, and no Git command was used.
 - Result: P36 allocation-safe MIDI sustain is complete inside `nl/patch-midi-input-01`, Jujutsu change `xookvmtnplsp`, current commit `d194d533e392`. Its fixed 128-byte table covers every MIDI pitch without event-path allocation and preserves release velocity, same-note retrigger cancellation, recorded note-off timing, feature-disable release, and Stop/Panic cleanup. The first full build found an ambiguous helper namespace through `menus.cpp`; the namespace was narrowed and both affected objects compiled before the uninterrupted 117-step replacement build linked. Formatting and 14/14 configured host tests passed. `build/Release/deluge.bin` is 1,717,560 bytes with SHA-256 `4a325f672ca423a641a8e02ebf4b1f5384e83741f6b97e9e7fe469ff98e64939`; the build log is `/private/tmp/deluge-p36-release-20260825T023430-0700.log`. Physical sustain and cleanup confirmation remains.
-- Next action: Physically validate P48 independent groups, self-retrigger, held audition, arpeggiators, exact external MIDI note-off balance, OLED/7SEG navigation, effects tails, and Song/Kit/row save-reload. Also validate P45 with a Deluge and VCV Rack and the existing P44/P40/P42/P43/P36/P23/P34/P30/P41 device checks. Confirm the pedalboard plan's Delete Track scope before implementation. Keep P32, P33, and P35 in separate component bug revisions. Do not publish, flash, or use Git.
+- Earlier hardware follow-up: validate P48 independent groups, self-retrigger, held audition, arpeggiators, exact external MIDI note-off balance, OLED/7SEG navigation, effects tails, and Song/Kit/row save-reload. Also validate P45 with a Deluge and VCV Rack and the existing P44/P40/P42/P43/P36/P23/P34/P30/P41 device checks. Confirm the pedalboard plan's Delete Track scope before implementation. Keep P32, P33, and P35 in separate component bug revisions.
 
 ## Workers
 

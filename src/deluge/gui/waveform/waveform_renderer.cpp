@@ -86,6 +86,7 @@ void shiftColumns(WaveformRenderData& data, int32_t shift) {
 }
 
 } // namespace
+static_assert(Cluster::kSizeFAT16Max <= std::numeric_limits<int32_t>::max());
 
 // Returns false if had trouble loading some (will often not be all) Clusters, e.g. cos we're in the card routine
 bool WaveformRenderer::renderFullScreen(Sample* sample, uint64_t xScroll, uint64_t xZoom,
@@ -117,8 +118,9 @@ bool WaveformRenderer::renderAsSingleRow(Sample* sample, int64_t xScroll, uint64
 	int32_t xStartSource = xStart;
 	int32_t xEndSource = xEnd;
 	if (reversed) {
-		xStartSource = kDisplayWidth - 1 - xEnd;
-		xEndSource = kDisplayWidth - 1 - xStart;
+		const auto sourceRange = deluge::gui::waveform::reverseWaveformColumnRange(xStart, xEnd, kDisplayWidth);
+		xStartSource = sourceRange.start;
+		xEndSource = sourceRange.end;
 	}
 
 	// Don't block on the card here: song row view renders many of these at once, so loading every missing Cluster
@@ -280,6 +282,11 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 	releaseFinishedLoads();
 	int32_t load_instruction = wait_for_card ? CLUSTER_LOAD_IMMEDIATELY : CLUSTER_ENQUEUE;
 
+	if (xStart < 0 || xEnd < xStart || xEnd > kDisplayWidth || xZoomSamples == 0
+	    || xZoomSamples > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+		return false;
+	}
+
 	uint64_t numValidSamples;
 	int32_t endClusters;
 	if (recorder) {
@@ -291,7 +298,20 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 		endClusters = sample->getFirstClusterIndexWithNoAudioData();
 	}
 
-	uint64_t numValidBytes = numValidSamples * sample->byteDepth * sample->numChannels;
+	const uint32_t bytesPerSampleFrame = sample->byteDepth * sample->numChannels;
+	if (bytesPerSampleFrame == 0 || numValidSamples > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+		return false;
+	}
+	uint64_t numValidBytes = sample->audioDataLengthBytes;
+	if (recorder) {
+		if (numValidSamples > std::numeric_limits<uint64_t>::max() / bytesPerSampleFrame) {
+			return false;
+		}
+		numValidBytes = numValidSamples * bytesPerSampleFrame;
+	}
+	if (numValidBytes > std::numeric_limits<uint64_t>::max() - sample->audioDataStartPosBytes) {
+		return false;
+	}
 
 	bool length_changed = static_cast<int64_t>(numValidSamples) != data->num_samples;
 	if (recorder != nullptr) {
@@ -345,8 +365,21 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 
 		data->colStatus[col] = ColumnStatus::INVESTIGATED; // Default, which we may override below
 
-		int32_t colStartSample = xScrollSamples + col * xZoomSamples;
-		if (colStartSample >= numValidSamples) {
+		if (xZoomSamples > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(col + 1)) {
+			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
+			continue;
+		}
+		const uint64_t startOffset = static_cast<uint64_t>(col) * xZoomSamples;
+		const uint64_t endOffset = static_cast<uint64_t>(col + 1) * xZoomSamples;
+		const auto rawStart = deluge::gui::waveform::detail::addSampleOffset(xScrollSamples, startOffset);
+		const auto rawEnd = deluge::gui::waveform::detail::addSampleOffset(xScrollSamples, endOffset);
+		if (!rawStart.valid || !rawEnd.valid) {
+			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
+			continue;
+		}
+
+		int64_t colStartSample = rawStart.value;
+		if (colStartSample >= 0 && static_cast<uint64_t>(colStartSample) >= numValidSamples) {
 			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
 			continue;
 		}
@@ -354,10 +387,10 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 			colStartSample = 0;
 		}
 
-		int32_t colEndSample = xScrollSamples + (col + 1) * xZoomSamples;
+		int64_t colEndSample = rawEnd.value;
 
 		// If this column extends further right than the end of the waveform...
-		if (colEndSample >= numValidSamples) {
+		if (colEndSample >= 0 && static_cast<uint64_t>(colEndSample) >= numValidSamples) {
 
 			// If we're still recording, we'll just want to come back and render this one when the waveform has grown to
 			// cover this whole column
@@ -365,52 +398,60 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 				data->colStatus[col] = ColumnStatus::NOT_INVESTIGATED;
 				continue;
 			}
-			colEndSample = numValidSamples;
+			colEndSample = static_cast<int64_t>(numValidSamples);
 		}
 		else if (colEndSample < 0) {
 			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
 			continue;
 		}
 
-		// 64-bit so samples past 2 GB (colStartSample * frameSize) don't overflow.
-		int64_t colStartByte = static_cast<int64_t>(colStartSample) * sample->numChannels * sample->byteDepth
-		                       + sample->audioDataStartPosBytes;
-		int64_t colEndByte = static_cast<int64_t>(colEndSample) * sample->numChannels * sample->byteDepth
-		                     + sample->audioDataStartPosBytes;
+		const auto colStartByte = deluge::gui::waveform::waveformSampleBytePosition(colStartSample, bytesPerSampleFrame,
+		                                                                            sample->audioDataStartPosBytes);
+		const auto colEndByte = deluge::gui::waveform::waveformSampleBytePosition(colEndSample, bytesPerSampleFrame,
+		                                                                          sample->audioDataStartPosBytes);
+		if (!colStartByte.valid || !colEndByte.valid) {
+			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
+			continue;
+		}
 
-		int32_t colStartCluster = static_cast<int32_t>(colStartByte >> Cluster::size_magnitude);
-		int32_t colEndCluster = static_cast<int32_t>(colEndByte >> Cluster::size_magnitude);
+		const auto colStartCluster =
+		    deluge::gui::waveform::waveformClusterPosition(colStartByte.absoluteByte, Cluster::size_magnitude);
+		const auto colEndCluster =
+		    deluge::gui::waveform::waveformClusterPosition(colEndByte.absoluteByte, Cluster::size_magnitude);
+		if (!colStartCluster.valid || !colEndCluster.valid) {
+			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
+			continue;
+		}
 
-		int32_t clusterIndexToDo;
+		uint64_t clusterIndexToDoWide;
 		int32_t startByteWithinCluster;
 		int32_t endByteWithinCluster;
 
-		int32_t numClustersSpan = colEndCluster - colStartCluster;
+		const uint64_t numClustersSpan = colEndCluster.clusterIndex - colStartCluster.clusterIndex;
 
 		bool investigatingAWholeCluster = false;
+		bool alignStartToFrame = false;
 
 		// If both same cluster...
 		if (numClustersSpan == 0) {
-			clusterIndexToDo = colStartCluster;
-			startByteWithinCluster = static_cast<int32_t>(colStartByte & (Cluster::size - 1));
-			endByteWithinCluster = static_cast<int32_t>(colEndByte & (Cluster::size - 1));
+			clusterIndexToDoWide = colStartCluster.clusterIndex;
+			startByteWithinCluster = static_cast<int32_t>(colStartCluster.byteWithinCluster);
+			endByteWithinCluster = static_cast<int32_t>(colEndCluster.byteWithinCluster);
 		}
 
 		// Special case to make sure we get initial transient (we know there's more than 1 cluster)
-		else if (colStartSample == 0 && colStartByte < (Cluster::size >> 1)) {
-			clusterIndexToDo = colStartCluster;
-			startByteWithinCluster = static_cast<int32_t>(colStartByte & (Cluster::size - 1));
+		else if (colStartSample == 0 && colStartByte.absoluteByte < (Cluster::size >> 1)) {
+			clusterIndexToDoWide = colStartCluster.clusterIndex;
+			startByteWithinCluster = static_cast<int32_t>(colStartCluster.byteWithinCluster);
 			endByteWithinCluster = Cluster::size;
 			investigatingAWholeCluster = true;
 		}
 
 		// If 3 or more clusters, take 2nd one. TODO: have it take any one which has previously been fully investigated?
 		else if (numClustersSpan >= 2) {
-			clusterIndexToDo = colStartCluster + 1;
+			clusterIndexToDoWide = colStartCluster.clusterIndex + 1;
 
-			startByteWithinCluster =
-			    firstFrameOffset(clusterStart(clusterIndexToDo, Cluster::size_magnitude),
-			                     sample->audioDataStartPosBytes, sample->numChannels * sample->byteDepth);
+			alignStartToFrame = true;
 
 			endByteWithinCluster = Cluster::size;
 			investigatingAWholeCluster = true;
@@ -419,36 +460,40 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 		// If 2 cluster..
 		else if (numClustersSpan == 1) {
 
-			int32_t startByteWithinFirstCluster = static_cast<int32_t>(colStartByte & (Cluster::size - 1));
+			int32_t startByteWithinFirstCluster = static_cast<int32_t>(colStartCluster.byteWithinCluster);
 			int32_t bytesInFirstCluster = Cluster::size - startByteWithinFirstCluster;
 
-			int32_t bytesInSecondCluster = static_cast<int32_t>(colEndByte & (Cluster::size - 1));
+			int32_t bytesInSecondCluster = static_cast<int32_t>(colEndCluster.byteWithinCluster);
 
 			// If more in first cluster...
 			if (bytesInFirstCluster >= bytesInSecondCluster) {
-				clusterIndexToDo = colStartCluster;
+				clusterIndexToDoWide = colStartCluster.clusterIndex;
 				startByteWithinCluster = startByteWithinFirstCluster;
 				endByteWithinCluster = Cluster::size;
 			}
 
 			// Or if more in second cluster...
 			else {
-				clusterIndexToDo = colEndCluster;
+				clusterIndexToDoWide = colEndCluster.clusterIndex;
 
-				startByteWithinCluster =
-				    firstFrameOffset(clusterStart(clusterIndexToDo, Cluster::size_magnitude),
-				                     sample->audioDataStartPosBytes, sample->numChannels * sample->byteDepth);
+				alignStartToFrame = true;
 
 				endByteWithinCluster = bytesInSecondCluster;
 			}
 		}
 
-		if (clusterIndexToDo >= endClusters) { // Could this actually happen?
+		if (endClusters <= 0 || clusterIndexToDoWide >= static_cast<uint64_t>(endClusters)
+		    || clusterIndexToDoWide > static_cast<uint64_t>(std::numeric_limits<int32_t>::max())) {
 			data->colStatus[col] = ColumnStatus::BEYOND_WAVEFORM;
 			continue;
 		}
+		const int32_t clusterIndexToDo = static_cast<int32_t>(clusterIndexToDoWide);
+		if (alignStartToFrame) {
+			startByteWithinCluster = firstFrameOffset(clusterStart(clusterIndexToDo, Cluster::size_magnitude),
+			                                         sample->audioDataStartPosBytes, bytesPerSampleFrame);
+		}
 
-		else if (clusterIndexToDo == endClusters - 1) {
+		if (clusterIndexToDo == endClusters - 1) {
 
 			int32_t limit = lastClusterEnd(numValidBytes, sample->audioDataStartPosBytes, Cluster::size);
 

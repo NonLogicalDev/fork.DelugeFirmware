@@ -24,14 +24,24 @@ public:
 	WaveIndex(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
 	    : DrumWaveIndex(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_PUNCH) {}
 
+	std::string_view stackLabel() const {
+		if (!soundEditor.currentSound) return {};
+		auto type = soundEditor.currentSound->sources[source_id_].oscType;
+		if (type == OscType::JP_SUPERSAW) return "Detune";
+		if (type == OscType::SUPERSAW) return "Spread";
+		return {};
+	}
+	std::string_view getName() const override { return stackLabel().empty() ? DrumWaveIndex::getName() : stackLabel(); }
+	std::string_view getTitle() const override { return stackLabel().empty() ? DrumWaveIndex::getTitle() : stackLabel(); }
+
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		const auto sound = static_cast<Sound*>(modControllable);
 		auto& source = sound->sources[source_id_];
 		if (isDrumOsc(source.oscType)) {
 			return true;
 		}
-		return sound->getSynthMode() != SynthMode::FM && source.oscType == OscType::WAVETABLE
-		       && source.hasAtLeastOneAudioFileLoaded();
+		return sound->getSynthMode() != SynthMode::FM && (isSawStack(source.oscType)
+		       || (source.oscType == OscType::WAVETABLE && source.hasAtLeastOneAudioFileLoaded()));
 	}
 
 	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return SLIDER; }

@@ -56,7 +56,7 @@ public:
 		Sound* sound = static_cast<Sound*>(modControllable);
 		return sound->synthMode != SynthMode::FM && !isDrumOsc(sound->sources[0].oscType)
 		       && sound->sources[0].oscType != OscType::SAMPLE
-		       && sound->sources[1].oscType != OscType::SAMPLE;
+		       && sound->sources[1].oscType != OscType::SAMPLE && !isSawStack(sound->sources[1].oscType);
 	}
 
 	void getColumnLabel(StringBuf& label) override { label.append(l10n::get(l10n::String::STRING_FOR_SYNC)); }

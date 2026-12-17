@@ -16,6 +16,7 @@
  */
 #pragma once
 #include "definitions_cxx.hpp"
+#include "dsp/oscillators/supersaw.h"
 #include "gui/menu_item/osc/drum_control.h"
 #include "gui/menu_item/osc/drum_decay_value.h"
 #include "gui/menu_item/osc/pulse_width_value.h"
@@ -32,8 +33,17 @@ public:
 	PulseWidth(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
 	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DECAY) {}
 
+	bool controlsMix() const {
+		return soundEditor.currentSound && soundEditor.currentSound->sources[source_id_].oscType == OscType::JP_SUPERSAW;
+	}
+	bool controlsSaws() const {
+		return soundEditor.currentSound && soundEditor.currentSound->sources[source_id_].oscType == OscType::SUPERSAW;
+	}
+	std::string_view getName() const override { return controlsMix() ? "Mix" : controlsSaws() ? "Saws" : DrumControl::getName(); }
+	std::string_view getTitle() const override { return controlsMix() ? "Mix" : controlsSaws() ? "Saws" : DrumControl::getTitle(); }
+	int32_t getMinValue() const override { return controlsSaws() ? 1 : 0; }
 	int32_t getFinalValue() override { return rawValue_; }
-	[[nodiscard]] int32_t getMaxValue() const override { return 5000; }
+	[[nodiscard]] int32_t getMaxValue() const override { return controlsSaws() ? 7 : 5000; }
 
 	void readCurrentValue() override {
 		rawValue_ = soundEditor.currentParamManager->getPatchedParamSet()->getValue(getP());
@@ -44,7 +54,14 @@ public:
 		if (!offset) return;
 		const bool fine = Buttons::isButtonPressed(hid::button::SELECT_ENC);
 		if (fine) Buttons::selectButtonPressUsedUp = true;
-		const int32_t next = editingDrum() ? stepDrumDecay(rawValue_, offset, fine)
+		if (controlsSaws()) {
+			const int32_t count = std::clamp<int32_t>(getValue() + offset, 1, 7);
+			if (count == getValue()) return;
+			rawValue_ = dsp::Supersaw::widthForCount(count);
+			setValue(count);
+			return Number::selectEncoderAction(offset);
+		}
+		const int32_t next = (editingDrum() || controlsMix()) ? stepDrumDecay(rawValue_, offset, fine)
 		                                   : stepPulseWidth(rawValue_, offset, fine);
 		if (next == rawValue_) return;
 		rawValue_ = next;
@@ -52,7 +69,10 @@ public:
 		Number::selectEncoderAction(offset);
 	}
 
-	void getNotificationValue(StringBuf& value) override { value.appendFloat(getValue() / 100.f, 2, 2); }
+	void getNotificationValue(StringBuf& value) override {
+		if (controlsSaws()) value.appendInt(getValue());
+		else value.appendFloat(getValue() / 100.f, 2, 2);
+	}
 	void drawValue() override {
 		DEF_STACK_STRING_BUF(value, 12);
 		getNotificationValue(value);
@@ -81,7 +101,13 @@ public:
 	}
 
 	void renderInHorizontalMenu(const SlotPosition& slot) override {
-		if (editingDrum()) return drawSlider(slot);
+		if (controlsSaws()) {
+			DEF_STACK_STRING_BUF(value, 8);
+			getNotificationValue(value);
+			return OLED::main.drawStringCentered(value, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset,
+			                                    kTextSmallSpacingX, kTextSmallSizeY, slot.width);
+		}
+		if (editingDrum() || controlsMix()) return drawSlider(slot);
 		oled_canvas::Canvas& image = OLED::main;
 
 		const float norm = getValue() / 5000.0f;
@@ -107,7 +133,11 @@ public:
 
 private:
 	void updateDisplayValue() {
-		setValue(editingDrum() ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
+		if (controlsSaws()) {
+			setValue(dsp::Supersaw::numSawsFromPulseWidth(rawValue_));
+			return;
+		}
+		setValue((editingDrum() || controlsMix()) ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
 	}
 	int32_t rawValue_ = 0;
 };

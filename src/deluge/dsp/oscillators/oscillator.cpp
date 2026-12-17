@@ -29,7 +29,27 @@ Oscillator::renderOsc(OscType type, int32_t amplitude, int32_t* bufferStart, int
                       uint32_t phaseIncrement, uint32_t pulseWidth, uint32_t* startPhase, bool applyAmplitude,
                       int32_t amplitudeIncrement, bool doOscSync, uint32_t resetterPhase,
                       uint32_t resetterPhaseIncrement, uint32_t retriggerPhase, int32_t waveIndexIncrement,
-                      int sourceWaveIndexLastTime, WaveTable* waveTable) {
+                      int sourceWaveIndexLastTime, WaveTable* waveTable, SawStack* sawStack) {
+
+	// Both stacks render at quarter scale. Only the original Deluge variant uses polyBLEP.
+	if (isSawStack(type)) {
+		const int32_t index = sourceWaveIndexLastTime + waveIndexIncrement * numSamples;
+		int32_t* renderBuffer = applyAmplitude ? oscSyncRenderingBuffer : bufferStart;
+		if (type == OscType::JP_SUPERSAW) {
+			sawStack->renderJP(renderBuffer, numSamples, phaseIncrement, index, int32_t(pulseWidth), *startPhase);
+		}
+		else {
+			bool bandLimit = dsp::getTableNumber(phaseIncrement).first >= AudioEngine::cpuDireness + 6;
+			Supersaw::render(renderBuffer, numSamples, phaseIncrement, index, Supersaw::numSawsFromPulseWidth(pulseWidth),
+			                 *startPhase, sawStack->sides, bandLimit);
+		}
+		if (applyAmplitude) {
+			// Supersaw comes out at a quarter of a saw's level
+			applyAmplitudeVectorToBuffer(amplitude << 2, numSamples, amplitudeIncrement << 2, bufferStart,
+			                             oscSyncRenderingBuffer);
+		}
+		return;
+	}
 
 	// We save a decent bit of processing power by grabbing a local copy of the phase to work with, and just
 	// incrementing the startPhase once

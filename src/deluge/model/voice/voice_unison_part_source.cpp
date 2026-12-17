@@ -87,6 +87,11 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 	else {
 		if (oscRetriggerPhase != 0xFFFFFFFF) {
 			oscPos = getOscInitialPhaseForZero(source->oscType) + oscRetriggerPhase;
+			if (isSawStack(source->oscType)) {
+				sawStack = {};
+				if (source->oscType == OscType::JP_SUPERSAW) sawStack.sides.fill(oscPos);
+				else sawStack.sides = deluge::dsp::Supersaw::sidePhasesFrom(oscPos);
+			}
 		}
 	}
 

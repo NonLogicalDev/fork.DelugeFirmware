@@ -364,6 +364,8 @@ enum class OscType : uint8_t {
 	ANALOG_SQUARE,
 	SAW,
 	ANALOG_SAW_2,
+	SUPERSAW,
+	JP_SUPERSAW,
 	WAVETABLE,
 	SAMPLE,
 	DX7,
@@ -372,6 +374,10 @@ enum class OscType : uint8_t {
 	INPUT_STEREO,
 	DR1,
 };
+
+constexpr bool isSawStack(OscType type) {
+	return type == OscType::SUPERSAW || type == OscType::JP_SUPERSAW;
+}
 
 constexpr bool isDrumOsc(OscType type) {
 	return type == OscType::DR1;

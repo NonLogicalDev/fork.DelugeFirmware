@@ -2307,7 +2307,7 @@ bool Sound::isNoiseActiveEver(ParamManagerForTimeline* paramManager) {
 }
 
 bool Sound::renderingOscillatorSyncCurrently(ParamManagerForTimeline* paramManager) {
-	if (!oscillatorSync) {
+	if (!oscillatorSync || isSawStack(sources[1].oscType)) {
 		return false;
 	}
 	if (synthMode == SynthMode::FM) {
@@ -2318,7 +2318,7 @@ bool Sound::renderingOscillatorSyncCurrently(ParamManagerForTimeline* paramManag
 }
 
 bool Sound::renderingOscillatorSyncEver(ParamManager* paramManager) {
-	if (!oscillatorSync) {
+	if (!oscillatorSync || isSawStack(sources[1].oscType)) {
 		return false;
 	}
 	if (synthMode == SynthMode::FM) {

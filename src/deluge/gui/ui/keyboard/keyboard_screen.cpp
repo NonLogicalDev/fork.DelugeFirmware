@@ -360,7 +360,7 @@ void KeyboardScreen::updateActiveNotes() {
 			enterUIMode(UI_MODE_AUDITIONING);
 
 			// Begin resampling - yup this is even allowed if we're in the card routine!
-			if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
+			if (Buttons::isButtonPressed(deluge::hid::button::RECORD) && !Buttons::recordButtonPressUsedUp
 			    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
 				audioRecorder.beginOutputRecording();
 				Buttons::recordButtonPressUsedUp = true;
@@ -396,9 +396,8 @@ void KeyboardScreen::updateActiveNotes() {
 				    newNote, modelStackWithTimelineCounter, action, &scaleAltered);
 				NoteRow* thisNoteRow = modelStackWithNoteRow->getNoteRowAllowNull();
 				if (thisNoteRow) {
-					getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRow,
-					                                         currentNotesState.notes[idx].velocity);
-					noteOnRecorded = true;
+					noteOnRecorded = getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRow,
+					                                                          currentNotesState.notes[idx].velocity);
 
 					// If this caused the scale to change, update scroll
 					if (action && scaleAltered) {
@@ -517,6 +516,62 @@ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrumen
 		    getCurrentInstrumentClip()->getNoteRowForYNote(note, modelStackWithTimelineCounter);
 		if (modelStackWithNoteRow->getNoteRowAllowNull()) {
 			getCurrentInstrumentClip()->recordNoteOff(modelStackWithNoteRow);
+		}
+	}
+}
+
+// Record held notes without replaying their audition note-on or note-off.
+void KeyboardScreen::updateHeldNoteRecording(bool starting) {
+	auto* clip = getCurrentInstrumentClip();
+	char memory[MODEL_STACK_MAX_SIZE];
+	auto* timeline = setupModelStackWithSong(memory, currentSong)->addTimelineCounter(clip);
+	for (const auto& note : currentNotesState) {
+		const size_t slot = note.note;
+		if (!noteRecordingLifecycle_.needsRecordingBoundary(slot, starting)) {
+			continue;
+		}
+		ModelStackWithNoteRow* row = nullptr;
+		if (clip->output->type == OutputType::KIT) {
+			const int32_t index = note.note;
+			if (index >= clip->noteRows.getNumElements()) {
+				if (!starting)
+					noteRecordingLifecycle_.clearRecordedNoteOn(slot);
+				continue;
+			}
+			auto* drumRow = clip->noteRows.getElement(index);
+			if (starting && !drumRow->drum) {
+				continue;
+			}
+			row = timeline->addNoteRow(clip->getNoteRowId(drumRow, index), drumRow);
+		}
+		else if (starting) {
+			Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+			bool scaleAltered = false;
+			row = clip->getOrCreateNoteRowForYNote(note.note, timeline, action, &scaleAltered);
+			if (action && scaleAltered) {
+				action->updateYScrollClipViewAfter();
+			}
+		}
+		else {
+			int32_t index = 0;
+			auto* existing = clip->getNoteRowForYNote(note.note, &index);
+			if (existing) {
+				row = timeline->addNoteRow(clip->getNoteRowId(existing, index), existing);
+			}
+		}
+		if (!row || !row->getNoteRowAllowNull()) {
+			if (!starting) {
+				noteRecordingLifecycle_.clearRecordedNoteOn(slot);
+			}
+			continue;
+		}
+		if (starting) {
+			bool recorded = clip->recordNoteOn(row, note.velocity);
+			noteRecordingLifecycle_.noteOnRecordingResult(slot, recorded);
+		}
+		else {
+			clip->recordNoteOff(row);
+			noteRecordingLifecycle_.clearRecordedNoteOn(slot);
 		}
 	}
 }

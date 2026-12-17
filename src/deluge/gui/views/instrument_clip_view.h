@@ -78,6 +78,7 @@ public:
 	bool opened() override;
 	void focusRegained() override;
 	void displayOrLanguageChanged() override;
+	void updateHeldNoteRecording(bool starting);
 
 	// BUTTON ACTION button press / release handling
 

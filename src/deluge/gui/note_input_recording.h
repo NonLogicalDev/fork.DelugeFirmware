@@ -67,6 +67,10 @@ public:
 	[[nodiscard]] bool isActive(size_t slot) const { return active_.test(slot); }
 	[[nodiscard]] bool isPreviewOnly(size_t slot) const { return previewOnly_.test(slot); }
 	[[nodiscard]] bool hasRecordedNoteOn(size_t slot) const { return recordedNoteOn_.test(slot); }
+	[[nodiscard]] bool needsRecordingBoundary(size_t slot, bool starting) const {
+		return active_.test(slot) && !previewOnly_.test(slot) && recordedNoteOn_.test(slot) != starting;
+	}
+	void clearRecordedNoteOn(size_t slot) { recordedNoteOn_.reset(slot); }
 
 private:
 	std::bitset<SlotCount> active_;

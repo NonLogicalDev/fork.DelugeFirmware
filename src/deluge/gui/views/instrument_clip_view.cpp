@@ -857,7 +857,8 @@ doCancelPopup:
 								return ActionResult::DEALT_WITH;
 							}
 							// Never change the row order without a matching reversible action.
-							void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
+							void* memory =
+							    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowReorder));
 							if (!memory) {
 								display->displayError(Error::INSUFFICIENT_RAM);
 								return ActionResult::DEALT_WITH;
@@ -865,7 +866,8 @@ doCancelPopup:
 							// Releasing recorded auditions may append note-off actions. Do that first so
 							// the reorder remains the newest action and one Undo reverses the move.
 							cancelAllAuditioning();
-							Action* action = actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
+							Action* action =
+							    actionLogger.getNewAction(ActionType::NOTEROW_REORDER, ActionAddition::NOT_ALLOWED);
 							if (!action) {
 								delugeDealloc(memory);
 								display->displayPopup("Can't reorder");
@@ -5598,6 +5600,37 @@ void InstrumentClipView::setSelectedDrum(Drum* drum, bool shouldRedrawStuff, Kit
 	}
 }
 
+void InstrumentClipView::updateHeldNoteRecording(bool starting) {
+	auto* clip = getCurrentInstrumentClip();
+	auto* instrument = getCurrentInstrument();
+	char memory[MODEL_STACK_MAX_SIZE];
+	auto* timeline = setupModelStackWithSong(memory, currentSong)->addTimelineCounter(clip);
+	for (int32_t y = 0; y < kDisplayHeight; ++y) {
+		if (!auditionRecordingLifecycle_.needsRecordingBoundary(y, starting)) {
+			continue;
+		}
+		int32_t index = 0;
+		auto* existing = clip->getNoteRowOnScreen(y, currentSong, &index);
+		auto* row = timeline->addNoteRow(existing ? clip->getNoteRowId(existing, index) : 0, existing);
+		if (starting) {
+			if (lastAuditionedVelocityOnScreen[y] == 255) {
+				continue; // This pad was held silently, not auditioned.
+			}
+			if (instrument->type == OutputType::KIT && (!row->getNoteRowAllowNull() || !row->getNoteRow()->drum)) {
+				continue;
+			}
+			bool recorded = recordNoteOn(lastAuditionedVelocityOnScreen[y], y, instrument, timeline, row);
+			auditionRecordingLifecycle_.noteOnRecordingResult(y, recorded);
+		}
+		else {
+			if (row->getNoteRowAllowNull()) {
+				clip->recordNoteOff(row);
+			}
+			auditionRecordingLifecycle_.clearRecordedNoteOn(y);
+		}
+	}
+}
+
 ActionResult InstrumentClipView::auditionPadAction(int32_t velocity, int32_t yDisplay, bool shiftButtonDown,
                                                    deluge::gui::note_input::RecordingTransition recordingTransition,
                                                    bool* noteOnRecorded) {
@@ -5841,13 +5874,13 @@ bool InstrumentClipView::recordNoteOn(int32_t velocity, int32_t yDisplay, Instru
 	}
 
 	if (modelStackWithNoteRowOnCurrentClip->getNoteRowAllowNull()) {
-		getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRowOnCurrentClip, (velocity == USE_DEFAULT_VELOCITY)
-		                                                                                 ? instrument->defaultVelocity
-		                                                                                 : velocity);
+		bool recorded = getCurrentInstrumentClip()->recordNoteOn(
+		    modelStackWithNoteRowOnCurrentClip,
+		    (velocity == USE_DEFAULT_VELOCITY) ? instrument->defaultVelocity : velocity);
 		if (!(currentUIMode & UI_MODE_HORIZONTAL_SCROLL)) { // What about zoom too?
 			uiNeedsRendering(getRootUI(), 1 << yDisplay, 0);
 		}
-		return true;
+		return recorded;
 	}
 	return false;
 }
@@ -5977,7 +6010,7 @@ bool InstrumentClipView::startAuditioningRow(int32_t velocity, int32_t yDisplay,
 	}
 
 	// Begin resampling / output-recording
-	if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
+	if (Buttons::isButtonPressed(deluge::hid::button::RECORD) && !Buttons::recordButtonPressUsedUp
 	    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
 		audioRecorder.beginOutputRecording();
 		Buttons::recordButtonPressUsedUp = true;

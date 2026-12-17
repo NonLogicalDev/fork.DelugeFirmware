@@ -19,15 +19,19 @@
 #include "definitions_cxx.hpp"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/audio_recorder.h"
+#include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_song_ui.h"
 #include "gui/ui/scale_menu.h"
 #include "gui/ui/ui.h"
 #include "gui/ui_timer_manager.h"
 #include "gui/views/arranger_view.h"
+#include "gui/views/instrument_clip_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
+#include "model/clip/instrument_clip.h"
 #include "model/mod_controllable/mod_controllable.h"
 #include "model/settings/runtime_feature_settings.h"
+#include "model/song/song.h"
 #include "playback/mode/playback_mode.h"
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
@@ -146,6 +150,36 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	if (b == SHIFT && on && panicAfterCardRoutine) {
 		panicAfterCardRoutine = false;
 		triggerShiftPanic();
+		return ActionResult::DEALT_WITH;
+	}
+
+	// Claim a plain Record press before a held Kit audition pad can open the drum creator.
+	// Shift + Record and stopped-transport gestures keep their existing meaning.
+	if (b == RECORD && on && !isShiftButtonPressed() && playbackHandler.isEitherClockActive()
+	    && !playbackHandler.ticksLeftInCountIn && audioRecorder.recordingSource == AudioInputChannel::NONE
+	    && (getCurrentUI() == &keyboardScreen || getCurrentUI() == &instrumentClipView)
+	    && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_AUDITIONING) && currentSong && getCurrentClip()
+	    && getCurrentClip()->type == ClipType::INSTRUMENT && getCurrentClip()->armedForRecording
+	    && currentSong->isClipActive(getCurrentClip()) && getCurrentClip()->isActiveOnOutput()
+	    && (playbackHandler.recording == RecordingMode::OFF || playbackHandler.recording == RecordingMode::NORMAL)) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		const bool starting = playbackHandler.recording == RecordingMode::OFF;
+		if (!starting) {
+			if (getCurrentUI() == &keyboardScreen)
+				keyboardScreen.updateHeldNoteRecording(false);
+			else
+				instrumentClipView.updateHeldNoteRecording(false);
+		}
+		playbackHandler.recordButtonPressed();
+		if (starting && playbackHandler.recording == RecordingMode::NORMAL) {
+			if (getCurrentUI() == &keyboardScreen)
+				keyboardScreen.updateHeldNoteRecording(true);
+			else
+				instrumentClipView.updateHeldNoteRecording(true);
+		}
+		recordButtonPressUsedUp = true;
 		return ActionResult::DEALT_WITH;
 	}
 

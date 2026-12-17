@@ -4811,7 +4811,7 @@ ModelStackWithNoteRow* InstrumentClip::duplicateModelStackForClipBeingRecordedFr
 
 extern int16_t zeroMPEValues[kNumExpressionDimensions];
 
-void InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0,
+bool InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t velocity, bool forcePos0,
                                   int16_t const* mpeValuesOrNull, int32_t fromMIDIChannel) {
 
 	NoteRow* noteRow = modelStack->getNoteRow();
@@ -4952,6 +4952,7 @@ doNormal: // Wrap it back to the start.
 	// previous Clip-lengthening that took place.
 
 	int32_t distanceToNextNote;
+	const int32_t noteCountBefore = noteRow->notes.getNumElements();
 
 	// Add the actual note
 	if (reversed) {
@@ -4968,9 +4969,10 @@ doNormal: // Wrap it back to the start.
 		    noteRow->attemptNoteAdd(quantizedPos, 1, velocity, probability, iterance, fill, modelStack, nullptr);
 	}
 
+	const bool insertedNote = noteRow->notes.getNumElements() > noteCountBefore;
 	// If that didn't work, get out - but not in the special case for linear recording, discussed below.
 	if (!distanceToNextNote && quantizedPos < effectiveLength) {
-		return;
+		return insertedNote;
 	}
 
 	// If we're doing MPE, we'll want to place a node here at the Note's start, so it's got the correct stuff
@@ -4990,7 +4992,7 @@ doNormal: // Wrap it back to the start.
 	ParamCollectionSummary* mpeParamsSummary = noteRow->paramManager.getExpressionParamSetSummary();
 	ExpressionParamSet* mpeParams = (ExpressionParamSet*)mpeParamsSummary->paramCollection;
 	if (!mpeParams) {
-		return;
+		return insertedNote;
 	}
 
 	int32_t posAtWhichClipWillCut = modelStack->getPosAtWhichPlaybackWillCut();
@@ -5056,6 +5058,7 @@ doHomogenize:
 		// TODO: and to make it perfect, we'd also want to ignore any further nodes between now and the start of the
 		// region. Or, could probably get away with just deleting them.
 	}
+	return insertedNote;
 }
 
 void InstrumentClip::recordNoteOff(ModelStackWithNoteRow* modelStack, int32_t velocity) {

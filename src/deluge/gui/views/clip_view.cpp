@@ -39,6 +39,7 @@
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/stem_export/stem_export.h"
+#include <algorithm>
 
 namespace ruler = deluge::gui::views::clip_progress_ruler;
 
@@ -146,6 +147,7 @@ void ClipView::focusRegained() {
 	exitedShortcutOverview = false;
 	// Browsers can draw directly onto the pad image, even without a waveform preview.
 	uiNeedsRendering(this);
+	currentSong->xScroll[NAVIGATION_CLIP] = std::max(currentSong->xScroll[NAVIGATION_CLIP], getMinXScroll());
 	invalidateClipProgressRuler();
 }
 

@@ -1,5 +1,12 @@
 # Deluge Community Firmware
 
+## About this fork
+
+This branch contains the projected firmware source. See the [feature guides](docs/features/README.md) for controls,
+[DEVIATIONS.md](DEVIATIONS.md) for behavior contracts, and the
+[layerctl branch](https://github.com/NonLogicalDev/fork.DelugeFirmware/tree/layerctl) for development, layers,
+feature history, and plans.
+
 ## Dear Deluge owners
 If you want to start using the community firmware please visit https://delugecommunity.com/ for all relevant details.
 

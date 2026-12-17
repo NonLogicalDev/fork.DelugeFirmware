@@ -15,22 +15,20 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include "gui/menu_item/formatted_title.h"
-#include "gui/menu_item/source/patched_param.h"
+#include "gui/menu_item/osc/drum_control.h"
 #include "processing/sound/sound.h"
 
 namespace deluge::gui::menu_item::osc::source {
-class Feedback final : public menu_item::source::PatchedParam, public FormattedTitle {
+class Feedback final : public DrumControl {
 public:
 	Feedback(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
-	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
-
-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DRUM_COLOR) {}
 	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return BAR; }
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return (sound->getSynthMode() == SynthMode::FM || sound->sources[source_id_].oscType == OscType::DX7);
+		const auto type = sound->sources[source_id_].oscType;
+		return sound->getSynthMode() == SynthMode::FM || type == OscType::DX7 || isDrumOsc(type);
 	}
 };
 

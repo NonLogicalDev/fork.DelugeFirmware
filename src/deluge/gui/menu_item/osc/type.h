@@ -29,6 +29,8 @@
 #include <hid/display/oled.h>
 
 extern gui::menu_item::Submenu dxMenu;
+#include "gui/menu_item/horizontal_menu.h"
+extern gui::menu_item::HorizontalMenu drumMenu;
 
 namespace deluge::gui::menu_item::osc {
 class Type final : public Selection, public FormattedTitle {
@@ -39,8 +41,21 @@ public:
 
 	bool mayUseDx() const { return sourceId_ == 0; }
 
+	bool mayUseDrums() const {
+		return sourceId_ == 0 && soundEditor.currentSound->getSynthMode() == SynthMode::SUBTRACTIVE;
+	}
+
+	// Place drums before the variable-length input list so unplugging a cable
+	// never changes the selected drum's index. Persisted enum values stay fixed.
+	static constexpr int32_t firstInput = static_cast<int32_t>(OscType::INPUT_L);
+	static constexpr int32_t firstDrum = static_cast<int32_t>(OscType::DR1);
+	static constexpr int32_t drumCount = 1;
+
 	void readCurrentValue() override {
 		int32_t rawVal = static_cast<int32_t>(soundEditor.currentSound->sources[sourceId_].oscType);
+		if (mayUseDrums() && rawVal >= firstInput) {
+			rawVal = rawVal >= firstDrum ? firstInput : rawVal + drumCount;
+		}
 		if (!mayUseDx() && rawVal > static_cast<int32_t>(OscType::DX7)) {
 			rawVal -= 1;
 		}
@@ -49,6 +64,11 @@ public:
 	void writeCurrentValue() override {
 		OscType oldValue = soundEditor.currentSound->sources[sourceId_].oscType;
 		auto newValue = getValue<OscType>();
+		if (mayUseDrums() && getValue() >= firstInput) {
+			const int32_t offset = getValue() - firstInput;
+			newValue = offset == 0 ? OscType::DR1
+			                       : static_cast<OscType>(getValue() - drumCount);
+		}
 		if (!mayUseDx() && static_cast<int32_t>(newValue) >= static_cast<int32_t>(OscType::DX7)) {
 			newValue = static_cast<OscType>(static_cast<int32_t>(newValue) + 1);
 		}
@@ -64,13 +84,14 @@ public:
 		    OscType::WAVETABLE,
 		};
 
-		if (util::one_of(oldValue, needs_unassignment) || util::one_of(newValue, needs_unassignment)) {
+		if (isDrumOsc(oldValue) || isDrumOsc(newValue) || util::one_of(oldValue, needs_unassignment)
+		    || util::one_of(newValue, needs_unassignment)) {
 			soundEditor.currentSound->killAllVoices();
 		}
 
 		soundEditor.currentSound->sources[sourceId_].setOscType(newValue);
 
-		if (oldValue == OscType::SQUARE || newValue == OscType::SQUARE) {
+		if (oldValue == OscType::SQUARE || newValue == OscType::SQUARE || isDrumOsc(oldValue) != isDrumOsc(newValue)) {
 			soundEditor.currentSound->setupPatchingForAllParamManagers(currentSong);
 		}
 	}
@@ -100,6 +121,10 @@ public:
 			options.emplace_back(l10n::getView(STRING_FOR_DX7));
 		}
 
+		if (mayUseDrums()) {
+			options.emplace_back(l10n::getView(STRING_FOR_DRUM_DR1));
+		}
+
 		if (AudioEngine::micPluggedIn || AudioEngine::lineInPluggedIn) {
 			options.emplace_back(l10n::getView(STRING_FOR_INPUT_LEFT));
 			options.emplace_back(l10n::getView(STRING_FOR_INPUT_RIGHT));
@@ -118,6 +143,9 @@ public:
 	}
 
 	MenuItem* selectButtonPress() override {
+		if (isDrumOsc(soundEditor.currentSound->sources[sourceId_].oscType)) {
+			return &drumMenu;
+		}
 		if (soundEditor.currentSound->sources[sourceId_].oscType != OscType::DX7) {
 			return nullptr;
 		}
@@ -130,8 +158,8 @@ public:
 		oled_canvas::Canvas& image = OLED::main;
 
 		const OscType osc_type = soundEditor.currentSound->sources[sourceId_].oscType;
-		if (osc_type == OscType::DX7) {
-			const auto option = getOptions(OptType::FULL)[getValue()].data();
+		if (osc_type == OscType::DX7 || isDrumOsc(osc_type)) {
+			const auto option = getOptions(OptType::SHORT)[getValue()].data();
 			return image.drawStringCentered(option, slot.start_x, slot.start_y + kHorizontalMenuSlotYOffset + 5,
 			                                kTextTitleSpacingX, kTextTitleSizeY, slot.width);
 		}

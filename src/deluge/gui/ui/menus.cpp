@@ -66,6 +66,7 @@
 #include "gui/menu_item/dx/engine_select.h"
 #include "gui/menu_item/dx/global_params.h"
 #include "gui/menu_item/edit_name.h"
+#include "gui/menu_item/osc/drum_model.h"
 #include "gui/menu_item/envelope/envelope_menu.h"
 #include "gui/menu_item/envelope/segment.h"
 #include "gui/menu_item/eq/eq_menu.h"
@@ -1473,6 +1474,21 @@ PLACE_SDRAM_DATA std::array<MenuItem*, 3> dxMenuItems = {
     &dxEngineSelect,
 };
 PLACE_SDRAM_BSS menu_item::Submenu dxMenu{STRING_FOR_DX_1, dxMenuItems};
+
+PLACE_SDRAM_BSS osc::DrumModel drumModelMenu{STRING_FOR_MODEL};
+PLACE_SDRAM_BSS osc::DrumDetail kickallTimeMenu{params::UNPATCHED_DR1_KICKALL_TIME, "Time"};
+PLACE_SDRAM_BSS osc::DrumDetail accentMenuDR1{params::UNPATCHED_DR1_ACCENT, "Accent"};
+PLACE_SDRAM_BSS osc::DrumDetail strikeTimeMenuDR1{params::UNPATCHED_DR1_STRIKE_TIME, "Strike Time"};
+PLACE_SDRAM_BSS osc::DrumPitch kickallTuneMenu{params::UNPATCHED_DR1_KICKALL_TUNE, "Tune Hz"};
+PLACE_SDRAM_BSS osc::DrumPitch drumFrequencyMenu{params::UNPATCHED_DR1_FREQUENCY, "Freq st"};
+PLACE_SDRAM_BSS osc::DrumInit drumInitMenu{};
+PLACE_SDRAM_DATA std::array<MenuItem*, 12> drumMenuItems = {
+    &drumModelMenu, &source0VolumeMenu, &source0TransposeMenu, &drumInitMenu,
+    &kickallTuneMenu, &drumFrequencyMenu,
+    &osc0PulseWidthMenu, &source0WaveIndexMenu, &source0FeedbackMenu, &kickallTimeMenu,
+    &accentMenuDR1, &strikeTimeMenuDR1,
+};
+PLACE_SDRAM_BSS menu_item::HorizontalMenu drumMenu{STRING_FOR_DRUM_DR1, drumMenuItems};
 
 // Not FM
 PLACE_SDRAM_BSS MasterTranspose masterTransposeMenu{STRING_FOR_MASTER_TRANSPOSE, STRING_FOR_MASTER_TRAN_MENU_TITLE};

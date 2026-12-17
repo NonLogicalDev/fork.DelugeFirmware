@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "dsp/drum_engine.h"
 #include "model/voice/voice_unison_part_source.h"
 
 struct VoiceUnisonPart {
@@ -25,4 +26,5 @@ struct VoiceUnisonPart {
 	uint32_t modulatorPhaseIncrement[kNumModulators];
 	int32_t modulatorFeedback[kNumModulators];
 	VoiceUnisonPartSource sources[kNumSources];
+	DrumEngine drum{}; // DR1 is available only on Oscillator 1.
 };

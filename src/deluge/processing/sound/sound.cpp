@@ -17,6 +17,7 @@
 
 #include "processing/sound/sound.h"
 #include "definitions_cxx.hpp"
+#include "dsp/drum_engine.h"
 #include "dsp/dx/engine.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
@@ -44,6 +45,8 @@
 #include "modulation/arpeggiator.h"
 #include "modulation/envelope.h"
 #include "modulation/params/param.h"
+#include "modulation/params/drum_params.h"
+#include "gui/menu_item/value_scaling.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/params/param_set.h"
 #include "modulation/patch/patch_cable_set.h"
@@ -133,6 +136,9 @@ void Sound::initParams(ParamManager* paramManager) {
 	ModControllableAudio::initParams(paramManager);
 
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();
+	for (const auto& detail : params::drumParameters) {
+		unpatchedParams->params[detail.id].setCurrentValueBasicForSetup(computeFinalValueForStandardMenuItem(detail.initial));
+	}
 	unpatchedParams->kind = params::Kind::UNPATCHED_SOUND;
 
 	unpatchedParams->params[params::UNPATCHED_PORTAMENTO].setCurrentValueBasicForSetup(-2147483648);
@@ -1429,6 +1435,10 @@ PatchCableAcceptance Sound::maySourcePatchToParam(PatchSource s, uint8_t p, Para
 
 	case params::LOCAL_CARRIER_0_FEEDBACK:
 		if (synthMode != SynthMode::FM) {
+			if (synthMode == SynthMode::SUBTRACTIVE && isDrumOsc(sources[0].oscType)) {
+				return isSourceActiveEver(0, paramManager) ? PatchCableAcceptance::ALLOWED
+				                                           : PatchCableAcceptance::EDITABLE;
+			}
 			return PatchCableAcceptance::DISALLOWED;
 		}
 		return (isSourceActiveEver(0, paramManager)
@@ -3407,9 +3417,26 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 
 	char const* tagName;
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
+		// Older DR1 presets stored integer controls on Oscillator 1.
+		if (s == 0 && (!strncmp(tagName, "drum", 4) || !strcmp(tagName, "kickallTime"))) {
+			auto* detail = std::ranges::find(params::drumParameters, std::string_view(tagName),
+			                                 [](const auto& d) { return std::string_view(d.tag); });
+			if (detail != std::end(params::drumParameters)) {
+				ENSURE_PARAM_MANAGER_EXISTS
+				int value = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 0, 50);
+				unpatchedParams->params[detail->id].setCurrentValueBasicForSetup(computeFinalValueForStandardMenuItem(value));
+				reader.exitTag(detail->tag);
+				continue;
+			}
+		}
 		if (!strcmp(tagName, "type")) {
 			source->setOscType(stringToOscType(reader.readTagOrAttributeValue()));
 			reader.exitTag("type");
+		}
+		else if (!strcmp(tagName, "drumModel")) {
+			int32_t model = reader.readTagOrAttributeValueInt();
+			source->drumModel = model >= 0 && model < static_cast<int32_t>(DrumEngine::Model::Count) ? model : 0;
+			reader.exitTag("drumModel");
 		}
 		else if (!strcmp(tagName, "phaseWidth")) {
 			ENSURE_PARAM_MANAGER_EXISTS
@@ -3684,6 +3711,9 @@ void Sound::writeSourceToFile(Serializer& writer, int32_t s, char const* tagName
 
 	if (synthMode != SynthMode::FM) {
 		writer.writeAttribute("type", oscTypeToString(source->oscType));
+		if (source->oscType == OscType::DR1) {
+			writer.writeAttribute("drumModel", source->drumModel);
+		}
 	}
 
 	// If (multi)sample...
@@ -3832,6 +3862,13 @@ bool Sound::readParamTagFromFile(Deserializer& reader, char const* tagName, Para
 	ParamCollectionSummary* patchedParamsSummary = paramManager->getPatchedParamSetSummary();
 	PatchedParamSet* patchedParams = (PatchedParamSet*)patchedParamsSummary->paramCollection;
 
+	for (const auto& detail : params::drumParameters) {
+		if (!strcmp(tagName, detail.tag)) {
+			unpatchedParams->readParam(reader, unpatchedParamsSummary, detail.id, readAutomationUpToPos);
+			reader.exitTag(detail.tag);
+			return true;
+		}
+	}
 	if (!strcmp(tagName, "portamento")) {
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_PORTAMENTO, readAutomationUpToPos);
 		reader.exitTag("portamento");
@@ -4113,6 +4150,12 @@ bool Sound::readParamTagFromFile(Deserializer& reader, char const* tagName, Para
 }
 
 void Sound::writeParamsToFile(Serializer& writer, ParamManager* paramManager, bool writeAutomation) {
+	for (const auto& detail : params::drumParameters) {
+		auto* set = paramManager->getUnpatchedParamSet();
+		if (set->params[detail.id].containsSomething(computeFinalValueForStandardMenuItem(detail.initial))) {
+			set->writeParamAsAttribute(writer, detail.tag, detail.id, writeAutomation);
+		}
+	}
 
 	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
 	UnpatchedParamSet* unpatchedParams = paramManager->getUnpatchedParamSet();

@@ -16,9 +16,9 @@
  */
 #pragma once
 #include "definitions_cxx.hpp"
-#include "gui/menu_item/formatted_title.h"
+#include "gui/menu_item/osc/drum_control.h"
+#include "gui/menu_item/osc/drum_decay_value.h"
 #include "gui/menu_item/osc/pulse_width_value.h"
-#include "gui/menu_item/source/patched_param.h"
 #include "modulation/params/param_set.h"
 #include "processing/sound/sound.h"
 #include "hid/buttons.h"
@@ -27,12 +27,10 @@
 #include <cstdint>
 
 namespace deluge::gui::menu_item::osc {
-class PulseWidth final : public source::PatchedParam, public FormattedTitle {
+class PulseWidth final : public DrumControl {
 public:
 	PulseWidth(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
-	    : PatchedParam(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
-
-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+	    : DrumControl(name, title_format_str, newP, source_id, l10n::String::STRING_FOR_DECAY) {}
 
 	int32_t getFinalValue() override { return rawValue_; }
 	[[nodiscard]] int32_t getMaxValue() const override { return 5000; }
@@ -46,7 +44,8 @@ public:
 		if (!offset) return;
 		const bool fine = Buttons::isButtonPressed(hid::button::SELECT_ENC);
 		if (fine) Buttons::selectButtonPressUsedUp = true;
-		const int32_t next = stepPulseWidth(rawValue_, offset, fine);
+		const int32_t next = editingDrum() ? stepDrumDecay(rawValue_, offset, fine)
+		                                   : stepPulseWidth(rawValue_, offset, fine);
 		if (next == rawValue_) return;
 		rawValue_ = next;
 		updateDisplayValue();
@@ -82,6 +81,7 @@ public:
 	}
 
 	void renderInHorizontalMenu(const SlotPosition& slot) override {
+		if (editingDrum()) return drawSlider(slot);
 		oled_canvas::Canvas& image = OLED::main;
 
 		const float norm = getValue() / 5000.0f;
@@ -107,7 +107,7 @@ public:
 
 private:
 	void updateDisplayValue() {
-		setValue(pulseWidthHundredths(rawValue_));
+		setValue(editingDrum() ? drumDecayHundredths(rawValue_) : pulseWidthHundredths(rawValue_));
 	}
 	int32_t rawValue_ = 0;
 };

@@ -714,6 +714,7 @@ char const* oscTypeToString(OscType oscType) {
 
 	case OscType::DX7:
 		return "dx7";
+	case OscType::DR1: return "dr1";
 
 	default:
 		__builtin_unreachable();
@@ -721,6 +722,7 @@ char const* oscTypeToString(OscType oscType) {
 }
 
 OscType stringToOscType(char const* string) {
+	if (!strcmp(string, "dr1")) return OscType::DR1;
 
 	if (!strcmp(string, "square")) {
 		return OscType::SQUARE;

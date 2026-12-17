@@ -533,7 +533,16 @@ void PatchedParamSet::notifyParamModifiedInSomeWay(ModelStackWithAutoParam const
 	}
 }
 
+// A patched parameter set belongs to a Sound. DR1 uses both halves of the
+// phase-width parameter for decay; ordinary pulse-width controls remain unipolar.
+static bool isDr1Decay(ModelStackWithAutoParam* stack) {
+	if (!stack || !stack->modControllable || stack->paramId != params::LOCAL_OSC_A_PHASE_WIDTH) return false;
+	auto* sound = static_cast<Sound*>(stack->modControllable);
+	return sound->getSynthMode() == SynthMode::SUBTRACTIVE && sound->sources[0].oscType == OscType::DR1;
+}
+
 int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithAutoParam* modelStack) {
+	if (isDr1Decay(modelStack)) return ParamSet::paramValueToKnobPos(paramValue, modelStack);
 	if (modelStack
 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {
@@ -545,6 +554,7 @@ int32_t PatchedParamSet::paramValueToKnobPos(int32_t paramValue, ModelStackWithA
 }
 
 int32_t PatchedParamSet::knobPosToParamValue(int32_t knobPos, ModelStackWithAutoParam* modelStack) {
+	if (isDr1Decay(modelStack)) return ParamSet::knobPosToParamValue(knobPos, modelStack);
 	if (modelStack
 	    && (modelStack->paramId == params::LOCAL_OSC_A_PHASE_WIDTH
 	        || modelStack->paramId == params::LOCAL_OSC_B_PHASE_WIDTH)) {

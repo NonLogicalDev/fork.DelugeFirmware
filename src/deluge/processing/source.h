@@ -36,6 +36,7 @@ public:
 	SampleControls sampleControls;
 
 	OscType oscType;
+	uint8_t drumModel = 0;
 
 	// These are not valid for Samples
 	int16_t transpose;

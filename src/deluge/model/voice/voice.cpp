@@ -16,6 +16,8 @@
  */
 
 #include "model/voice/voice.h"
+#include "dsp/drum_detail.h"
+#include "gui/menu_item/value_scaling.h"
 #include "arm_neon_shim.h"
 #include "definitions_cxx.hpp"
 #include "dsp/dx/engine.h"
@@ -305,6 +307,10 @@ activenessDetermined:
 			// Check that we already marked this unison-part-source as active. Among other things, this ensures that if
 			// the osc is set to SAMPLE, there actually is a sample loaded.
 			if (unisonParts[u].sources[s].active) {
+				if (s == 0 && isDrumOsc(oscType) && sound.synthMode == SynthMode::SUBTRACTIVE) {
+					unisonParts[u].drum.trigger();
+					continue;
+				}
 				bool success =
 				    unisonParts[u].sources[s].noteOn(this, source, &guides[s], samplesLate, sound.oscRetriggerPhase[s],
 				                                     resetEnvelopes, sound.synthMode, velocity);
@@ -2404,6 +2410,33 @@ dontUseCache: {}
 							inputReadPos -= SSI_RX_BUFFER_NUM_SAMPLES * NUM_MONO_INPUT_CHANNELS;
 						}
 					} while (oscBufferPos != oscBufferEnd);
+				}
+			}
+		}
+		else if (isDrumOsc(sound.sources[s].oscType)) {
+			auto& drum = unisonParts[u].drum;
+			if (!drum.active()) continue;
+			auto model = static_cast<DrumEngine::Model>(sound.sources[s].drumModel);
+			auto* values = paramManager->getUnpatchedParamSet();
+			auto detail = [values](int id) {
+				return computeCurrentValueForStandardMenuItem(values->getValue(id));
+			};
+			const DrumEngine::Block block(model, phaseIncrement, paramFinalValues[params::LOCAL_OSC_A_PHASE_WIDTH + s],
+			                              paramFinalValues[params::LOCAL_OSC_A_WAVE_INDEX + s],
+			                              paramFinalValues[params::LOCAL_CARRIER_0_FEEDBACK + s],
+			                              detail(params::UNPATCHED_DR1_KICKALL_TIME), detail(params::UNPATCHED_DR1_ACCENT),
+			                              detail(params::UNPATCHED_DR1_STRIKE_TIME),
+			                              dr1::pitchValue(model, values));
+			int32_t sourceAmplitudeNow = sourceAmplitude;
+			for (int i = 0; i < numSamples; ++i) {
+				sourceAmplitudeNow += amplitudeIncrement;
+				int32_t sample = drum.render(block);
+				int32_t amplified = multiply_32x32_rshift32(sample, sourceAmplitudeNow) << 2;
+				if (stereoUnison) {
+					oscBuffer[i * 2] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
+					oscBuffer[i * 2 + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
+				} else {
+					oscBuffer[i] += amplified;
 				}
 			}
 		}

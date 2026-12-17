@@ -33,7 +33,16 @@ public:
 	Transpose(l10n::String name, l10n::String title_format_str, int32_t newP, uint8_t source_id)
 	    : source::Transpose(name, newP, source_id), FormattedTitle(title_format_str, source_id + 1) {}
 
-	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+	[[nodiscard]] std::string_view getName() const override {
+		return isDrumClap() ? l10n::getView(l10n::String::STRING_FOR_DRUM_TONE) : MenuItem::getName();
+	}
+	[[nodiscard]] std::string_view getTitle() const override {
+		return isDrumClap() ? l10n::getView(l10n::String::STRING_FOR_DRUM_TONE) : FormattedTitle::title();
+	}
+	bool isDrumClap() const {
+		return source_id_ == 0 && soundEditor.currentSound && isDrumOsc(soundEditor.currentSound->sources[0].oscType)
+		       && soundEditor.currentSound->sources[0].drumModel == 2;
+	}
 
 	void readCurrentValue() override {
 		int32_t transpose = 0;

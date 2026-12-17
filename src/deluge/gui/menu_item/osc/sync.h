@@ -41,8 +41,7 @@ public:
 				if (thisDrum->type == DrumType::SOUND) {
 					auto* soundDrum = static_cast<SoundDrum*>(thisDrum);
 					// Note: we need to apply the same filtering as stated in the isRelevant() function
-					if (soundDrum->synthMode != SynthMode::FM && soundDrum->sources[0].oscType != OscType::SAMPLE
-					    && soundDrum->sources[1].oscType != OscType::SAMPLE) {
+					if (isRelevant(soundDrum, 0)) {
 						soundDrum->oscillatorSync = current_value;
 					}
 				}
@@ -55,7 +54,8 @@ public:
 	}
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return sound->synthMode != SynthMode::FM && sound->sources[0].oscType != OscType::SAMPLE
+		return sound->synthMode != SynthMode::FM && !isDrumOsc(sound->sources[0].oscType)
+		       && sound->sources[0].oscType != OscType::SAMPLE
 		       && sound->sources[1].oscType != OscType::SAMPLE;
 	}
 

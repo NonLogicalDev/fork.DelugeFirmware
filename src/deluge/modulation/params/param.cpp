@@ -16,6 +16,7 @@
  */
 
 #include "modulation/params/param.h"
+#include "modulation/params/drum_params.h"
 #include "definitions_cxx.hpp"
 #include "gui/l10n/l10n.h"
 #include "gui/l10n/strings.h"
@@ -315,6 +316,10 @@ char const* getParamDisplayName(Kind kind, int32_t p) {
 		return l10n::get(NAMES[p]);
 	}
 
+	if (kind == Kind::UNPATCHED_SOUND && isDrumParameter(p)) {
+		return drumParameters[p - UNPATCHED_DR1_ACCENT].name;
+	}
+
 	constexpr ParamType unc = UNPATCHED_NUM_SHARED;
 
 	if (kind == Kind::UNPATCHED_SOUND && p < util::to_underlying(UNPATCHED_SOUND_MAX_NUM)) {
@@ -418,6 +423,9 @@ bool paramNeedsLPF(ParamType p, bool fromAutomation) {
 constexpr char const* paramNameForFileConst(Kind const kind, ParamType const param, bool forMidiFollowFile = false) {
 	using enum Kind;
 	if (kind == UNPATCHED_SOUND && param >= UNPATCHED_START + UNPATCHED_NUM_SHARED) {
+		if (isDrumParameter(param - UNPATCHED_START)) {
+			return drumParameters[param - UNPATCHED_START - UNPATCHED_DR1_ACCENT].tag;
+		}
 		// Unpatched params just for Sounds
 		switch (static_cast<UnpatchedSound>(param - UNPATCHED_START)) {
 		case UNPATCHED_PORTAMENTO:

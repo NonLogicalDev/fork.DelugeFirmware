@@ -203,6 +203,7 @@ Error Source::clonePersistentStateFrom(Source& other) {
 
 	sampleControls = other.sampleControls;
 	oscType = other.oscType;
+	drumModel = other.drumModel;
 	transpose = other.transpose;
 	cents = other.cents;
 	fineTuner = other.fineTuner;

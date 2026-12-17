@@ -18,6 +18,8 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/scale/note_set.h"
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <climits>
@@ -55,6 +57,7 @@ constexpr uint8_t kLowestKeyboardNote = 0;
 constexpr uint8_t kHighestKeyboardNote = kOctaveSize * 12;
 struct NotesState {
 	using NoteArray = std::array<NoteState, kMaxNumActiveNotes>;
+	using NotePressOrder = std::array<uint32_t, kHighestKeyboardNote>;
 
 	std::bitset<kHighestKeyboardNote> states;
 	NoteArray notes;
@@ -103,6 +106,34 @@ struct NotesState {
 	}
 
 	[[nodiscard]] constexpr bool noteEnabled(uint8_t note) const { return note < kHighestKeyboardNote && states[note]; }
+
+	[[nodiscard]] NoteSet toPitchClasses() const {
+		NoteSet pitchClasses;
+		for (const NoteState& state : *this) {
+			pitchClasses.add(state.note % kOctaveSize);
+		}
+		return pitchClasses;
+	}
+
+	[[nodiscard]] uint8_t lowestNote() const {
+		uint8_t lowest = kHighestKeyboardNote;
+		for (const NoteState& state : *this) {
+			lowest = std::min(lowest, state.note);
+		}
+		return lowest;
+	}
+
+	[[nodiscard]] uint8_t latestPhysicalNote(const NotePressOrder& pressOrder) const {
+		uint8_t latest = kHighestKeyboardNote;
+		uint32_t latestOrder = 0;
+		for (const NoteState& state : *this) {
+			if (!state.generatedNote && pressOrder[state.note] > latestOrder) {
+				latest = state.note;
+				latestOrder = pressOrder[state.note];
+			}
+		}
+		return latest;
+	}
 };
 
 }; // namespace deluge::gui::ui::keyboard

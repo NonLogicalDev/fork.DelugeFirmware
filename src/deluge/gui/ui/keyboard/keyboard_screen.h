@@ -71,7 +71,9 @@ private:
 	void displayOrLanguageChanged() final;
 
 	void evaluateActiveNotes();
+	void updatePhysicalNotePressOrder();
 	void updateActiveNotes();
+	void displayHeldChord();
 
 	void noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument, int32_t note);
 
@@ -94,6 +96,9 @@ private:
 	PressedPad pressedPads[kMaxNumKeyboardPadPresses];
 	NotesState lastNotesState;
 	NotesState currentNotesState;
+	NotesState::NotePressOrder physicalNotePressOrder = {};
+	uint32_t nextPhysicalNotePressOrder = 0;
+	bool chordNameDisplayed = false;
 
 	bool keyboardButtonActive = false;
 	bool keyboardButtonUsed = false;
